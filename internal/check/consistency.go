@@ -29,6 +29,9 @@ type Consistency struct {
 	Nonword bool
 	// `ignorecase` (`bool`): Makes all matches case-insensitive.
 	Ignorecase bool
+	// `first` (`bool`): The option a file uses first is the one it keeps:
+	// only the other is reported, each place it appears.
+	First bool
 }
 
 // NewConsistency creates a new `consistency`-based rule.
@@ -93,6 +96,14 @@ func (o Consistency) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 
 	for _, s := range o.steps {
 		matches := s.pattern.FindAllStringSubmatchIndex(txt, -1)
+		if o.First {
+			found, err := o.runFirst(s, matches, blk, f, cfg)
+			if err != nil {
+				return alerts, err
+			}
+			alerts = append(alerts, found...)
+			continue
+		}
 		for _, submat := range matches {
 			for idx, mat := range submat {
 				if mat != -1 && idx > 0 && idx%2 == 0 {
@@ -127,6 +138,42 @@ func (o Consistency) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 		}
 	}
 
+	return alerts, nil
+}
+
+// runFirst reports each match of the option the file did not use first.
+func (o Consistency) runFirst(s step, matches [][]int, blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert, error) {
+	var alerts []core.Alert
+	names := s.pattern.SubexpNames()
+	for _, submat := range matches {
+		for idx := 2; idx+1 < len(submat); idx += 2 {
+			if submat[idx] == -1 {
+				continue
+			}
+			name := names[idx/2]
+			f.Sequences = append(f.Sequences, name)
+
+			kept := ""
+			for _, seen := range f.Sequences {
+				if slices.Contains(s.subs, seen) {
+					kept = seen
+					break
+				}
+			}
+			if name == kept {
+				continue
+			}
+			o.Name = o.Extends
+			a, err := makeAlert(o.Definition, []int{submat[idx], submat[idx+1]}, blk, cfg)
+			if err != nil {
+				return alerts, err
+			}
+			if blk.Offset >= 0 {
+				anchor(&a, blk)
+			}
+			alerts = append(alerts, a)
+		}
+	}
 	return alerts, nil
 }
 

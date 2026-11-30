@@ -406,11 +406,16 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 		walker.replaceToks(tok)
 	}
 
-	if err := l.lintMarkup(f, written); err != nil {
-		return err
+	// These are linted after the walk, so a comment's region decides what
+	// is reported, not the switches the page's last comment left.
+	restore := f.SuspendComments()
+	late := l.lintMarkup(f, written)
+	if late == nil {
+		late = l.lintMeta(f, meta)
 	}
-	if err := l.lintMeta(f, meta); err != nil {
-		return err
+	restore()
+	if late != nil {
+		return late
 	}
 
 	if sels := l.Manager.Selections(); len(sels) > 0 {

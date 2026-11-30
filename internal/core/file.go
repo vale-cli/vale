@@ -908,6 +908,16 @@ func (f *File) ScopedSet(key string, build func() map[string]bool) map[string]bo
 	return set
 }
 
+// SuspendComments sets the comments' switches aside and returns a function
+// that puts them back. A block linted out of the page's order is judged by
+// where its alert lands, which RegionDisabled knows, not by the switches
+// as the last comment read left them.
+func (f *File) SuspendComments() func() {
+	saved := f.Comments
+	f.Comments = map[string]bool{}
+	return func() { f.Comments = saved }
+}
+
 // ResetComments resets the state of all checks back to active.
 func (f *File) ResetComments() {
 	for check := range f.Comments {

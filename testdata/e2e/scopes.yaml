@@ -1568,3 +1568,65 @@ cases:
     want: |
       test.md:3:1:M.After:Put a blank line after a code block.
       test.md:5:1:M.Before:Put a blank line before a table.
+
+
+  - name: raw-blocks-comments
+    about: "a comment switches a rule on blocks as written off from where
+      it is written, not for the page: what is above a comment that is
+      never switched back is still reported."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Trailing.yml: |
+        extends: existence
+        message: "Remove the trailing space."
+        level: warning
+        nonword: true
+        scope: raw & ~doc(pre)
+        tokens:
+          - '[ \t]+$'
+      styles/M/Url.yml: |
+        extends: existence
+        message: "Link to the source file, not '%s'."
+        level: warning
+        nonword: true
+        scope: meta.class.url
+        tokens:
+          - '\.html$'
+      test.md: "Loud. \n\nA [link](a.html).\n\n<!-- vale M = NO -->\n\nQuiet. \n\nA [link](b.html).\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:6:M.Trailing:Remove the trailing space.
+      test.md:3:11:M.Url:Link to the source file, not '.html'.
+
+  - name: consistency-first
+    about: "with `first`, the option a page uses first is the one it keeps:
+      only the other is reported, each place it appears. Without it, every
+      block that holds either is reported once both have been seen."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Marker.yml: |
+        extends: consistency
+        message: "Use one marker for lists on a page."
+        level: warning
+        nonword: true
+        first: true
+        scope: raw & doc(ul)
+        either:
+          '^[ \t]*-(?=[ \t])': '^[ \t]*\*(?=[ \t])'
+      test.md: "- one\n\nText.\n\n* two\n\nText.\n\n- three\n* four\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:5:1:M.Marker:Use one marker for lists on a page.
+      test.md:10:1:M.Marker:Use one marker for lists on a page.
