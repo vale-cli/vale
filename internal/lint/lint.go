@@ -912,6 +912,19 @@ func (l *Linter) runsScoped(f *core.File, scope string) bool {
 }
 
 func (l *Linter) shouldRun(name string, f *core.File, chk check.Rule) bool {
+	// What the configuration says of a rule is the same for every block of
+	// a file; only a comment in the text changes the answer as it is read.
+	rule, configured, known := f.Configured(name)
+	if !known {
+		rule, configured = l.configured(name, f, chk)
+		f.Configure(name, rule, configured)
+	}
+	return configured && !f.QueryComments(rule)
+}
+
+// configured reports whether f's configuration runs the rule, comments in
+// its text aside, and the name the configuration knows the rule by.
+func (l *Linter) configured(name string, f *core.File, chk check.Rule) (string, bool) {
 	minLevel := l.Manager.Config.MinAlertLevel
 	run := false
 
@@ -923,13 +936,10 @@ func (l *Linter) shouldRun(name string, f *core.File, chk check.Rule) bool {
 	// See #129.
 	name = l.Manager.RuleForAlert(name)
 
-	if f.QueryComments(name) {
-		// It has been disabled via an in-text comment.
-		return false
-	} else if core.LevelToInt[f.Level(name, details.Level)] < minLevel {
+	if core.LevelToInt[f.Level(name, details.Level)] < minLevel {
 		// The level this file gives the rule, which a section may have changed
 		// for this format alone. See #965.
-		return false
+		return name, false
 	}
 
 	style := core.StyleName(name)
@@ -941,7 +951,7 @@ func (l *Linter) shouldRun(name string, f *core.File, chk check.Rule) bool {
 	// `proselint.Typography = YES` keeps one of its rules.
 	if val, ok := lookup(f.Checks, name, style); ok && !run {
 		if !val {
-			return false
+			return name, false
 		}
 		run = true
 	}
@@ -950,16 +960,16 @@ func (l *Linter) shouldRun(name string, f *core.File, chk check.Rule) bool {
 	// marked UNSET takes no global setting either.
 	if val, ok := lookupUnless(l.Manager.Config.GChecks, f.Unset, name, style); ok && !run {
 		if !val {
-			return false
+			return name, false
 		}
 		run = true
 	}
 
 	if !run && !core.StringInSlice(style, f.BaseStyles) {
-		return false
+		return name, false
 	}
 
-	return true
+	return name, true
 }
 
 func (l *Linter) match(s string) bool {

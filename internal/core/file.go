@@ -70,6 +70,7 @@ type File struct {
 	// shortened the text, so spans can be mapped back to the file's bytes.
 	sanShifts  map[int][]shift
 	regions    map[string][]commentRegion // spans covered by comment directives
+	configured map[string]ruleSetting     // what the configuration says of each rule, once asked
 	Comments   map[string]bool            // comment control statements
 	Metrics    map[string]int             // count-based metrics
 	history    map[string]int             // -
@@ -861,6 +862,30 @@ func (f *File) QueryComments(check string) bool {
 		return true
 	}
 	return false
+}
+
+// ruleSetting is what a file's configuration says of one rule: the name it
+// knows the rule by, and whether it runs it.
+type ruleSetting struct {
+	rule string
+	run  bool
+}
+
+// Configured returns what Configure was told of the rule called name, and
+// whether it has been told.
+func (f *File) Configured(name string) (string, bool, bool) {
+	set, known := f.configured[name]
+	return set.rule, set.run, known
+}
+
+// Configure records that the configuration knows name as rule, and whether
+// it runs it. A file's blocks are linted one after another, so this is not
+// guarded.
+func (f *File) Configure(name, rule string, run bool) {
+	if f.configured == nil {
+		f.configured = map[string]ruleSetting{}
+	}
+	f.configured[name] = ruleSetting{rule: rule, run: run}
 }
 
 // ResetComments resets the state of all checks back to active.

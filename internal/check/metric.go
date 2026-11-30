@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/parser"
@@ -172,30 +175,57 @@ func evalMath(
 		return nil, fmt.Errorf("empty expression")
 	}
 
-	if err := checkExpression(expr); err != nil {
-		return nil, err
+	// A name, or names compared with numbers, needs no script.
+	if v, ok := plainMath(expr, params); ok {
+		return v, nil
 	}
 
-	script := tengo.NewScript([]byte(fmt.Sprintf(boilerplate, expr)))
-	script.SetImports(stdlib.GetModuleMap("math"))
+	// An expression is compiled once for each set of names it is given,
+	// and run on a copy with the block's values.
+	names := make([]string, 0, len(params))
+	for name := range params {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	key := expr + "\x00" + strings.Join(names, "\x00")
 
-	for pk, pv := range params {
-		err := script.Add(pk, pv)
+	cached, ok := mathCache.Load(key)
+	if !ok {
+		if err := checkExpression(expr); err != nil {
+			return nil, err
+		}
+		script := tengo.NewScript([]byte(fmt.Sprintf(boilerplate, expr)))
+		script.SetImports(stdlib.GetModuleMap("math"))
+		for pk, pv := range params {
+			if err := script.Add(pk, pv); err != nil {
+				return nil, fmt.Errorf("script add: %w", err)
+			}
+		}
+		if err := script.Add("round", &tengo.UserFunction{Name: "round", Value: round}); err != nil {
+			return nil, fmt.Errorf("script add: %w", err)
+		}
+		compiled, err := script.Compile()
 		if err != nil {
+			return nil, fmt.Errorf("script run: %w", err)
+		}
+		cached, _ = mathCache.LoadOrStore(key, compiled)
+	}
+
+	run := cached.(*tengo.Compiled).Clone() //nolint:errcheck // only *tengo.Compiled is stored
+	for pk, pv := range params {
+		if err := run.Set(pk, pv); err != nil {
 			return nil, fmt.Errorf("script add: %w", err)
 		}
 	}
-	if err := script.Add("round", &tengo.UserFunction{Name: "round", Value: round}); err != nil {
-		return nil, fmt.Errorf("script add: %w", err)
-	}
-
-	compiled, err := script.RunContext(ctx)
-	if err != nil {
+	if err := run.RunContext(ctx); err != nil {
 		return nil, fmt.Errorf("script run: %w", err)
 	}
-
-	return compiled.Get("__res__").Value(), nil
+	return run.Get("__res__").Value(), nil
 }
+
+// mathCache holds each expression compiled, by its text and the names it
+// was given.
+var mathCache sync.Map
 
 // round is the `round(x)` a formula can call, with an optional number of
 // decimal places: `round(x, 1)`. Tengo's math module has floor, ceil, and
@@ -219,4 +249,132 @@ func round(args ...tengo.Object) (tengo.Object, error) {
 
 	scale := math.Pow(10, float64(places))
 	return &tengo.Float{Value: math.Round(x*scale) / scale}, nil
+}
+
+// A plain expression is one name, or names and decimal numbers compared
+// and joined:
+// `__value__ < 1.0 && first == 0.0`.
+var (
+	rePlainTerm = `(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+\.[0-9]+)`
+	rePlainCmp  = regexp.MustCompile(`^\s*(` + rePlainTerm + `)\s*(<=|>=|==|!=|<|>)\s*(` + rePlainTerm + `)\s*$`)
+	rePlainName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
+
+// plainMath evaluates the simplest expressions as the script would: a name
+// is its value, and a comparison of two decimal numbers is a boolean. Only
+// decimals are read, since the script holds an integer and a decimal
+// unequal, and anything else is left to it.
+func plainMath(expr string, params map[string]interface{}) (interface{}, bool) {
+	return plainMathOf(expr, func(name string) (float64, bool) {
+		v, ok := params[name].(float64)
+		return v, ok
+	})
+}
+
+// plainMathOf is plainMath with the values looked up as they are asked
+// for, for a caller that has them somewhere other than a map of its own.
+func plainMathOf(expr string, value func(string) (float64, bool)) (interface{}, bool) {
+	var plan *plainPlan
+	if cached, ok := plainPlans.Load(expr); ok {
+		plan = cached.(*plainPlan)
+	} else {
+		plan = planPlain(expr)
+		plainPlans.Store(expr, plan)
+	}
+
+	if plan.name != "" {
+		v, ok := value(plan.name)
+		return v, ok
+	}
+	if !plan.plain {
+		return nil, false
+	}
+	operand := func(o plainOperand) (float64, bool) {
+		if o.name != "" {
+			return value(o.name)
+		}
+		return o.value, o.ok
+	}
+	// `||` binds looser than `&&`.
+	for _, all := range plan.any {
+		holds := true
+		for _, cmp := range all {
+			a, okA := operand(cmp.a)
+			b, okB := operand(cmp.b)
+			if !okA || !okB {
+				return nil, false
+			}
+			switch cmp.op {
+			case "<":
+				holds = holds && a < b
+			case ">":
+				holds = holds && a > b
+			case "<=":
+				holds = holds && a <= b
+			case ">=":
+				holds = holds && a >= b
+			case "==":
+				holds = holds && a == b
+			case "!=":
+				holds = holds && a != b
+			}
+		}
+		if holds {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// A plainPlan is an expression plainMath can answer, read once: the same
+// few are asked of every block.
+type plainPlan struct {
+	name  string           // the expression is this name
+	plain bool             // or these comparisons
+	any   [][]plainCompare // joined by `||`, each joined by `&&`
+}
+
+type plainCompare struct {
+	a, b plainOperand
+	op   string
+}
+
+// A plainOperand is a name, or a number and whether it read as one.
+type plainOperand struct {
+	name  string
+	value float64
+	ok    bool
+}
+
+var plainPlans sync.Map
+
+func planPlain(expr string) *plainPlan {
+	if rePlainName.MatchString(expr) {
+		return &plainPlan{name: expr}
+	}
+	if strings.ContainsAny(expr, "()") {
+		return &plainPlan{}
+	}
+	operand := func(s string) plainOperand {
+		if rePlainName.MatchString(s) {
+			return plainOperand{name: s}
+		}
+		v, err := strconv.ParseFloat(s, 64)
+		return plainOperand{value: v, ok: err == nil}
+	}
+	plan := &plainPlan{plain: true}
+	// An expression is plain or not whatever its values are: every
+	// comparison has the shape, or none is answered here.
+	for _, either := range strings.Split(expr, "||") {
+		var all []plainCompare
+		for _, cmp := range strings.Split(either, "&&") {
+			m := rePlainCmp.FindStringSubmatch(cmp)
+			if m == nil {
+				return &plainPlan{}
+			}
+			all = append(all, plainCompare{a: operand(m[1]), op: m[2], b: operand(m[3])})
+		}
+		plan.any = append(plan.any, all)
+	}
+	return plan
 }

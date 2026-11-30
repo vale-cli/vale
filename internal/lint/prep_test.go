@@ -15,4 +15,7 @@ func TestPrepMarkdownKeepsLength(t *testing.T) {
 			t.Errorf("prepMarkdown(%q) is %d bytes, was %d:\n%q", src, len(got), len(src), got)
 		}
 	}
+	if got, want := maskListNumbers("1. one\n22. two\n3 no\n"), "** one\n*** two\n3 no\n"; got != want {
+		t.Errorf("maskListNumbers = %q, want %q", got, want)
+	}
 }

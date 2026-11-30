@@ -588,6 +588,8 @@ func convertMessage(s string) string {
 	return s
 }
 
+var hasIndex = rx.MustCompile(`\$\d+`)
+
 func convertCaptureGroups(msg string) (string, error) {
 	captureOpen := rx.MustCompile(`(?<!\\)\((?!\?)`)
 	return captureOpen.Replace(msg, "(?:", -1, -1)
@@ -604,7 +606,6 @@ func subMsg(s Substitution, index int, observed string) (string, error) {
 	// TODO: Why do we need to check for this?
 	//
 	// This feels like a bug in `regexp2`.
-	hasIndex := rx.MustCompile(`\$\d+`)
 	if !hasIndex.MatchStringStd(expected) {
 		return expected, nil
 	}
@@ -616,14 +617,16 @@ func subMsg(s Substitution, index int, observed string) (string, error) {
 		msg = `(?i)` + msg
 	}
 
-	msgRe, err := rx.Compile(msg)
+	msgRe, err := rx.Cached(msg)
 	if err != nil {
 		// Stripping could only have broken a pattern that compiled whole.
 		msg = s.msgMap[index]
 		if s.Ignorecase {
 			msg = `(?i)` + msg
 		}
-		msgRe = rx.MustCompile(msg)
+		if msgRe, err = rx.Cached(msg); err != nil {
+			panic(err)
+		}
 	}
 	return msgRe.Replace(observed, expected, -1, -1)
 }

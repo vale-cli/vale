@@ -92,6 +92,23 @@ func Compile(expr string) (*Regexp, error) {
 	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}, linear: &lazyLinear{expr: expr}}, nil
 }
 
+// compiled holds the patterns Cached has been asked for.
+var compiled sync.Map
+
+// Cached is Compile for a pattern built while a rule runs, such as a
+// message's own: the same few are asked for at every match.
+func Cached(expr string) (*Regexp, error) {
+	if re, ok := compiled.Load(expr); ok {
+		return re.(*Regexp), nil //nolint:errcheck // only *Regexp is stored
+	}
+	re, err := Compile(expr)
+	if err != nil {
+		return nil, err
+	}
+	compiled.Store(expr, re)
+	return re, nil
+}
+
 // CompileList is Compile for a pattern joined from n alternatives, such as
 // a vocabulary. Trying each alternative takes stack, so past a thousand the
 // default limit fails every match; such a pattern gets no limit.

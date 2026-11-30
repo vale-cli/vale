@@ -60,7 +60,12 @@ func (o Occurrence) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.A
 	var alerts []core.Alert
 
 	txt := blk.Text
-	locs := o.pattern.FindAllStringIndex(txt, -1)
+	// With only a minimum, the count matters no further than reaching it.
+	limit := -1
+	if o.Max <= 0 && o.Min > 0 {
+		limit = o.Min
+	}
+	locs := o.pattern.FindAllStringIndex(txt, limit)
 
 	occurrences := len(locs)
 	if (o.Max > 0 && occurrences > o.Max) || (o.Min > 0 && occurrences < o.Min) {

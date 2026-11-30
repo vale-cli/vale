@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/vale-cli/vale/v3/internal/glob"
 	"github.com/vale-cli/vale/v3/internal/system"
@@ -210,13 +211,19 @@ func FormatFromExt(path string, mapping map[string]string) (string, string) {
 	}
 
 	base = "." + base
+	if hit, ok := formatCache.Load(base); ok {
+		f := hit.([2]string) //nolint:errcheck // only [2]string is stored
+		return f[0], f[1]
+	}
 	for r, f := range FormatByExtension {
 		m, _ := regexp.MatchString(r, base)
 		if m {
+			formatCache.Store(base, [2]string{f[0], f[1]})
 			return f[0], f[1]
 		}
 	}
 
+	formatCache.Store(base, [2]string{"unknown", "unknown"})
 	return "unknown", "unknown"
 }
 
@@ -264,14 +271,24 @@ func NormalizePath(path string, mapping map[string]string) string {
 }
 
 func getFormat(ext string) string {
+	if hit, ok := kindCache.Load(ext); ok {
+		return hit.(string) //nolint:errcheck // only strings are stored
+	}
+	kind := ""
 	for r, f := range FormatByExtension {
 		m, _ := regexp.MatchString(r, ext)
 		if m {
-			return f[1]
+			kind = f[1]
+			break
 		}
 	}
-	return ""
+	kindCache.Store(ext, kind)
+	return kind
 }
+
+// formatCache and kindCache hold what each extension was found to be: it
+// is asked for every block.
+var formatCache, kindCache sync.Map
 
 func GetNormedExt(ext string) string {
 	for r, f := range FormatByExtension {

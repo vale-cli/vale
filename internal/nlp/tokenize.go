@@ -3,6 +3,8 @@ package nlp
 import (
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 )
@@ -19,7 +21,15 @@ type IterTokenizer struct {
 	suffixes  []string
 	prefixes  []string
 	emoticons map[string]int
+
+	// splits remembers what each run of text between spaces splits into,
+	// up to splitLimit runs.
+	splits     sync.Map
+	splitCount atomic.Int64
 }
+
+// splitLimit is how many runs a tokenizer remembers.
+const splitLimit = 1 << 18
 
 // NewIterTokenizer creates a new IterTokenizer.
 func NewIterTokenizer() *IterTokenizer {
@@ -106,13 +116,17 @@ func (t *IterTokenizer) tokenize(text string, locate bool) ([]string, []int) {
 	white, length := false, len(text)
 	start, index := 0, 0
 
-	cache := map[string][]string{}
 	split := func(span string) []string {
-		if toks, found := cache[span]; found {
-			return toks
+		if toks, found := t.splits.Load(span); found {
+			return toks.([]string) //nolint:errcheck // only []string is stored
 		}
 		toks := t.doSplit(t.sanitizer.Replace(span))
-		cache[span] = toks
+		if t.splitCount.Load() < splitLimit {
+			// The key is a copy, so it doesn't keep the page's text alive.
+			if _, had := t.splits.LoadOrStore(strings.Clone(span), toks); !had {
+				t.splitCount.Add(1)
+			}
+		}
 		return toks
 	}
 

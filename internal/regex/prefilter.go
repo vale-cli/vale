@@ -243,12 +243,13 @@ func classEnd(expr string, i int) int {
 const maxClauses = 4
 
 // usable lower-cases a clause and drops repeats. A clause holding a single
-// character rules almost nothing out and costs a scan of the subject to
-// discover it, so it yields nothing.
+// letter, digit or space rules almost nothing out and costs a scan of the
+// subject to discover it, so it yields nothing. A single mark is kept: most
+// blocks have no `|`, `#` or `~` in them.
 func usable(clause []string) []string {
 	out := make([]string, 0, len(clause))
 	for _, l := range clause {
-		if len(l) < 2 {
+		if len(l) < 2 && !rareMark(l) {
 			return nil
 		}
 		if l = strings.ToLower(l); !slices.Contains(out, l) {
@@ -256,6 +257,11 @@ func usable(clause []string) []string {
 		}
 	}
 	return out
+}
+
+// rareMark reports whether l is one character that prose seldom holds.
+func rareMark(l string) bool {
+	return len(l) == 1 && strings.ContainsAny(l, "|#~`*_[]{}<>=+\\^$@&%")
 }
 
 // oneRune reports the rune a node always matches, compared lower-cased: a

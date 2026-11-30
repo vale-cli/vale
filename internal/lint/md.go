@@ -38,8 +38,6 @@ var reExInfo = regexp.MustCompile("`{3,}" + `.+`)
 var reLinkRef = regexp.MustCompile(`\]\[(?:[^]\n]+)\]`)
 var reLinkDef = regexp.MustCompile(`\[(?:[^]\n]+)\]:`)
 
-var reNumericList = regexp.MustCompile(`(?m)^\d+\.`)
-
 func (l *Linter) lintMarkdown(f *core.File) error {
 	return l.lintMarkdownWith(f, goldMd)
 }
@@ -97,22 +95,55 @@ func prepMarkdown(content string) string {
 	// location as being in an infostring like '```json'.
 	//
 	// See https://github.com/errata-ai/vale/v2/issues/248.
-	body := maskInfoStrings(content)
+	//
+	// Each pass is made only on a page that has what it looks for.
+	body := content
+	if strings.Contains(content, "```") {
+		body = maskInfoStrings(content)
+	}
 
 	// NOTE: This is required to avoid finding matches inside link references.
-	body = reLinkRef.ReplaceAllStringFunc(body, func(m string) string {
-		return "][" + strings.Repeat("*", nlp.StrLen(m)-3) + "]"
-	})
-	body = reLinkDef.ReplaceAllStringFunc(body, func(m string) string {
-		return "[" + strings.Repeat("*", nlp.StrLen(m)-3) + "]:"
-	})
+	if strings.Contains(body, "][") {
+		body = reLinkRef.ReplaceAllStringFunc(body, func(m string) string {
+			return "][" + strings.Repeat("*", nlp.StrLen(m)-3) + "]"
+		})
+	}
+	if strings.Contains(body, "]:") {
+		body = reLinkDef.ReplaceAllStringFunc(body, func(m string) string {
+			return "[" + strings.Repeat("*", nlp.StrLen(m)-3) + "]:"
+		})
+	}
 
 	// NOTE: This is required to avoid finding matches inside ordered lists.
-	body = reNumericList.ReplaceAllStringFunc(body, func(m string) string {
-		return strings.Repeat("*", nlp.StrLen(m))
-	})
+	return maskListNumbers(body)
+}
 
-	return body
+// maskListNumbers masks the number that opens a line, `12.`.
+func maskListNumbers(body string) string {
+	var out []byte
+	for at := 0; at < len(body); {
+		end := at
+		for end < len(body) && body[end] >= '0' && body[end] <= '9' {
+			end++
+		}
+		if end > at && end < len(body) && body[end] == '.' {
+			if out == nil {
+				out = []byte(body)
+			}
+			for i := at; i <= end; i++ {
+				out[i] = '*'
+			}
+		}
+		next := strings.IndexByte(body[end:], '\n')
+		if next < 0 {
+			break
+		}
+		at = end + next + 1
+	}
+	if out == nil {
+		return body
+	}
+	return string(out)
 }
 
 // maskInfoStrings masks what follows a run of three or more backticks. The

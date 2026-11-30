@@ -130,3 +130,30 @@ func TestEvalMathRound(t *testing.T) {
 		}
 	}
 }
+
+// A plain expression is answered as the script answers it, and anything
+// else is left to the script.
+func TestPlainMath(t *testing.T) {
+	params := map[string]interface{}{"blank_before": 0.0, "first": 0.0, "__value__": 0.0, "words": 12.0}
+	cases := []struct {
+		expr string
+		want interface{}
+		ok   bool
+	}{
+		{"blank_before", 0.0, true},
+		{"__value__ < 1.0 && first == 0.0", true, true},
+		{"__value__ < 1.0 && first == 1.0", false, true},
+		{"__value__ > 1.0 || words >= 12.0", true, true},
+		{"__value__ != 2.0", true, true},
+		{"__value__ < 1", nil, false},       // an integer: the script's to judge
+		{"(words / 2.0) > 1.0", nil, false}, // arithmetic
+		{"__value__ < 1.0 && round(words) > 1.0", nil, false},
+		{"missing > 1.0", nil, false},
+	}
+	for _, c := range cases {
+		got, ok := plainMath(c.expr, params)
+		if ok != c.ok || (ok && got != c.want) {
+			t.Errorf("%q: got %v, %v; want %v, %v", c.expr, got, ok, c.want, c.ok)
+		}
+	}
+}

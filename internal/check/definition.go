@@ -471,8 +471,11 @@ func matchToken(expected, observed string, ignorecase bool) bool {
 		p = ignoreCase + p
 	}
 
-	r, err := rx.Compile(fmt.Sprintf(tokenTemplate, p))
-	if core.IsPhrase(expected) || err != nil {
+	if core.IsPhrase(expected) {
+		return expected == observed
+	}
+	r, err := rx.Cached(fmt.Sprintf(tokenTemplate, p))
+	if err != nil {
 		return expected == observed
 	}
 	return r.MatchStringStd(observed)
