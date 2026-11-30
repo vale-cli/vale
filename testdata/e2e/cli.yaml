@@ -623,3 +623,23 @@ cases:
     exit: 2
     contains: |
       'nope.tmpl' isn't CLI, line, JSON, or a template file that exists
+
+  - name: cache
+    about: "`--cache` reports what a run without it does, and keeps the
+      results where VALE_CACHE_DIR says"
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = Vale
+      test.md: |
+        # Page
+
+        A mispeling here.
+    env:
+      VALE_CACHE_DIR: cache
+    args: --cache test.md
+    exit: 1
+    want: |
+      test.md:3:3:Vale.Spelling:Did you really mean 'mispeling'?

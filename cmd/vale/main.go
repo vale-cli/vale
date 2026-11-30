@@ -186,12 +186,22 @@ func main() {
 		handleError(err)
 	}
 
+	if Flags.Cache && !config.Flags.Counts {
+		linter.Cache = openCache(config)
+	}
+
 	// Documents that couldn't be linted are reported after the alerts of the
 	// rest, and the run exits as an error.
 	linted, err := doLint(args, linter, Flags.Glob)
 	var docErrs lint.DocumentErrors
 	if err != nil && !errors.As(err, &docErrs) {
 		handleError(err)
+	}
+
+	if linter.Cache != nil {
+		// A cache that can't be written costs the next run its speed and
+		// nothing else.
+		_ = linter.Cache.Save()
 	}
 
 	exit := func(hasErrors bool) {

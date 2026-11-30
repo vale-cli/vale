@@ -38,6 +38,8 @@ func init() {
 	pflag.BoolVar(&Flags.NoExit, "no-exit", false, "Don't return a nonzero exit code on errors.")
 	pflag.BoolVar(&Flags.Counts, "counts", false,
 		"Include per-check alert counts, zeros included, in JSON output.")
+	pflag.BoolVar(&Flags.Cache, "cache", false,
+		"Keep each file's alerts and lint only the files that changed (in $VALE_CACHE_DIR, or the user's cache folder).")
 	pflag.BoolVar(&Flags.Apply, "apply", false,
 		"With `vale fix`: write every unambiguous fix back to disk.")
 	pflag.BoolVar(&Flags.Coverage, "coverage", false,

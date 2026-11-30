@@ -35,6 +35,10 @@ type Linter struct {
 	// A hooked run takes the serial path, which is the one that can time a rule.
 	RuleHook func(name string, took time.Duration)
 
+	// Cache, when set, holds earlier results: a file found in it is not
+	// linted again.
+	Cache *ResultCache
+
 	// ditaHTML holds what the DITA toolkit made of each DITA file in the
 	// run, by absolute path, from one conversion of them all. See
 	// prepareDITA.
@@ -358,7 +362,19 @@ func (l *Linter) lintFile(src string) lintResult {
 	if err != nil {
 		return lintResult{err: err, path: src}
 	}
-	return l.lintPreparedFile(file)
+	if l.Cache == nil || !l.cacheable(file) {
+		return l.lintPreparedFile(file)
+	}
+	// The key is taken now: linting rewrites the text it holds.
+	key := l.Cache.key(file)
+	if l.Cache.restore(key, file) {
+		return lintResult{file: file}
+	}
+	res := l.lintPreparedFile(file)
+	if res.err == nil && res.file != nil {
+		l.Cache.keep(key, res.file)
+	}
+	return res
 }
 
 // lintPreparedFile lints a File already built, from disk or from memory.

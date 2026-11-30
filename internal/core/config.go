@@ -159,6 +159,7 @@ type CLIFlags struct {
 	Filter        string
 	Apply         bool
 	Counts        bool
+	Cache         bool
 	Coverage      bool
 	Local         bool
 	NoExit        bool
