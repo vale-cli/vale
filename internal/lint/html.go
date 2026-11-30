@@ -3,10 +3,12 @@ package lint
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	rx "github.com/vale-cli/vale/v3/internal/regex"
 
+	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 )
 
@@ -28,7 +30,29 @@ func (l *Linter) lintHTML(f *core.File) error {
 		return err
 	}
 
+	if s == f.Content && l.Manager.HasScope(check.RawBlock) {
+		s = markHTMLLines(s)
+	}
+
 	return l.lintHTMLTokens(f, []byte(s), 0)
+}
+
+// reTextless opens an element that holds no text of its own to find it by.
+var reTextless = regexp.MustCompile(`(?i)<hr\b`)
+
+// markHTMLLines has each element with no text say which line it is written
+// on: a block is placed in the source by its words, and a rule has none.
+func markHTMLLines(src string) string {
+	var out strings.Builder
+	last, line := 0, 1
+	for _, loc := range reTextless.FindAllStringIndex(src, -1) {
+		line += strings.Count(src[last:loc[1]], "\n")
+		n := strconv.Itoa(line)
+		out.WriteString(src[last:loc[1]] + ` ` + srcAttr + `="` + n + `-` + n + `"`)
+		last = loc[1]
+	}
+	out.WriteString(src[last:])
+	return out.String()
 }
 
 type extensionConfig struct {

@@ -215,7 +215,7 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 	}
 
 	for _, c := range p.code {
-		lang, at, can := codeLanguage(f.Lines, p.starts, c)
+		lang, at, can := codeLanguage(f.NormedExt, f.Lines, p.starts, c)
 		if !can {
 			continue
 		}
@@ -260,32 +260,69 @@ func targetOffset(p *placed, link core.Link, from int) int {
 	return start + from
 }
 
-// codeLanguage reads a fenced block's language off the line that opens
-// it: the language, where it is written (or where the block opens, when it
-// names none), and whether the block could name one at all. Indented code
-// can't, so it is missing nothing.
-func codeLanguage(lines []string, starts []int, c codeSpan) (string, int, bool) {
+// openers are how each format opens a block of code that can name its
+// language, with the language as the first group.
+var openers = map[string][]*regexp.Regexp{
+	".adoc": {regexp.MustCompile(`^\[(?:source|listing)?(?:[%#.][\w-]+)*(?:\s*,\s*([\w+#.-]*))?`)},
+	".rst":  {regexp.MustCompile(`^\s*\.\. (?:code-block|code|sourcecode)::[ \t]*([\w+#.-]*)`)},
+	".org":  {regexp.MustCompile(`(?i)^\s*#\+begin_src[ \t]*([\w+#.-]*)`)},
+	".tex": {
+		regexp.MustCompile(`^\s*\\begin\{minted\}(?:\[[^\]]*\])?\{([\w+#.-]*)\}`),
+		regexp.MustCompile(`^\s*\\begin\{lstlisting\}(?:\[[^\]]*?language=\{?([\w+#.-]+)[^\]]*\]|\[[^\]]*\]|)()?`),
+	},
+	".html": {regexp.MustCompile(`class="[^"]*\blang(?:uage)?-([\w+#.-]+)`)},
+}
+
+// fencedFormats write a block of code between fences.
+var fencedFormats = map[string]bool{".md": true, ".mdx": true, ".myst": true, ".mdoc": true, ".qmd": true, ".typ": true}
+
+// codeLanguage reads a block's language off the line that opens it: the
+// language, where it is written (or where the block opens, when it names
+// none), and whether the block could name one at all. Indented code, a
+// literal block and plain `verbatim` can't, so they are missing nothing.
+func codeLanguage(ext string, lines []string, starts []int, c codeSpan) (string, int, bool) {
 	if c.first < 1 || c.first > len(lines) || c.indented {
 		return "", 0, false
 	}
 	line := strings.TrimRight(lines[c.first-1], "\r\n")
 
-	// Whatever follows the fence says what the block is: a language, or in
-	// a dialect `{python}`, `{=html}` or `{.sh}`.
-	loc := reFenceMark.FindStringSubmatchIndex(line)
-	if loc == nil {
-		return "", 0, false
+	res := openers[ext]
+	if fencedFormats[ext] {
+		// Whatever follows the fence says what the block is: a language, or
+		// in a dialect `{python}`, `{=html}` or `{.sh}`.
+		loc := reFenceMark.FindStringSubmatchIndex(line)
+		if loc == nil {
+			return "", 0, false
+		}
+		info := strings.TrimLeft(line[loc[1]:], " \t")
+		at := starts[c.first-1] + len(line) - len(info)
+		word, _, _ := strings.Cut(strings.TrimSpace(info), " ")
+		if word == "" {
+			return "", starts[c.first-1] + loc[len(loc)-2], true
+		}
+		if name := strings.Trim(word, "{}.="); name != "" {
+			return name, at + strings.Index(word, name), true
+		}
+		return word, at, true
 	}
-	info := strings.TrimLeft(line[loc[1]:], " \t")
-	at := starts[c.first-1] + len(line) - len(info)
-	word, _, _ := strings.Cut(strings.TrimSpace(info), " ")
-	if word == "" {
-		return "", starts[c.first-1] + loc[len(loc)-2], true
+	for _, re := range res {
+		loc := re.FindStringSubmatchIndex(line)
+		if loc == nil {
+			continue
+		}
+		if ext == ".adoc" && !strings.HasPrefix(line, "[source") && !strings.HasPrefix(line, "[,") {
+			// A bare listing is text set apart, not code in a language.
+			return "", 0, false
+		}
+		if len(loc) >= 4 && loc[2] >= 0 && loc[3] > loc[2] {
+			return line[loc[2]:loc[3]], starts[c.first-1] + loc[2], true
+		}
+		if ext == ".html" {
+			return "", 0, false
+		}
+		return "", starts[c.first-1] + len(line) - len(strings.TrimLeft(line, " \t")), true
 	}
-	if name := strings.Trim(word, "{}.="); name != "" {
-		return name, at + strings.Index(word, name), true
-	}
-	return word, at, true
+	return "", 0, false
 }
 
 // reFootnote is a footnote's label where it is used or defined: `[^label]`.

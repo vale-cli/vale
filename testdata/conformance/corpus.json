@@ -1,0 +1,399 @@
+[
+  {
+    "construct": "heading",
+    "want": "heading",
+    "sources": {
+      "md": "## Install it\n",
+      "mdx": "## Install it\n",
+      "qmd": "## Install it\n",
+      "myst": "## Install it\n",
+      "mdoc": "## Install it\n",
+      "Rmd": "## Install it\n",
+      "adoc": "== Install it\n",
+      "rst": "Install it\n----------\n",
+      "org": "** Install it\n",
+      "html": "<h2>Install it</h2>\n",
+      "typ": "== Install it\n",
+      "tex": "\\section{Install it}\n"
+    }
+  },
+  {
+    "construct": "paragraph",
+    "want": "paragraph",
+    "sources": {
+      "md": "Some plain prose here.\n",
+      "mdx": "Some plain prose here.\n",
+      "qmd": "Some plain prose here.\n",
+      "myst": "Some plain prose here.\n",
+      "mdoc": "Some plain prose here.\n",
+      "Rmd": "Some plain prose here.\n",
+      "adoc": "Some plain prose here.\n",
+      "rst": "Some plain prose here.\n",
+      "org": "Some plain prose here.\n",
+      "html": "<p>Some plain prose here.</p>\n",
+      "typ": "Some plain prose here.\n",
+      "tex": "Some plain prose here.\n"
+    }
+  },
+  {
+    "construct": "bullet list",
+    "want": "list",
+    "sources": {
+      "md": "- one\n- two\n",
+      "mdx": "- one\n- two\n",
+      "qmd": "- one\n- two\n",
+      "myst": "- one\n- two\n",
+      "mdoc": "- one\n- two\n",
+      "Rmd": "- one\n- two\n",
+      "adoc": "* one\n* two\n",
+      "rst": "- one\n- two\n",
+      "org": "- one\n- two\n",
+      "html": "<ul><li>one</li><li>two</li></ul>\n",
+      "typ": "- one\n- two\n",
+      "tex": "\\begin{itemize}\n\\item one\n\\item two\n\\end{itemize}\n"
+    }
+  },
+  {
+    "construct": "ordered list",
+    "want": "list",
+    "sources": {
+      "md": "1. one\n2. two\n",
+      "mdx": "1. one\n2. two\n",
+      "qmd": "1. one\n2. two\n",
+      "myst": "1. one\n2. two\n",
+      "mdoc": "1. one\n2. two\n",
+      "Rmd": "1. one\n2. two\n",
+      "adoc": ". one\n. two\n",
+      "rst": "1. one\n2. two\n",
+      "org": "1. one\n2. two\n",
+      "html": "<ol><li>one</li><li>two</li></ol>\n",
+      "typ": "+ one\n+ two\n",
+      "tex": "\\begin{enumerate}\n\\item one\n\\item two\n\\end{enumerate}\n"
+    }
+  },
+  {
+    "construct": "task list",
+    "want": "list",
+    "sources": {
+      "md": "- [ ] todo\n- [x] done\n",
+      "mdx": "- [ ] todo\n- [x] done\n",
+      "qmd": "- [ ] todo\n- [x] done\n",
+      "myst": "- [ ] todo\n- [x] done\n",
+      "mdoc": "- [ ] todo\n- [x] done\n",
+      "Rmd": "- [ ] todo\n- [x] done\n",
+      "adoc": "* [ ] todo\n* [x] done\n",
+      "org": "- [ ] todo\n- [X] done\n"
+    }
+  },
+  {
+    "construct": "definition list",
+    "want": "list",
+    "sources": {
+      "md": "Term\n: Its meaning.\n",
+      "mdx": "Term\n: Its meaning.\n",
+      "qmd": "Term\n: Its meaning.\n",
+      "myst": "Term\n: Its meaning.\n",
+      "mdoc": "Term\n: Its meaning.\n",
+      "Rmd": "Term\n: Its meaning.\n",
+      "adoc": "Term:: Its meaning.\n",
+      "rst": "Term\n    Its meaning.\n",
+      "org": "- Term :: Its meaning.\n",
+      "html": "<dl><dt>Term</dt><dd>Its meaning.</dd></dl>\n",
+      "typ": "/ Term: Its meaning.\n",
+      "tex": "\\begin{description}\n\\item[Term] Its meaning.\n\\end{description}\n"
+    }
+  },
+  {
+    "construct": "table",
+    "want": "table",
+    "sources": {
+      "md": "| A | B |\n|---|---|\n| 1 | 2 |\n",
+      "mdx": "| A | B |\n|---|---|\n| 1 | 2 |\n",
+      "qmd": "| A | B |\n|---|---|\n| 1 | 2 |\n",
+      "myst": "| A | B |\n|---|---|\n| 1 | 2 |\n",
+      "mdoc": "| A | B |\n|---|---|\n| 1 | 2 |\n",
+      "Rmd": "| A | B |\n|---|---|\n| 1 | 2 |\n",
+      "adoc": "|===\n| A | B\n\n| 1 | 2\n|===\n",
+      "rst": "=== ===\nA   B\n=== ===\n1   2\n=== ===\n",
+      "org": "| A | B |\n|---+---|\n| 1 | 2 |\n",
+      "html": "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>\n",
+      "typ": "#table(\n  columns: 2,\n  [A], [B],\n  [1], [2],\n)\n",
+      "tex": "\\begin{tabular}{ll}\nA & B \\\\\n1 & 2 \\\\\n\\end{tabular}\n"
+    }
+  },
+  {
+    "construct": "code block",
+    "want": "code",
+    "sources": {
+      "md": "```sh\nvale sync\n```\n",
+      "mdx": "```sh\nvale sync\n```\n",
+      "qmd": "```sh\nvale sync\n```\n",
+      "myst": "```sh\nvale sync\n```\n",
+      "mdoc": "```sh\nvale sync\n```\n",
+      "Rmd": "```sh\nvale sync\n```\n",
+      "adoc": "[source,sh]\n----\nvale sync\n----\n",
+      "rst": ".. code-block:: sh\n\n   vale sync\n",
+      "org": "#+begin_src sh\nvale sync\n#+end_src\n",
+      "html": "<pre><code>vale sync</code></pre>\n",
+      "typ": "```sh\nvale sync\n```\n",
+      "tex": "\\begin{verbatim}\nvale sync\n\\end{verbatim}\n"
+    }
+  },
+  {
+    "construct": "quote",
+    "want": "quote",
+    "sources": {
+      "md": "> Quoted words here.\n",
+      "mdx": "> Quoted words here.\n",
+      "qmd": "> Quoted words here.\n",
+      "myst": "> Quoted words here.\n",
+      "mdoc": "> Quoted words here.\n",
+      "Rmd": "> Quoted words here.\n",
+      "adoc": "____\nQuoted words here.\n____\n",
+      "rst": "Lead in.\n\n    Quoted words here.\n",
+      "org": "#+begin_quote\nQuoted words here.\n#+end_quote\n",
+      "html": "<blockquote><p>Quoted words here.</p></blockquote>\n",
+      "typ": "#quote(block: true)[Quoted words here.]\n",
+      "tex": "\\begin{quote}\nQuoted words here.\n\\end{quote}\n"
+    }
+  },
+  {
+    "construct": "image",
+    "want": "image",
+    "sources": {
+      "md": "![A plot](plot.png)\n",
+      "mdx": "![A plot](plot.png)\n",
+      "qmd": "![A plot](plot.png)\n",
+      "myst": "![A plot](plot.png)\n",
+      "mdoc": "![A plot](plot.png)\n",
+      "Rmd": "![A plot](plot.png)\n",
+      "adoc": "image::plot.png[A plot]\n",
+      "rst": ".. image:: plot.png\n   :alt: A plot\n",
+      "org": "[[file:plot.png]]\n",
+      "html": "<img src=\"plot.png\" alt=\"A plot\">\n",
+      "typ": "#image(\"plot.png\", alt: \"A plot\")\n",
+      "tex": "\\includegraphics{plot.png}\n"
+    }
+  },
+  {
+    "construct": "figure+caption",
+    "want": "figure",
+    "sources": {
+      "md": "![A plot](plot.png \"The plot\")\n",
+      "qmd": "![The plot](plot.png){#fig-plot}\n",
+      "myst": "```{figure} plot.png\nThe plot\n```\n",
+      "adoc": ".The plot\nimage::plot.png[A plot]\n",
+      "rst": ".. figure:: plot.png\n\n   The plot\n",
+      "org": "#+caption: The plot\n[[file:plot.png]]\n",
+      "html": "<figure><img src=\"plot.png\" alt=\"A plot\"><figcaption>The plot</figcaption></figure>\n",
+      "typ": "#figure(\n  image(\"plot.png\", alt: \"A plot\"),\n  caption: [The plot],\n)\n",
+      "tex": "\\begin{figure}\n\\includegraphics{plot.png}\n\\caption{The plot}\n\\end{figure}\n"
+    }
+  },
+  {
+    "construct": "admonition",
+    "want": "container",
+    "sources": {
+      "md": "> [!NOTE]\n> Mind this.\n",
+      "mdx": ":::note\nMind this.\n:::\n",
+      "qmd": "::: {.callout-note}\nMind this.\n:::\n",
+      "myst": ":::{note}\nMind this.\n:::\n",
+      "mdoc": "{% callout type=\"note\" %}\nMind this.\n{% /callout %}\n",
+      "adoc": "NOTE: Mind this.\n",
+      "rst": ".. note::\n\n   Mind this.\n",
+      "org": "#+begin_note\nMind this.\n#+end_note\n"
+    }
+  },
+  {
+    "construct": "math block",
+    "want": "math",
+    "sources": {
+      "md": "$$\nE = mc^2\n$$\n",
+      "mdx": "$$\nE = mc^2\n$$\n",
+      "qmd": "$$\nE = mc^2\n$$\n",
+      "myst": "$$\nE = mc^2\n$$\n",
+      "mdoc": "$$\nE = mc^2\n$$\n",
+      "Rmd": "$$\nE = mc^2\n$$\n",
+      "adoc": "[stem]\n++++\nE = mc^2\n++++\n",
+      "rst": ".. math::\n\n   E = mc^2\n",
+      "org": "\\begin{equation}\nE = mc^2\n\\end{equation}\n",
+      "typ": "$ E = m c^2 $\n",
+      "tex": "\\[ E = mc^2 \\]\n"
+    }
+  },
+  {
+    "construct": "rule",
+    "want": "rule",
+    "sources": {
+      "md": "Before.\n\n---\n\nAfter.\n",
+      "mdx": "Before.\n\n---\n\nAfter.\n",
+      "qmd": "Before.\n\n---\n\nAfter.\n",
+      "myst": "Before.\n\n---\n\nAfter.\n",
+      "mdoc": "Before.\n\n---\n\nAfter.\n",
+      "Rmd": "Before.\n\n---\n\nAfter.\n",
+      "adoc": "Before.\n\n'''\n\nAfter.\n",
+      "rst": "Before.\n\n----\n\nAfter.\n",
+      "org": "Before.\n\n-----\n\nAfter.\n",
+      "html": "<p>Before.</p><hr><p>After.</p>\n",
+      "typ": "Before.\n\n#line(length: 100%)\n\nAfter.\n",
+      "tex": "Before.\n\n\\hrule\n\nAfter.\n"
+    }
+  },
+  {
+    "construct": "front matter",
+    "want": "frontmatter",
+    "sources": {
+      "md": "---\ntitle: A page\n---\n\nText.\n",
+      "mdx": "---\ntitle: A page\n---\n\nText.\n",
+      "qmd": "---\ntitle: A page\n---\n\nText.\n",
+      "myst": "---\ntitle: A page\n---\n\nText.\n",
+      "mdoc": "---\ntitle: A page\n---\n\nText.\n",
+      "Rmd": "---\ntitle: A page\n---\n\nText.\n",
+      "adoc": "= A page\n:author: Me\n\nText.\n",
+      "rst": ":orphan:\n\nText.\n",
+      "org": "#+title: A page\n\nText.\n",
+      "typ": "#set document(title: \"A page\")\n\nText.\n",
+      "tex": "\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\nText.\n\\end{document}\n"
+    }
+  },
+  {
+    "construct": "comment",
+    "want": "raw",
+    "sources": {
+      "md": "<!-- hidden -->\n\nText.\n",
+      "mdx": "{/* hidden */}\n\nText.\n",
+      "qmd": "<!-- hidden -->\n\nText.\n",
+      "myst": "<!-- hidden -->\n\nText.\n",
+      "mdoc": "<!-- hidden -->\n\nText.\n",
+      "Rmd": "<!-- hidden -->\n\nText.\n",
+      "adoc": "// hidden\n\nText.\n",
+      "rst": ".. hidden\n\nText.\n",
+      "org": "# hidden\n\nText.\n",
+      "html": "<!-- hidden --><p>Text.</p>\n",
+      "typ": "// hidden\n\nText.\n",
+      "tex": "% hidden\n\nText.\n"
+    }
+  },
+  {
+    "construct": "footnote",
+    "want": "paragraph",
+    "sources": {
+      "md": "A claim.[^1]\n\n[^1]: The source.\n",
+      "mdx": "A claim.[^1]\n\n[^1]: The source.\n",
+      "qmd": "A claim.[^1]\n\n[^1]: The source.\n",
+      "myst": "A claim.[^1]\n\n[^1]: The source.\n",
+      "mdoc": "A claim.[^1]\n\n[^1]: The source.\n",
+      "Rmd": "A claim.[^1]\n\n[^1]: The source.\n",
+      "adoc": "A claim.footnote:[The source.]\n",
+      "rst": "A claim. [#]_\n\n.. [#] The source.\n",
+      "org": "A claim.[fn:1]\n\n[fn:1] The source.\n",
+      "typ": "A claim.#footnote[The source.]\n",
+      "tex": "A claim.\\footnote{The source.}\n"
+    }
+  },
+  {
+    "construct": "details",
+    "want": "details",
+    "sources": {
+      "md": "<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>\n",
+      "mdx": "<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>\n",
+      "qmd": "<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>\n",
+      "myst": "<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>\n",
+      "mdoc": "<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>\n",
+      "Rmd": "<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>\n",
+      "adoc": ".More\n[%collapsible]\n====\nHidden text.\n====\n",
+      "html": "<details><summary>More</summary><p>Hidden text.</p></details>\n"
+    }
+  },
+  {
+    "construct": "include",
+    "want": "",
+    "sources": {
+      "adoc": "include::part.adoc[]\n",
+      "rst": ".. include:: part.rst\n",
+      "myst": "```{include} part.md\n```\n",
+      "qmd": "{{< include part.qmd >}}\n",
+      "mdx": "import Part from './part.mdx'\n\n<Part />\n",
+      "org": "#+include: part.org\n",
+      "typ": "#include \"part.typ\"\n",
+      "tex": "\\input{part}\n"
+    }
+  },
+  {
+    "construct": "link",
+    "want": "",
+    "sources": {
+      "md": "See [the guide](guide.md#setup).\n",
+      "mdx": "See [the guide](guide.md#setup).\n",
+      "qmd": "See [the guide](guide.md#setup).\n",
+      "myst": "See [the guide](guide.md#setup).\n",
+      "mdoc": "See [the guide](guide.md#setup).\n",
+      "Rmd": "See [the guide](guide.md#setup).\n",
+      "adoc": "See xref:guide.adoc#setup[the guide].\n",
+      "rst": "See `the guide <guide.rst#setup>`_.\n",
+      "org": "See [[file:guide.org::*Setup][the guide]].\n",
+      "html": "<p>See <a href=\"guide.html#setup\">the guide</a>.</p>\n",
+      "typ": "See #link(\"guide.typ\")[the guide].\n",
+      "tex": "See \\href{guide.pdf}{the guide}.\n"
+    }
+  },
+  {
+    "construct": "reference link",
+    "want": "",
+    "sources": {
+      "md": "See [the guide][g].\n\n[g]: guide.md\n",
+      "mdx": "See [the guide][g].\n\n[g]: guide.md\n",
+      "qmd": "See [the guide][g].\n\n[g]: guide.md\n",
+      "myst": "See [the guide][g].\n\n[g]: guide.md\n",
+      "mdoc": "See [the guide][g].\n\n[g]: guide.md\n",
+      "Rmd": "See [the guide][g].\n\n[g]: guide.md\n",
+      "rst": "See `the guide`_.\n\n.. _the guide: guide.rst\n"
+    }
+  },
+  {
+    "construct": "autolink",
+    "want": "",
+    "sources": {
+      "md": "See <https://vale.sh>.\n",
+      "mdx": "See <https://vale.sh>.\n",
+      "qmd": "See <https://vale.sh>.\n",
+      "myst": "See <https://vale.sh>.\n",
+      "mdoc": "See <https://vale.sh>.\n",
+      "Rmd": "See <https://vale.sh>.\n",
+      "adoc": "See https://vale.sh.\n",
+      "rst": "See https://vale.sh.\n",
+      "org": "See https://vale.sh.\n",
+      "typ": "See https://vale.sh.\n",
+      "tex": "See \\url{https://vale.sh}.\n"
+    }
+  },
+  {
+    "construct": "explicit anchor",
+    "want": "",
+    "sources": {
+      "md": "## Setup {#custom}\n",
+      "qmd": "## Setup {#custom}\n",
+      "myst": "(custom)=\n## Setup\n",
+      "mdx": "## Setup {#custom}\n",
+      "mdoc": "## Setup {% #custom %}\n",
+      "Rmd": "## Setup {#custom}\n",
+      "adoc": "[#custom]\n== Setup\n",
+      "rst": ".. _custom:\n\nSetup\n-----\n",
+      "org": "** Setup\n:PROPERTIES:\n:CUSTOM_ID: custom\n:END:\n",
+      "html": "<h2 id=\"custom\">Setup</h2>\n",
+      "typ": "== Setup <custom>\n",
+      "tex": "\\section{Setup}\\label{custom}\n"
+    }
+  },
+  {
+    "construct": "wiki link",
+    "want": "",
+    "sources": {
+      "md": "See [[Guide]].\n",
+      "mdx": "See [[Guide]].\n",
+      "qmd": "See [[Guide]].\n",
+      "myst": "See [[Guide]].\n",
+      "org": "See [[Guide]].\n"
+    }
+  }
+]

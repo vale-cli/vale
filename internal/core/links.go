@@ -48,3 +48,35 @@ type Anchor struct {
 
 	Line int `json:"line"`
 }
+
+// Block is a piece of a document as its converter made it. Every non-blank
+// line of a document is in one block.
+type Block struct {
+	// Kind is "heading", "paragraph", "list", "table", "code", "quote",
+	// "image", "figure", "rule", "math", "media", "details", "text" (prose
+	// the converter wrote outside any block), "frontmatter", or "raw":
+	// source the converter showed nothing for.
+	Kind string `json:"kind"`
+
+	// Level is a heading's, 1 to 6.
+	Level int `json:"level,omitempty"`
+
+	// Start and End are the block's 1-based, inclusive lines in the source,
+	// with its markup: fences, delimiters, attribute lines, underlines.
+	Start int `json:"start"`
+	End   int `json:"end"`
+
+	// Prose is whether the block's text is prose to write and lint.
+	Prose bool `json:"prose"`
+
+	// Class is the element's class, or its container's: an AsciiDoc
+	// `admonitionblock note`, a reST `note`.
+	Class string `json:"class,omitempty"`
+
+	// HTML is what the converter made of the block. A raw block has none.
+	HTML string `json:"html,omitempty"`
+
+	// Children are a container's blocks: an admonition's paragraphs, a tab
+	// set's tabs, a titled listing's title and code. Kind is "container".
+	Children []Block `json:"children,omitempty"`
+}

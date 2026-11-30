@@ -1251,7 +1251,7 @@ cases:
 
   - name: meta-document
     about: "a document's machine-readable content is `meta`, classed with
-      its kind: a link's target is `meta.class.url`, an
+      its kind, in every format: a link's target is `meta.class.url`, an
       image's source `meta.class.image`, a code block's language
       `meta.class.language`. A rule about one names it and no prose rule
       sees it. A link with no target and a fence with no language are empty
@@ -1262,7 +1262,7 @@ cases:
         StylesPath = styles
         MinAlertLevel = suggestion
 
-        [*.md]
+        [*.{md,adoc}]
         BasedOnStyles = L
       styles/L/Html.yml: |
         extends: existence
@@ -1332,9 +1332,22 @@ cases:
           ~~~
           nested, no language
           ~~~
+      test.adoc: |
+        = Page
+
+        See xref:guide.html[the guide] and link:https://x.io/a.html[site].
+
+        [source,yml]
+        ----
+        key: value
+        ----
     args: --output=line --no-exit .
     exit: 0
     want: |
+      test.adoc:3:15:L.Html:Link to the source file, not '.html'.
+      test.adoc:3:25:L.Prose:prose: 'guide'
+      test.adoc:3:55:L.Html:Link to the source file, not '.html'.
+      test.adoc:5:9:L.Alias:Use the language's full name, not 'yml'.
       test.md:3:25:L.Prose:prose: 'guide'
       test.md:3:37:L.Html:Link to the source file, not '.html'.
       test.md:4:6:L.Prose:prose: 'guide'
@@ -1398,3 +1411,46 @@ cases:
     want: |
       test.md:5:54:C.Fragment:No heading on this page is 'not-here'.
       test.md:15:2:C.Unused:Nothing links to 'unused'.
+
+  - name: raw-blocks-formats
+    about: "`raw & doc(...)` is a page's blocks as written in the other
+      formats too, each placed by its text: a rule reaches a heading, leaves
+      code out, and lands on the line the match is written on."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{adoc,rst,org}]
+        BasedOnStyles = M
+      styles/M/Trailing.yml: |
+        extends: existence
+        message: "Remove the trailing space."
+        level: warning
+        nonword: true
+        scope: raw & ~doc(pre)
+        tokens:
+          - '[ \t]+$'
+      styles/M/Shout.yml: |
+        extends: existence
+        message: "Don't end a heading with '%s'."
+        level: warning
+        nonword: true
+        scope: raw & doc(h1, h2)
+        tokens:
+          - '!$'
+      test.adoc: "= Title\n\n== Setup!\n\nA trailing space. \n\n----\ncode \n----\n\n* item \n"
+      test.rst: "Title\n=====\n\nSetup!\n------\n\nA trailing space. \n\n::\n\n    code \n\n- item \n"
+      test.org: "* Setup!\n\nA trailing space. \n\n#+begin_src sh\ncode \n#+end_src\n\n- item \n"
+    args: --output=line --no-exit .
+    exit: 0
+    want: |
+      test.adoc:3:9:M.Shout:Don't end a heading with '!'.
+      test.adoc:5:18:M.Trailing:Remove the trailing space.
+      test.adoc:11:7:M.Trailing:Remove the trailing space.
+      test.org:1:8:M.Shout:Don't end a heading with '!'.
+      test.org:3:18:M.Trailing:Remove the trailing space.
+      test.org:9:7:M.Trailing:Remove the trailing space.
+      test.rst:4:6:M.Shout:Don't end a heading with '!'.
+      test.rst:7:18:M.Trailing:Remove the trailing space.
+      test.rst:13:7:M.Trailing:Remove the trailing space.

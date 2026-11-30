@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"bytes"
 	"regexp"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/docscheck"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
@@ -30,6 +32,8 @@ type markupBlock struct {
 type owner struct {
 	in   string // the selections it is in
 	code bool
+	// exact is a block whose reader said where it is.
+	exact bool
 	// fenced is code written between fences.
 	fenced bool
 	// frontMatter is the block of code the page's front matter is read as.
@@ -63,13 +67,28 @@ type codeSpan struct {
 var reLineComment = regexp.MustCompile(`<!--.*?-->`)
 
 // placeBlocks returns the page's blocks as written, from the parsed
-// document view, whose elements say which lines they are on. A line
-// belongs to the innermost element written on it. It is called before the
+// document view. A line belongs to the innermost block written on it.
+//
+// Markdown's elements say which lines they are on, so its blocks are exact.
+// The other formats' are placed by their text. It is called before the
 // walk, which masks the lines it has read.
 func placeBlocks(f *core.File, tree *html.Node) *placed {
 	p := ownedLines(tree, len(f.Lines))
-	if p == nil {
-		return nil
+	if p == nil || !markdownExts[f.NormedExt] {
+		exact := p
+		if p = claimedLines(f, tree); p == nil {
+			return nil
+		}
+		// A reader that says where some of its blocks are, the ones it
+		// shows no text for, is believed over where their neighbors were
+		// found.
+		if exact != nil {
+			for i, o := range exact.owned {
+				if o != nil {
+					p.owned[i] = o
+				}
+			}
+		}
 	}
 	owned := p.owned
 
@@ -220,7 +239,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		if o != nil {
 			in = o.in
 			if o.code {
-				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: !o.fenced})
+				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: o.exact && !o.fenced})
 			}
 		}
 		blocks = append(blocks, slice(first, last, in))
@@ -256,7 +275,7 @@ func ownedLines(tree *html.Node, n int) *placed {
 				if ids := getAttribute(tok, firstAttr); ids != "" {
 					p.firstAt[a] = strings.TrimSpace(p.firstAt[a] + " " + ids)
 				}
-				o := &owner{in: getAttribute(tok, inAttr), code: node.Data == "pre"}
+				o := &owner{in: getAttribute(tok, inAttr), code: node.Data == "pre", exact: true}
 				o.frontMatter = o.code && a <= 2
 				o.fenced = slices.Contains(strings.Fields(getAttribute(tok, "class")), fencedClass)
 				for i := a; i <= b; i++ {
@@ -284,6 +303,104 @@ func ownedLines(tree *html.Node, n int) *placed {
 		return nil
 	}
 	return p
+}
+
+var (
+	reFirstAttr = regexp.MustCompile(firstAttr + `="([^"]*)"`)
+	reInAttr    = regexp.MustCompile(inAttr + `="([^"]*)"`)
+)
+
+// claimedLines is ownedLines for a format whose reader doesn't say where
+// its blocks are. They are placed by their text, outermost first, and what
+// is written inside one (a list's items, the code in an item) is placed
+// inside its lines the same way.
+func claimedLines(f *core.File, tree *html.Node) *placed {
+	var raw bytes.Buffer
+	if err := html.Render(&raw, tree); err != nil {
+		return nil
+	}
+	p := &placed{owned: make([]*owner, len(f.Lines)+2), firstAt: map[int]string{}, itemAt: map[int]int{}}
+
+	var claim func(blocks []core.Block, base, depth int, within string)
+	claim = func(blocks []core.Block, base, depth int, within string) {
+		for _, b := range blocks {
+			first, last := base+b.Start, base+b.End
+			if len(b.Children) > 0 {
+				// A container is its blocks; its own lines are delimiters.
+				claim(b.Children, base, depth, within)
+				continue
+			}
+			if first < 1 || last > len(f.Lines) || last < first || (b.HTML == "" && depth == 0) {
+				continue
+			}
+			if b.Kind == "raw" && depth > 0 {
+				// Lines nothing inside was written on stay the block's own.
+				continue
+			}
+			// Text with no element of its own (an item's first line) is in
+			// whatever the block around it is in.
+			o := &owner{in: within, code: b.Kind == "code"}
+			open := -1
+			if strings.HasPrefix(b.HTML, "<") {
+				open = strings.IndexByte(b.HTML, '>')
+			}
+			if open > 0 {
+				if m := reInAttr.FindStringSubmatch(b.HTML[:open]); m != nil {
+					o.in = m[1]
+				}
+				if m := reFirstAttr.FindStringSubmatch(b.HTML[:open]); m != nil {
+					p.firstAt[first] = strings.TrimSpace(p.firstAt[first] + " " + m[1])
+				}
+			}
+			if b.Kind == "code" {
+				first = withDirective(f.Lines, p.owned, first)
+			}
+			for i := first; i <= last; i++ {
+				p.owned[i] = o
+			}
+			if inner := innerBlocks(b.HTML, open); inner != "" && depth < 8 {
+				claim(docscheck.Inside([]byte(inner), f.Lines[first-1:last]), first-1, depth+1, o.in)
+			}
+		}
+	}
+	claim(docscheck.Blocks(raw.Bytes(), f.Lines, f.NormedExt), 0, 0, "")
+	return p
+}
+
+// reDirective opens a block of code in reStructuredText: `.. code-block:: sh`.
+var reDirective = regexp.MustCompile(`^\s*\.\. [\w-]+::`)
+
+// withDirective returns the line a code block opens on, counting the
+// directive written above its text: the converter shows the text alone.
+func withDirective(lines []string, owned []*owner, first int) int {
+	at := first - 1
+	for at >= 1 && owned[at] == nil && strings.TrimSpace(lines[at-1]) == "" {
+		at--
+	}
+	if at >= 1 && owned[at] == nil && reDirective.MatchString(lines[at-1]) {
+		return at
+	}
+	return first
+}
+
+// reNestedBlock is an element that opens a block inside another.
+var reNestedBlock = regexp.MustCompile(`<(pre|li|ul|ol|dl|blockquote|table|p|h[1-6]|hr)[\s>/]`)
+
+// innerBlocks returns what is inside a block's outer element, when that
+// holds blocks of its own; open is where the outer element's tag ends.
+func innerBlocks(outer string, open int) string {
+	if open <= 0 {
+		return ""
+	}
+	end := strings.LastIndex(outer, "</")
+	if end <= open {
+		return ""
+	}
+	inner := outer[open+1 : end]
+	if !reNestedBlock.MatchString(inner) {
+		return ""
+	}
+	return inner
 }
 
 // leadingNumber is the number a line opens with, after its indentation and
