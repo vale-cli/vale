@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
@@ -35,19 +34,9 @@ const markAttr = "data-vale-doc"
 // This runs only when some rule declares a selector or asks for quotations,
 // so a style with neither reads the document exactly as before.
 func markSelections(raw []byte, sels []check.Selection, quotes bool) ([]byte, error) {
-	doc, err := html.Parse(bytes.NewReader(raw))
+	doc, err := markSelectionsTree(raw, sels, quotes)
 	if err != nil {
 		return raw, err
-	}
-
-	wrapSections(doc)
-	if quotes {
-		wrapQuotes(doc)
-	}
-	for _, s := range sels {
-		for _, n := range cascadia.QueryAll(doc, s.Sel) {
-			mark(n, s.ID)
-		}
 	}
 
 	var buf bytes.Buffer
@@ -55,6 +44,61 @@ func markSelections(raw []byte, sels []check.Selection, quotes bool) ([]byte, er
 		return raw, err
 	}
 	return buf.Bytes(), nil
+}
+
+// markSelectionsTree is markSelections that stops at the tree, for a reader
+// that takes its tokens from it.
+func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool) (*html.Node, error) {
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+
+	wrapSections(doc)
+	if quotes {
+		wrapQuotes(doc)
+	}
+	// Each element is asked only about the selectors that could match it,
+	// in one pass over the tree.
+	var anyTag []int
+	byTag := map[string][]int{}
+	for i, s := range sels {
+		if s.Tags == nil {
+			anyTag = append(anyTag, i)
+			continue
+		}
+		for _, tag := range s.Tags {
+			if list := byTag[tag]; len(list) == 0 || list[len(list)-1] != i {
+				byTag[tag] = append(list, i)
+			}
+		}
+	}
+	var visit func(n *html.Node)
+	visit = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			// In the selectors' own order, which is the order of the marks.
+			named, a, b := byTag[n.Data], 0, 0
+			for a < len(named) || b < len(anyTag) {
+				var i int
+				if b == len(anyTag) || a < len(named) && named[a] < anyTag[b] {
+					i = named[a]
+					a++
+				} else {
+					i = anyTag[b]
+					b++
+				}
+				if sels[i].Sel.Match(n) {
+					mark(n, sels[i].ID)
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			visit(c)
+		}
+	}
+	visit(doc)
+
+	return doc, nil
 }
 
 // wrapSections encloses each heading and the siblings that follow it, up to

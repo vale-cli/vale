@@ -143,6 +143,10 @@ type walker struct {
 
 	// ext holds the file extension of the current file.
 	ext string
+
+	// next reads the document's tokens off its tree, in place of z, when
+	// the document has been parsed already.
+	next func() (html.TokenType, html.Token)
 }
 
 // indexMin is the size from which a context is indexed rather than scanned.
@@ -153,6 +157,14 @@ const indexMin = 16 << 10
 type occurrences struct {
 	at   []int
 	next int
+}
+
+// newTreeWalker is newWalker for a document already parsed: its tokens are
+// read off the tree.
+func newTreeWalker(f *core.File, doc *html.Node, offset int) *walker {
+	w := newWalker(f, nil, offset)
+	w.z, w.next = nil, treeSource(doc)
+	return w
 }
 
 func newWalker(f *core.File, raw []byte, offset int) *walker {
@@ -945,6 +957,10 @@ func (w *walker) sourceOffset(i int) int {
 // walk trims only ASCII whitespace: a non-breaking or narrow space beside
 // inline markup is text the rules should see, not a separator (#1197).
 func (w *walker) walk() (html.TokenType, html.Token, string) {
+	if w.next != nil {
+		tokt, tok := w.next()
+		return tokt, tok, html.UnescapeString(strings.Trim(tok.Data, " \t\n\r\f\v"))
+	}
 	tokt := w.z.Next()
 	tok := w.z.Token()
 	if tokt == html.StartTagToken && proseRawText[tok.Data] {

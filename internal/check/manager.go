@@ -25,6 +25,7 @@ type Manager struct {
 	scopes       map[string]struct{}
 	scopeRules   map[string][]string
 	docs         map[string]cascadia.Matcher
+	docTags      map[string][]string
 	rules        map[string]Rule
 	styles       []string
 	synced       map[string]bool // read on the first rule that fails to compile
@@ -41,6 +42,7 @@ func NewManager(config *core.Config) (*Manager, error) {
 		scopes:     make(map[string]struct{}),
 		scopeRules: make(map[string][]string),
 		docs:       make(map[string]cascadia.Matcher),
+		docTags:    make(map[string][]string),
 	}
 
 	// Named scopes come before the rules that use them.
@@ -143,6 +145,8 @@ func (mgr *Manager) Rules() map[string]Rule {
 type Selection struct {
 	ID  string
 	Sel cascadia.Matcher
+	// Tags are the elements it can match, by name; nil is any.
+	Tags []string
 }
 
 // Selections returns every selector the loaded rules declare, in a stable
@@ -150,7 +154,7 @@ type Selection struct {
 func (mgr *Manager) Selections() []Selection {
 	found := make([]Selection, 0, len(mgr.docs))
 	for id, sel := range mgr.docs {
-		found = append(found, Selection{ID: id, Sel: sel})
+		found = append(found, Selection{ID: id, Sel: sel, Tags: mgr.docTags[id]})
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].ID < found[j].ID })
 	return found
@@ -495,6 +499,7 @@ func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) err
 					chkName)
 			}
 			mgr.docs[id] = compiled
+			mgr.docTags[id] = SubjectTags(sel)
 		}
 	}
 

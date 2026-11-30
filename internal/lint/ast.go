@@ -105,12 +105,14 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	// A rule that names `quote` needs the quotations marked up, which no
 	// format but HTML does on its own.
 	quotes := l.Manager.HasScope("quote")
+	// tree is raw parsed, when marking the selections had it parsed.
+	var tree *html.Node
 	if sels := l.Manager.Selections(); len(sels) > 0 || quotes {
-		marked, err := markSelections(raw, sels, quotes)
+		doc, err := markSelectionsTree(raw, sels, quotes)
 		if err != nil {
 			return core.NewE100(f.Path, err)
 		}
-		raw = marked
+		tree = doc
 	}
 
 	// promoted counts, by name, the open elements read as inline because
@@ -120,7 +122,12 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	// link's capture then reached past the emptied buffer. See #1210.
 	promoted := map[string]int{}
 
-	walker := newWalker(f, raw, offset)
+	var walker *walker
+	if tree != nil {
+		walker = newTreeWalker(f, tree, offset)
+	} else {
+		walker = newWalker(f, raw, offset)
+	}
 	walker.ignore = skipClasses
 	for {
 		tokt, tok, txt := walker.walk()

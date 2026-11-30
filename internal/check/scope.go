@@ -270,6 +270,50 @@ func compileSelector(sel string) (cascadia.Matcher, error) {
 	return cascadia.ParseGroup(standardSelector(sel))
 }
 
+// SubjectTags are the elements a selector can match, by name, or nil when
+// it can match an element of any name: `section > h2, li p` is `h2` and
+// `p`.
+func SubjectTags(sel string) []string {
+	var tags []string
+	for _, part := range splitOutside(sel, ',') {
+		part = strings.TrimSpace(part)
+		// The last compound: what follows the last combinator outside
+		// brackets, parentheses and quotes.
+		start, depth := 0, 0
+		var quote rune
+		for i, r := range part {
+			switch {
+			case quote != 0:
+				if r == quote {
+					quote = 0
+				}
+			case r == '"' || r == '\'':
+				quote = r
+			case r == '(' || r == '[':
+				depth++
+			case r == ')' || r == ']':
+				depth--
+			case depth == 0 && (r == ' ' || r == '>' || r == '+' || r == '~' || r == '\t' || r == '\n'):
+				start = i + 1
+			}
+		}
+		end := start
+		for end < len(part) {
+			c := part[end]
+			if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || end > start && (c >= '0' && c <= '9' || c == '-') {
+				end++
+				continue
+			}
+			break
+		}
+		if end == start || end < len(part) && part[end] == '|' {
+			return nil
+		}
+		tags = append(tags, strings.ToLower(part[start:end]))
+	}
+	return tags
+}
+
 // standardSelector spells the parts of Selectors Level 4 that cascadia does
 // not parse in the parts it does.
 //
