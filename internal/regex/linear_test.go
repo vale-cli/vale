@@ -117,6 +117,9 @@ func TestEnginesAgree(t *testing.T) {
 			if quick := std.MatchString(s); quick != slow {
 				t.Errorf("%q on %q: standard library says %v, backtracking %v", expr, s, quick, slow)
 			}
+			if quick := re.linear.quick.MatchString(s); quick != slow {
+				t.Errorf("%q on %q: the DFA says %v, backtracking %v", expr, s, quick, slow)
+			}
 			if !re.linear.nonEmpty || re.linear.all.mode.Load() == linearOff {
 				continue
 			}

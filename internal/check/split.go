@@ -142,7 +142,13 @@ func (s *tokenSplit) find(text string, active []int) ([][]int, []int, bool) {
 		next[j] = m
 	}
 	for j := range active {
-		seek(j, 0)
+		// The first search is of the whole text, so it may be ruled out
+		// for less than it costs to make.
+		m, err := res[j].FirstRunes(text, runes)
+		if err != nil {
+			panic(&rx.MatchError{Err: err})
+		}
+		next[j] = m
 	}
 
 	for {

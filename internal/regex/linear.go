@@ -6,12 +6,18 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/coregx/coregex"
 )
 
 // A pattern the standard library compiles is first asked there, in linear
 // time, whether a subject matches at all. The backtracking engine runs only
 // on a subject that does. The two are asked only where they agree: a
 // subject of plain ASCII (see plainASCII).
+//
+// The question is put to a DFA (coregex) where it takes the pattern. Its
+// answers are checked against the backtracking engine: each one while a
+// pattern is timed, and one "no match" in every linearCheck after.
 
 // lazyLinear is a pattern compiled for the standard library on first use;
 // re is nil when it has no such form.
@@ -22,6 +28,10 @@ type lazyLinear struct {
 
 	// nonEmpty is whether the pattern always matches something.
 	nonEmpty bool
+
+	// quick answers whether a subject matches at all: the DFA where it has
+	// a form of the pattern, and the standard library where it hasn't.
+	quick interface{ MatchString(string) bool }
 
 	// asked counts the subjects ruled out, for the ones that are checked.
 	asked atomic.Uint64
@@ -116,7 +126,10 @@ func (l *lazyLinear) get() *regexp.Regexp {
 			l.all.mode.Store(linearOff)
 			return
 		}
-		l.re = re
+		l.re, l.quick = re, re
+		if dfa, derr := coregex.Compile(l.expr); derr == nil {
+			l.quick = dfa
+		}
 		if tree, perr := syntax.Parse(l.expr, syntax.Perl); perr == nil {
 			l.nonEmpty = minLength(tree) > 0
 		}
@@ -141,8 +154,8 @@ func (re *Regexp) ruledOut(s string) (bool, bool) {
 	if !re.eligible(s) || re.linear.ask.mode.Load() != linearOn {
 		return false, false
 	}
-	std := re.linear.get()
-	if std == nil || std.MatchString(s) {
+	re.linear.get()
+	if re.linear.quick == nil || re.linear.quick.MatchString(s) {
 		return false, false
 	}
 	if re.linear.asked.Add(1)%linearCheck == 0 {
@@ -159,18 +172,40 @@ func (re *Regexp) checked(found bool) {
 	}
 }
 
+// FirstRunes is the pattern's first match in text, whose runes the caller
+// already holds, asked first as a search of the string is.
+func (re *Regexp) FirstRunes(text string, runes []rune) (*Match, error) {
+	skip, verify := re.ruledOut(text)
+	if skip {
+		return nil, nil //nolint:nilnil // no match, as FindRunesMatchStartingAt reports it
+	}
+	first, said, timing := re.trying(text)
+	var start time.Time
+	if timing {
+		start = time.Now()
+	}
+	m, err := re.FindRunesMatchStartingAt(runes, 0)
+	if timing && err == nil {
+		re.tried(first, time.Since(start), said == (m != nil))
+	}
+	if verify && err == nil {
+		re.checked(m != nil)
+	}
+	return m, err
+}
+
 // trying reports whether the pattern is still being timed on s, how long
 // asking first took, and what the answer was.
 func (re *Regexp) trying(s string) (time.Duration, bool, bool) {
 	if !re.eligible(s) || re.linear.ask.mode.Load() != linearTrying {
 		return 0, false, false
 	}
-	std := re.linear.get()
-	if std == nil {
+	re.linear.get()
+	if re.linear.quick == nil {
 		return 0, false, false
 	}
 	start := time.Now()
-	matched := std.MatchString(s)
+	matched := re.linear.quick.MatchString(s)
 	return time.Since(start), matched, true
 }
 
