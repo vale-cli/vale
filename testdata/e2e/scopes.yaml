@@ -1198,8 +1198,8 @@ cases:
       `occurrence` bounds a count, so the number is one a configuration
       sets: `M.Long[max] = 30`. `wrap` is how far along a line its last
       word starts, so a line is too long when it could have been broken
-      before the limit, and the alert is on that line, not the first of
-      its paragraph. `item` and `number` are an ordered list item's place
+      before the limit, and every such line of a block is reported, on
+      that line. `item` and `number` are an ordered list item's place
       in its list and what it is written with. Fenced code is
       `pre.fenced`, and a page's front matter `.frontmatter`."
     files:
@@ -1240,14 +1240,15 @@ cases:
         scope: 'raw & doc(body > .frontmatter + :not(section)::first-line)'
         tokens:
           - '\A.'
-      test.md: "---\nkind: note\n---\n\nShort line.\nThis one runs on well past the thirty that the configuration allows.\nhttps://example.com/a/very/long/address/that/nobody/can/break\n\n1. one\n1. two\n3. three\n\n```\nfenced\n```\n\n    indented\n"
+      test.md: "---\nkind: note\n---\n\nShort line.\nThis one runs on well past the thirty that the configuration allows.\nhttps://example.com/a/very/long/address/that/nobody/can/break\nAnd this one runs on past the thirty as well, later in the block.\n\n1. one\n1. two\n3. three\n\n```\nfenced\n```\n\n    indented\n"
     args: test.md
     exit: 0
     want: |
       test.md:5:1:M.Opening:Open with a heading.
       test.md:6:1:M.Long:Break this line.
-      test.md:10:1:M.Counted:Count the items: 1, 2, 3.
-      test.md:17:1:M.Indented:Fence the code.
+      test.md:8:1:M.Long:Break this line.
+      test.md:11:1:M.Counted:Count the items: 1, 2, 3.
+      test.md:18:1:M.Indented:Fence the code.
 
   - name: meta-document
     about: "a document's machine-readable content is `meta`, classed with
@@ -1482,3 +1483,49 @@ cases:
     exit: 0
     want: |
       test.md:3:4:C.Padded:Take the space out of ' padded'.
+
+  - name: raw-blocks-lines
+    about: "a `metric` rule that bounds a count taken on one line reports
+      every line out of bounds, and passes over a line one of its
+      `exceptions` matches. A list item knows what its list opens with:
+      `list_indent`, `list_start` and `list_second` are the first item's
+      indentation and number, and the second item's number. Front matter is
+      not one of a page's blocks."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Long.yml: |
+        extends: metric
+        message: "Break this line."
+        level: warning
+        scope: 'raw & ~doc(pre)'
+        formula: wrap
+        max: 30
+        exceptions:
+          - '\]\('
+      styles/M/Indent.yml: |
+        extends: metric
+        message: "Indent this item as the first is."
+        level: warning
+        scope: 'raw & doc(li::first-line)'
+        formula: indent
+        condition: "!= list_indent"
+      styles/M/Counted.yml: |
+        extends: metric
+        message: "Count from the list's first number."
+        level: warning
+        scope: 'raw & doc(ol > li::first-line)'
+        formula: number
+        condition: "!= item + list_start - 1.0"
+      test.md: "---\ndescription: front matter that runs on past thirty characters\n---\n\nA first line that runs on past thirty.\nShort.\nA [link](https://example.com) on a line past thirty.\nA last line that runs on past thirty.\n\n- one\n - two\n\n5. five\n6. six\n9. nine\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:5:1:M.Long:Break this line.
+      test.md:8:1:M.Long:Break this line.
+      test.md:11:1:M.Indent:Indent this item as the first is.
+      test.md:15:1:M.Counted:Count from the list's first number.

@@ -53,6 +53,9 @@ type placed struct {
 	// itemAt is, for a line an ordered list's item opens on, which item of
 	// its list it is, from 1.
 	itemAt map[int]int
+	// listAt is, for a line a list's item opens on, the lines its list's
+	// first and second items open on; the second is 0 in a list of one.
+	listAt map[int][2]int
 }
 
 // codeSpan is a block of code: its lines, 1-based, and whether it is
@@ -191,10 +194,22 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			}
 		}
 		head := f.Lines[first-1]
+		listIndent, listStart, listSecond := 0, -1, -1
+		if at, ok := p.listAt[first]; ok {
+			opener := f.Lines[at[0]-1]
+			listIndent = len(opener) - len(strings.TrimLeft(opener, " \t"))
+			listStart = leadingNumber(opener)
+			if at[1] > 0 {
+				listSecond = leadingNumber(f.Lines[at[1]-1])
+			}
+		}
 		mb.layout = map[string]int{
 			"line": first, "lines": last - first + 1, "width": width,
 			"wrap": wrap, "width_line": widthAt, "wrap_line": wrapAt,
 			"item": p.itemAt[first], "number": leadingNumber(head),
+			// What the list this item is in opens with: its first item's
+			// indentation and number, and its second item's number.
+			"list_indent": listIndent, "list_start": listStart, "list_second": listSecond,
 			"indent":       len(head) - len(strings.TrimLeft(head, " \t")),
 			"blank_before": before, "blank_after": after,
 			"comment_before": comments,
@@ -230,6 +245,11 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			first = last + 1
 			continue
 		}
+		if o == nil && first <= frontMatterEnd {
+			// Front matter is not written on the page.
+			first = frontMatterEnd + 1
+			continue
+		}
 		last := first
 		for last < len(f.Lines) && owned[last+1] == o && !skip[last+1] &&
 			(o != nil || strings.TrimRight(f.Lines[last], "\r\n") != "") {
@@ -259,7 +279,7 @@ func btoi(b bool) int {
 // ownedLines returns, for each line (1-based), the innermost element
 // written on it, or nil when no element says where it is.
 func ownedLines(tree *html.Node, n int) *placed {
-	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}}
+	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}, listAt: map[int][2]int{}}
 	found := false
 
 	// Elements are visited outermost first, so the last to claim a line is
@@ -280,6 +300,23 @@ func ownedLines(tree *html.Node, n int) *placed {
 				o.fenced = slices.Contains(strings.Fields(getAttribute(tok, "class")), fencedClass)
 				for i := a; i <= b; i++ {
 					p.owned[i] = o
+				}
+				if node.Data == "li" && node.Parent != nil {
+					var opens [2]int
+					seen := 0
+					for sib := node.Parent.FirstChild; sib != nil && seen < 2; sib = sib.NextSibling {
+						if sib.Type != html.ElementNode || sib.Data != "li" {
+							continue
+						}
+						from, _, _ := strings.Cut(getAttribute(html.Token{Attr: sib.Attr}, srcAttr), "-")
+						if line, err := strconv.Atoi(from); err == nil && line >= 1 && line <= n {
+							opens[seen] = line
+						}
+						seen++
+					}
+					if opens[0] > 0 {
+						p.listAt[a] = opens
+					}
 				}
 				if node.Data == "li" && node.Parent != nil && node.Parent.Data == "ol" {
 					nth := 1

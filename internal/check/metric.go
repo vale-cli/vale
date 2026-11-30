@@ -19,6 +19,7 @@ import (
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
+	rx "github.com/vale-cli/vale/v3/internal/regex"
 )
 
 var boilerplate = `math := import("math"); __res__ := (%s)`
@@ -40,10 +41,15 @@ type Metric struct {
 	// With a `condition` too, both must hold.
 	Max *float64
 	Min *float64
+	// Exceptions are patterns for the lines a count taken per line passes
+	// over: a row that holds a link, which nobody can break.
+	Exceptions []string
 
 	path string
 	// layout is a formula that reads only how a block is laid out.
 	layout bool
+	// exceptRe matches a line Exceptions names.
+	exceptRe *rx.Regexp
 }
 
 // NewMetric creates a new `metric`-based rule.
@@ -60,6 +66,13 @@ func NewMetric(_ *core.Config, generic baseCheck, path string) (Metric, error) {
 	rule.Formula = headings.ReplaceAllString(rule.Formula, "heading_$1")
 
 	rule.layout = layoutOnly(rule.Formula, rule.Condition)
+	if len(rule.Exceptions) > 0 {
+		re, cerr := rx.Compile("(?:" + strings.Join(rule.Exceptions, ")|(?:") + ")")
+		if cerr != nil {
+			return rule, patternError(cerr, path, rule.Exceptions...)
+		}
+		rule.exceptRe = re
+	}
 	return rule, nil
 }
 
@@ -181,6 +194,9 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 // runLayout answers a rule whose formula and condition plainMath can read
 // from a block's layout counts, and reports whether it could.
 func (o Metric) runLayout(blk nlp.Block) ([]core.Alert, bool) {
+	if found, done := o.runLines(blk); done {
+		return found, true
+	}
 	value := func(name string) (float64, bool) {
 		if n, ok := blk.Metrics[name]; ok {
 			return float64(n), true
@@ -225,6 +241,45 @@ func (o Metric) runLayout(blk nlp.Block) ([]core.Alert, bool) {
 		}
 	}
 	return []core.Alert{o.alert(blk, res)}, true
+}
+
+// lineCounts are the counts taken on one line of a block: how wide it is,
+// and how far along it its last word starts.
+var lineCounts = map[string]func(line string) int{
+	"width": utf8.RuneCountInString,
+	"wrap": func(line string) int {
+		sp := strings.LastIndexAny(line, " \t")
+		if sp < 0 {
+			return 0
+		}
+		return utf8.RuneCountInString(line[:sp]) + 2
+	},
+}
+
+// runLines answers a rule that bounds a count taken on one line, and has
+// no condition: every line of the block out of bounds is reported, not
+// the block once.
+func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
+	count, perLine := lineCounts[strings.TrimSpace(o.Formula)]
+	if !perLine || o.Condition != "" || (o.Max == nil && o.Min == nil) || blk.Offset < 0 {
+		return nil, false
+	}
+	alerts := []core.Alert{}
+	at := 0
+	for _, line := range strings.SplitAfter(blk.Text, "\n") {
+		text := strings.TrimRight(line, "\r\n")
+		v := float64(count(text))
+		if (o.Max != nil && v > *o.Max || o.Min != nil && v < *o.Min) &&
+			(o.exceptRe == nil || !o.exceptRe.MatchStringStd(text)) {
+			a := core.Alert{Check: o.Name, Severity: o.Level, Link: o.Link}
+			a.Message, a.Description = formatMessages(o.Message, o.Description, fmt.Sprintf("%.2f", v))
+			a.Span = []int{at, at + 1}
+			anchor(&a, blk)
+			alerts = append(alerts, a)
+		}
+		at += utf8.RuneCountInString(line)
+	}
+	return alerts, true
 }
 
 // alert is the rule's report of res on blk.
@@ -388,6 +443,7 @@ var layoutNames = map[string]bool{
 	"blank_before": true, "blank_after": true, "first": true, "last": true,
 	"comment_before": true, "wrap": true, "width_line": true, "wrap_line": true,
 	"item": true, "number": true,
+	"list_indent": true, "list_start": true, "list_second": true,
 	"result": true, "math": true, "round": true, "abs": true, "sqrt": true,
 	"true": true, "false": true,
 }
