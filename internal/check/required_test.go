@@ -20,7 +20,7 @@ func TestRequireFields(t *testing.T) {
 		{"occurrence", baseCheck{"token": "x"}, "'occurrence' needs 'max' or 'min'"},
 		{"occurrence", baseCheck{"token": "x", "max": 3}, ""},
 		{"conditional", baseCheck{"first": "x"}, "'conditional' needs 'second'"},
-		{"metric", baseCheck{"formula": "x"}, "'metric' needs 'condition'"},
+		{"metric", baseCheck{}, "'metric' needs 'formula'"},
 		{"readability", baseCheck{"metrics": []interface{}{"SMOG"}, "grade": 0}, ""},
 		{"spelling", baseCheck{}, ""},
 	}

@@ -641,7 +641,7 @@ var required = map[string][][]string{
 	"conditional":    {{"first"}, {"second"}},
 	"consistency":    {{"either"}},
 	"sequence":       {{"tokens"}},
-	"metric":         {{"formula"}, {"condition", "max", "min"}},
+	"metric":         {{"formula"}},
 	"script":         {{"script"}},
 	"readability":    {{"metrics"}, {"grade"}},
 }

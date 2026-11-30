@@ -1529,3 +1529,42 @@ cases:
       test.md:8:1:M.Long:Break this line.
       test.md:11:1:M.Indent:Indent this item as the first is.
       test.md:15:1:M.Counted:Count from the list's first number.
+
+  - name: raw-blocks-formula
+    about: "a `metric` rule's `formula` can be the whole test: with no
+      `condition`, `max` or `min`, a formula that holds is reported. A
+      layout formula compares its counts with whole numbers. A rule about
+      what follows a block, `blank_after`, is reported where the block
+      ends."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/After.yml: |
+        extends: metric
+        message: "Put a blank line after a code block."
+        level: warning
+        scope: 'raw & doc(pre.fenced)'
+        formula: blank_after < 1 && last == 0
+      styles/M/Before.yml: |
+        extends: metric
+        message: "Put a blank line before a table."
+        level: warning
+        scope: 'raw & doc(table)'
+        formula: blank_before < 1 && first == 0
+      styles/M/Long.yml: |
+        extends: metric
+        message: "Split this paragraph: it has %s words."
+        level: suggestion
+        scope: paragraph
+        formula: words
+        condition: "> 12"
+      test.md: "```sh\nls\n```\nText that follows the fence.\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```sh\nlast\n```\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:1:M.After:Put a blank line after a code block.
+      test.md:5:1:M.Before:Put a blank line before a table.

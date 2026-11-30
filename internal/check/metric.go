@@ -66,6 +66,16 @@ func NewMetric(_ *core.Config, generic baseCheck, path string) (Metric, error) {
 	rule.Formula = headings.ReplaceAllString(rule.Formula, "heading_$1")
 
 	rule.layout = layoutOnly(rule.Formula, rule.Condition)
+	if rule.layout {
+		// A count is a decimal, and the script holds a whole number and a
+		// decimal unequal: `last == 0` is written as it reads.
+		rule.Formula, rule.Condition = decimals(rule.Formula), decimals(rule.Condition)
+	}
+	if rule.Condition == "" && rule.Max == nil && rule.Min == nil && !reTest.MatchString(rule.Formula) {
+		return rule, core.NewE201FromTarget(
+			"a 'metric' needs a 'condition', a 'max' or a 'min', or a 'formula' that is a test, such as 'lines > 10'",
+			"formula", path)
+	}
 	if len(rule.Exceptions) > 0 {
 		re, cerr := rx.Compile("(?:" + strings.Join(rule.Exceptions, ")|(?:") + ")")
 		if cerr != nil {
@@ -145,6 +155,14 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 			o.Name, "formula", o.path, err, errors.Is(ctx.Err(), context.DeadlineExceeded))
 	}
 
+	if held, isTest := res.(bool); isTest && o.isTest() {
+		// The formula is the test.
+		if held {
+			alerts = append(alerts, o.alert(blk, res))
+		}
+		return alerts, nil
+	}
+
 	bounded := o.Max != nil || o.Min != nil
 	if bounded {
 		v, isNum := number(res)
@@ -205,6 +223,12 @@ func (o Metric) runLayout(blk nlp.Block) ([]core.Alert, bool) {
 		return 0, slices.Contains(variables, name)
 	}
 	got, ok := plainMathOf(strings.TrimSpace(o.Formula), value)
+	if held, isTest := got.(bool); ok && isTest && o.isTest() {
+		if !held {
+			return []core.Alert{}, true
+		}
+		return []core.Alert{o.alert(blk, held)}, true
+	}
 	res, isNum := got.(float64)
 	if !ok || !isNum {
 		return nil, false
@@ -282,15 +306,54 @@ func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
 	return alerts, true
 }
 
+// isTest reports whether the rule's formula is all there is to it: with no
+// condition and no bounds, a formula that holds is what is reported.
+func (o Metric) isTest() bool {
+	return o.Condition == "" && o.Max == nil && o.Min == nil
+}
+
+// reTest is a comparison in a formula.
+var reTest = regexp.MustCompile(`[<>]|[=!]=`)
+
+// decimals writes each whole number in an expression as a decimal.
+func decimals(expr string) string {
+	var b strings.Builder
+	for i := 0; i < len(expr); {
+		c := expr[i]
+		if c < '0' || c > '9' || (i > 0 && isNameByte(expr[i-1])) {
+			b.WriteByte(c)
+			i++
+			continue
+		}
+		j := i
+		for j < len(expr) && (expr[j] >= '0' && expr[j] <= '9' || expr[j] == '.') {
+			j++
+		}
+		b.WriteString(expr[i:j])
+		if !strings.Contains(expr[i:j], ".") && (j == len(expr) || !isNameByte(expr[j])) {
+			b.WriteString(".0")
+		}
+		i = j
+	}
+	return b.String()
+}
+
+func isNameByte(c byte) bool {
+	return c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
 // alert is the rule's report of res on blk.
 func (o Metric) alert(blk nlp.Block, res interface{}) core.Alert {
 	a := core.Alert{Check: o.Name, Severity: o.Level, Span: []int{1, 1},
 		Link: o.Link}
-	a.Message, a.Description = formatMessages(
-		o.Message, o.Description, fmt.Sprintf("%.2f", res))
+	shown := fmt.Sprintf("%.2f", res)
+	if _, isTest := res.(bool); isTest {
+		shown = fmt.Sprint(res)
+	}
+	a.Message, a.Description = formatMessages(o.Message, o.Description, shown)
 	// A count taken on one line of the block is reported on that line:
 	// the widest line, not the first of the paragraph it is in.
-	if at, placed := blk.Metrics[strings.TrimSpace(o.Formula)+"_line"]; placed && blk.Offset >= 0 {
+	if at, placed := blk.Metrics[reIdent.FindString(o.Formula)+"_line"]; placed && blk.Offset >= 0 {
 		if from, inBlock := lineStart(blk.Text, at-blk.Metrics["line"]); inBlock {
 			a.Span = []int{from, from + 1}
 			anchor(&a, blk)
@@ -442,8 +505,10 @@ var layoutNames = map[string]bool{
 	"line": true, "lines": true, "width": true, "indent": true,
 	"blank_before": true, "blank_after": true, "first": true, "last": true,
 	"comment_before": true, "wrap": true, "width_line": true, "wrap_line": true,
-	"item": true, "number": true,
+	"blank_after_line": true,
+	"item":             true, "number": true,
 	"list_indent": true, "list_start": true, "list_second": true,
+	"list_depth": true, "list_begin": true, "list_end": true,
 	"result": true, "math": true, "round": true, "abs": true, "sqrt": true,
 	"true": true, "false": true,
 }

@@ -183,3 +183,39 @@ func TestMetricCompilesOnce(t *testing.T) {
 		t.Errorf("compiled expressions after each block: %v", grown)
 	}
 }
+
+// A formula with a comparison in it is the whole test; one without needs a
+// condition or a bound to say when its number is a problem.
+func TestMetricFormulaAsTest(t *testing.T) {
+	if _, err := NewMetric(nil, baseCheck{"formula": "words"}, "r.yml"); err == nil {
+		t.Error("a formula with nothing to test it by was accepted")
+	}
+
+	rule, err := NewMetric(nil, baseCheck{"formula": "words > 3"}, "r.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]int{"One two three four five.": 1, "One two.": 0} {
+		got, rerr := rule.Run(nlp.NewBlock("", text, "text"), nil, nil)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		if len(got) != want {
+			t.Errorf("%q: %d alerts, want %d", text, len(got), want)
+		}
+	}
+}
+
+// A layout formula reads whole numbers as the decimals its counts are.
+func TestDecimals(t *testing.T) {
+	for in, want := range map[string]string{
+		"blank_after < 1 && last == 0": "blank_after < 1.0 && last == 0.0",
+		"indent != 2.0":                "indent != 2.0",
+		"number != item - 1":           "number != item - 1.0",
+		"heading_h2 > 10":              "heading_h2 > 10.0",
+	} {
+		if got := decimals(in); got != want {
+			t.Errorf("decimals(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

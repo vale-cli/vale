@@ -56,6 +56,9 @@ type placed struct {
 	// listAt is, for a line a list's item opens on, the lines its list's
 	// first and second items open on; the second is 0 in a list of one.
 	listAt map[int][2]int
+	// lists is, for a line inside a list, how deep in lists it is, from 0,
+	// and the first and last lines of the outermost list it is in.
+	lists map[int][3]int
 }
 
 // codeSpan is a block of code: its lines, 1-based, and whether it is
@@ -203,6 +206,10 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 				listSecond = leadingNumber(f.Lines[at[1]-1])
 			}
 		}
+		listDepth, listBegin, listEnd := -1, 0, 0
+		if in, ok := p.lists[first]; ok {
+			listDepth, listBegin, listEnd = in[0], btoi(first == in[1]), btoi(last == in[2])
+		}
 		mb.layout = map[string]int{
 			"line": first, "lines": last - first + 1, "width": width,
 			"wrap": wrap, "width_line": widthAt, "wrap_line": wrapAt,
@@ -210,9 +217,14 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			// What the list this item is in opens with: its first item's
 			// indentation and number, and its second item's number.
 			"list_indent": listIndent, "list_start": listStart, "list_second": listSecond,
+			// How deep in lists the block is, from 0, or -1 outside one;
+			// and whether it opens or ends the outermost list it is in.
+			"list_depth": listDepth, "list_begin": listBegin, "list_end": listEnd,
 			"indent":       len(head) - len(strings.TrimLeft(head, " \t")),
 			"blank_before": before, "blank_after": after,
-			"comment_before": comments,
+			// What follows a block is reported where the block ends.
+			"blank_after_line": last,
+			"comment_before":   comments,
 			// Front matter is not written on the page: what follows it is first.
 			"first": btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
 			"last":  btoi(last+after >= len(f.Lines)),
@@ -279,19 +291,33 @@ func btoi(b bool) int {
 // ownedLines returns, for each line (1-based), the innermost element
 // written on it, or nil when no element says where it is.
 func ownedLines(tree *html.Node, n int) *placed {
-	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}, listAt: map[int][2]int{}}
+	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}, listAt: map[int][2]int{}, lists: map[int][3]int{}}
 	found := false
 
 	// Elements are visited outermost first, so the last to claim a line is
 	// the innermost on it.
+	depth, top := -1, [2]int{}
 	var visit func(node *html.Node)
 	visit = func(node *html.Node) {
+		isList := node.Type == html.ElementNode && (node.Data == "ul" || node.Data == "ol")
+		if isList {
+			depth++
+			defer func() { depth-- }()
+		}
 		if node.Type == html.ElementNode && len(node.Attr) > 0 {
 			tok := html.Token{Attr: node.Attr}
 			first, last, ok := strings.Cut(getAttribute(tok, srcAttr), "-")
 			a, errA := strconv.Atoi(first)
 			b, errB := strconv.Atoi(last)
 			if ok && errA == nil && errB == nil && a >= 1 && b <= n && b >= a {
+				if isList && depth == 0 {
+					top = [2]int{a, b}
+				}
+				if depth >= 0 {
+					for i := a; i <= b; i++ {
+						p.lists[i] = [3]int{depth, top[0], top[1]}
+					}
+				}
 				if ids := getAttribute(tok, firstAttr); ids != "" {
 					p.firstAt[a] = strings.TrimSpace(p.firstAt[a] + " " + ids)
 				}
