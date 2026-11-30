@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
 // A formula is substituted into the boilerplate, so one carrying its own
@@ -155,5 +157,29 @@ func TestPlainMath(t *testing.T) {
 		if ok != c.ok || (ok && got != c.want) {
 			t.Errorf("%q: got %v, %v; want %v, %v", c.expr, got, ok, c.want, c.ok)
 		}
+	}
+}
+
+// A rule's formula and condition are compiled once, whatever each block's
+// result is.
+func TestMetricCompilesOnce(t *testing.T) {
+	count := func() int {
+		n := 0
+		mathCache.Range(func(_, _ any) bool { n++; return true })
+		return n
+	}
+	rule := Metric{Formula: "(words / sentences) + 0.5", Condition: "> 100 && result > 0"}
+
+	var grown []int
+	text := "One"
+	for range 5 {
+		text += " more word"
+		if _, err := rule.Run(nlp.NewBlock("", text+".", "text"), nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		grown = append(grown, count())
+	}
+	if grown[len(grown)-1] != grown[0] {
+		t.Errorf("compiled expressions after each block: %v", grown)
 	}
 }

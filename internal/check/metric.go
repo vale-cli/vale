@@ -104,7 +104,14 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	// condition can bound it from both sides, or weigh it against another
 	// count, without repeating the formula: `>= 10 && result < 14`.
 	parameters["result"] = res
-	eqb := fmt.Sprintf("%f %s", res, o.Condition)
+	// The value goes in under a name: written into the text, no two
+	// blocks' conditions are the same expression, and each is compiled.
+	shown := fmt.Sprintf("%f", res)
+	eqb := shown + " " + o.Condition
+	if value, perr := strconv.ParseFloat(shown, 64); perr == nil {
+		parameters["__value__"] = value
+		eqb = "__value__ " + o.Condition
+	}
 
 	match, err := evalMath(ctx, eqb, parameters)
 	if err != nil {
