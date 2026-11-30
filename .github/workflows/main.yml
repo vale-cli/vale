@@ -21,6 +21,17 @@ jobs:
           echo 'GITHUB_TOKEN=${{secrets.GITHUB_TOKEN}}' > .release-env
           echo 'CHOCOLATEY_API_KEY=${{secrets.CHOCOLATEY_API_KEY}}' >> .release-env
 
+      # `vale sync` fetches language models from the release matching the
+      # linked prose; a build linking a prose with no such release can't
+      # sync them (#1241).
+      - name: Check the prose models release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          v=$(go list -m -f '{{.Version}}' github.com/jdkato/prose/v3)
+          gh release view "models-$v" --repo jdkato/prose >/dev/null ||
+            { echo "::error::jdkato/prose has no models-$v release"; exit 1; }
+
       - uses: mlugg/setup-zig@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
