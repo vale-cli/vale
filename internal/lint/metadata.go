@@ -81,6 +81,10 @@ func (l *Linter) lintFrontMatterValues(f *core.File, fm string, ignored check.Sc
 }
 
 func extractFrontMatter(file, body string) (string, error) {
+	if body == "" {
+		// A page that is only front matter: all of it.
+		return file, nil
+	}
 	startIndex := strings.Index(file, body)
 	if startIndex == -1 {
 		return "", fmt.Errorf("body not found in the file")

@@ -76,3 +76,21 @@ cases:
       test.md:3:15:Vale.Spelling:Did you really mean 'Contacta'?
       test.md:3:27:Vale.Spelling:Did you really mean 'soporte'?
       test.md:3:38:Vale.Spelling:Did you really mean 'Mintlify'?
+
+  - name: only-front-matter
+    about: "A page that is only front matter, as a redirect is, has its
+      fields read."
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = Vale
+      test.md: |
+        ---
+        title: "Contactar"
+        ---
+    args: --output=line --no-exit test.md
+    exit: 0
+    want: |
+      test.md:2:9:Vale.Spelling:Did you really mean 'Contactar'?

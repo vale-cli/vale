@@ -99,6 +99,9 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	}
 	var open []inlineCapture
 
+	// authored is false inside an element whose text the converter made up.
+	authored := true
+
 	// A rule that names `quote` needs the quotations marked up, which no
 	// format but HTML does on its own.
 	quotes := l.Manager.HasScope("quote")
@@ -144,6 +147,13 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 			walker.enclose(txt, class, getAttribute(tok, markAttr))
 		} else if tokt == html.EndTagToken && !isInline {
 			walker.unclose(txt)
+		}
+
+		// A footnote's number and its way back are the converter's words,
+		// not the page's, so they are never looked for in the source.
+		if txt == "a" {
+			authored = tokt != html.StartTagToken ||
+				!strings.Contains(class, "footnote-ref") && !strings.Contains(class, "footnote-backref")
 		}
 
 		blockSkip := skipClass && !isInline
@@ -204,7 +214,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 			if scope, ok := wanted[txt]; ok {
 				// A skipped element's text is masked out of the block, so its
 				// capture has to read the text as it arrived instead.
-				open = append(open, inlineCapture{tag: txt, scope: scope, masked: skip, begin: buf.Len()})
+				open = append(open, inlineCapture{tag: txt, scope: scope, masked: skip, begin: buf.Len(), marks: getAttribute(tok, markAttr)})
 			}
 			walker.addTag(txt, class, getAttribute(tok, markAttr))
 			// A void element has no end tag, so it leaves the history at once.
@@ -228,7 +238,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 					written := buf.String()[done.begin:]
 					begin := done.begin + (len(written) - len(strings.TrimLeft(written, " \n")))
 					walker.inline = append(walker.inline, inlineCapture{
-						tag: done.tag, scope: done.scope, masked: done.masked,
+						tag: done.tag, scope: done.scope, masked: done.masked, marks: done.marks,
 						text: body, begin: begin, end: done.begin + len(strings.TrimRight(written, " \n"))})
 				}
 			}
@@ -319,7 +329,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// Only a run that survived extraction unchanged can be mapped;
 				// `clean` may have prefixed a separator, which belongs to the
 				// block and not to the source.
-				if body := strings.TrimLeft(txt, " \n"); body == raw {
+				if body := strings.TrimLeft(txt, " \n"); body == raw && authored {
 					walker.mapRun(buf.Len()+(len(txt)-len(body)), raw)
 				}
 				buf.WriteString(txt)
@@ -505,6 +515,19 @@ func (l *Linter) lintInline(f *core.File, state *walker, blk nlp.Block, lines, s
 	// through the runs recorded as it was read, while a masked one -- inline
 	// code, written out of the block -- was never in the block to translate.
 	within, source := 0, 0
+
+	// Code is looked for from the line the block's own text starts on, not
+	// from the top of the file, where a span of `# ` is the page's title.
+	first := -1
+	for _, run := range state.spans {
+		if first < 0 || run.Src < first {
+			first = run.Src
+		}
+	}
+	if first > 0 && first <= len(blk.Context) {
+		source = strings.LastIndexByte(blk.Context[:first], '\n') + 1
+	}
+
 	for _, capture := range state.inline {
 		var at int
 		if capture.masked {
@@ -516,8 +539,15 @@ func (l *Linter) lintInline(f *core.File, state *walker, blk nlp.Block, lines, s
 			}
 		}
 
+		// The selections the element itself matched narrow its scope, so
+		// `link & doc(a[href$=".html"])` is those links and no others.
+		scope := capture.scope
+		if ids := strings.Fields(capture.marks); len(ids) > 0 {
+			scope += ".in." + strings.Join(ids, ".in.")
+		}
+
 		b := nlp.NewLinedBlock(
-			blk.Context, capture.text, capture.scope+f.MetaScope+f.RealExt, blk.Line)
+			blk.Context, capture.text, scope+f.MetaScope+f.RealExt, blk.Line)
 		b.Offset = at
 
 		// Without an offset the match has to be located by searching, which is

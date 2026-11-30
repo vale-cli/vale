@@ -903,3 +903,135 @@ cases:
       test.md:3:4:P.Title:'tiny-http' heads the page.
       test.md:13:15:P.Usage:'widget' in Usage.
       test.md:13:22:P.Cite:'[1]' in Usage.
+
+  - name: doc-inline
+    about: "an inline element a `doc(...)` selector matches is that element,
+      and no other in its paragraph: `link & doc(a[href$=\".html\"])` is the
+      links to .html files. It was every link in a paragraph that held one."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = A
+      styles/A/Text.yml: |
+        extends: existence
+        message: "'%s' goes to an .html file."
+        level: warning
+        nonword: true
+        scope: 'link & doc(a[href$=".html"])'
+        tokens:
+          - '.+'
+      test.md: |
+        # Page
+
+        See [the guide](guide.html) and [setup](setup.md).
+
+        Again [the guide](guide.html).
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:6:A.Text:'the guide' goes to an .html file.
+      test.md:5:8:A.Text:'the guide' goes to an .html file.
+
+  - name: footnotes
+    about: "a Markdown footnote is read where the page defines it. Written
+      out after everything else, as a converter does, a paragraph below the
+      definition found its words in the definition, and the note found
+      nothing after the end of the page: a match in either was misplaced or
+      lost."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = F
+      styles/F/Menu.yml: |
+        extends: existence
+        message: "Make each step bold: '%s'."
+        level: error
+        nonword: true
+        scope: strong
+        tokens:
+          - '^.* > .*$'
+      styles/F/Word.yml: |
+        extends: existence
+        message: "'%s'"
+        level: warning
+        tokens:
+          - Duo
+      test.md: |
+        # Page
+
+        Managers can configure it[^a].
+
+        [^a]: Go to **Settings > General > GitLab Duo**.
+
+        ## Next
+
+        For [GitLab Duo](x.md), see the list:
+
+        1. One.
+    args: test.md
+    exit: 1
+    want: |
+      test.md:5:15:F.Menu:Make each step bold: 'Settings > General > GitLab Duo'.
+      test.md:5:43:F.Word:'Duo'
+      test.md:9:13:F.Word:'Duo'
+
+  - name: fence-info-length
+    about: "masking what follows a run of backticks keeps the line's length,
+      so an alert below it is placed on its own line and column."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = F
+      styles/F/Word.yml: |
+        extends: existence
+        message: "'%s'"
+        level: warning
+        tokens:
+          - widget
+      test.md: |
+        # Page
+
+        Use ```` ```{theorem}````. Now `x` and more.
+
+        Later, a widget.
+    args: test.md
+    exit: 0
+    want: |
+      test.md:5:10:F.Word:'widget'
+
+  - name: inline-code-own-block
+    about: "inline code is looked for from its own block's line, not from
+      the top of the page, where `# ` is the title's marker."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = C
+      styles/C/Code.yml: |
+        extends: existence
+        message: "Code: '%s'"
+        level: warning
+        nonword: true
+        scope: code
+        tokens:
+          - '.+'
+      test.md: |
+        # Page
+
+        A heading starts with `#` here.
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:24:C.Code:Code: '#'
+

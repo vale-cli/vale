@@ -21,6 +21,7 @@ var goldMd = goldmark.New(
 	goldmark.WithExtensions(
 		extension.GFM,
 		extension.Footnote,
+		footnotesInPlace{},
 		// Treat `$$…$$` display math as a skipped block so it isn't
 		// spell-checked as prose. See #878 and math.go.
 		mathExtension{},
@@ -96,18 +97,7 @@ func prepMarkdown(content string) string {
 	// location as being in an infostring like '```json'.
 	//
 	// See https://github.com/errata-ai/vale/v2/issues/248.
-	body := reExInfo.ReplaceAllStringFunc(content, func(m string) string {
-		parts := strings.Split(m, "`")
-
-		// This ensures that we respect the number of opening backticks, which
-		// could be more than 3.
-		//
-		// See https://github.com/errata-ai/vale/v2/issues/271.
-		tags := strings.Repeat("`", len(parts)-1)
-		span := strings.Repeat("*", nlp.StrLen(parts[len(parts)-1]))
-
-		return tags + span
-	})
+	body := maskInfoStrings(content)
 
 	// NOTE: This is required to avoid finding matches inside link references.
 	body = reLinkRef.ReplaceAllStringFunc(body, func(m string) string {
@@ -123,4 +113,14 @@ func prepMarkdown(content string) string {
 	})
 
 	return body
+}
+
+// maskInfoStrings masks what follows a run of three or more backticks. The
+// run is kept, however long (#271), and the rest is masked character for
+// character, so the line keeps its length.
+func maskInfoStrings(content string) string {
+	return reExInfo.ReplaceAllStringFunc(content, func(m string) string {
+		rest := strings.TrimLeft(m, "`")
+		return m[:len(m)-len(rest)] + strings.Repeat("*", nlp.StrLen(rest))
+	})
 }

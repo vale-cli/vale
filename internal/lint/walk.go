@@ -22,6 +22,8 @@ type inlineCapture struct {
 	tag   string
 	scope string
 	text  string
+	// marks are the `doc(...)` selections this element itself matched.
+	marks string
 
 	// masked records that the block will not hold this text: a skipped
 	// element (inline code) is written out of it, so the fragment has to be
