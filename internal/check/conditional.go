@@ -86,7 +86,7 @@ func NewConditional(cfg *core.Config, generic baseCheck, path string) (Condition
 		return rule, err
 	}
 
-	if rule.In != "" && !viewDefinesScope(cfg, rule.In) {
+	if rule.In != "" && !strings.HasPrefix(rule.In, "meta.") && !viewDefinesScope(cfg, rule.In) {
 		return rule, core.NewE201FromTarget(
 			fmt.Sprintf("no View defines a scope named '%s'", rule.In), "in", path)
 	}
@@ -163,6 +163,41 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			}
 		}
 		return c.flagAntecedents(blk, cfg)
+	}
+
+	if c.In != "" {
+		// The values of another scope are the same for every block of this
+		// one, so what they define is read once a file.
+		defined := f.ScopedSet(c.Name+"\x00"+c.In, func() map[string]bool {
+			set := map[string]bool{}
+			for _, src := range sources {
+				for _, mat := range c.patterns[0].FindAllStringSubmatch(src, -1) {
+					for _, m := range mat[1:] {
+						if len(m) > 0 {
+							set[m] = true
+						}
+					}
+				}
+			}
+			return set
+		})
+		for _, loc := range c.patterns[1].FindAllStringIndex(txt, -1) {
+			s, err := re2Loc(blk, loc)
+			if err != nil {
+				return alerts, err
+			}
+			if !defined[s] && !isMatch(c.exceptRe, s) && !withinPhrase(c.phraseRe, txt, loc) {
+				a, erra := makeAlert(c.Definition, loc, blk, cfg)
+				if erra != nil {
+					return alerts, erra
+				}
+				// A value has a place of its own, and its text may be
+				// nowhere else to find it by.
+				anchor(&a, blk)
+				alerts = append(alerts, a)
+			}
+		}
+		return alerts, nil
 	}
 
 	// We first look for the consequent of the conditional statement.

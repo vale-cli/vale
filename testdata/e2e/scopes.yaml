@@ -1248,3 +1248,153 @@ cases:
       test.md:6:1:M.Long:Break this line.
       test.md:10:1:M.Counted:Count the items: 1, 2, 3.
       test.md:17:1:M.Indented:Fence the code.
+
+  - name: meta-document
+    about: "a document's machine-readable content is `meta`, classed with
+      its kind: a link's target is `meta.class.url`, an
+      image's source `meta.class.image`, a code block's language
+      `meta.class.language`. A rule about one names it and no prose rule
+      sees it. A link with no target and a fence with no language are empty
+      blocks where they are written, so a count reports what is missing;
+      indented code names no language and is missing none."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = L
+      styles/L/Html.yml: |
+        extends: existence
+        message: "Link to the source file, not '%s'."
+        level: error
+        nonword: true
+        scope: meta.class.url
+        tokens:
+          - '\.html(?=#|$)'
+      styles/L/Empty.yml: |
+        extends: occurrence
+        message: "A link needs somewhere to go."
+        level: error
+        scope: meta.class.url
+        token: '[^#]'
+        min: 1
+      styles/L/Old.yml: |
+        extends: existence
+        message: "'%s' is an old screenshot."
+        level: warning
+        nonword: true
+        scope: meta.class.image
+        tokens:
+          - '_v1\d'
+      styles/L/Lang.yml: |
+        extends: occurrence
+        message: "Say what language the code is in."
+        level: warning
+        scope: meta.class.language
+        token: '\S'
+        min: 1
+      styles/L/Alias.yml: |
+        extends: existence
+        message: "Use the language's full name, not '%s'."
+        level: error
+        nonword: true
+        scope: meta.class.language
+        tokens:
+          - '^(yml|sh|js)$'
+      styles/L/Prose.yml: |
+        extends: existence
+        message: "prose: '%s'"
+        level: suggestion
+        tokens:
+          - guide
+          - yml
+      test.md: |
+        # Page
+
+        Edit `ci.yml`, see [the guide](guide.html), [setup](setup.md) and
+        [the guide](guide.html#top). An [empty]() and a [hash](#) link.
+
+        ![shot](img/list_v12.png) and <a href="raw.html">raw</a>.
+
+        ```yml
+        key: value
+        ```
+
+        ```
+        no language
+        ```
+
+            indented code
+
+        - item
+
+          ~~~
+          nested, no language
+          ~~~
+    args: --output=line --no-exit .
+    exit: 0
+    want: |
+      test.md:3:25:L.Prose:prose: 'guide'
+      test.md:3:37:L.Html:Link to the source file, not '.html'.
+      test.md:4:6:L.Prose:prose: 'guide'
+      test.md:4:18:L.Html:Link to the source file, not '.html'.
+      test.md:4:41:L.Empty:A link needs somewhere to go.
+      test.md:4:56:L.Empty:A link needs somewhere to go.
+      test.md:6:17:L.Old:'_v12' is an old screenshot.
+      test.md:6:43:L.Html:Link to the source file, not '.html'.
+      test.md:8:4:L.Alias:Use the language's full name, not 'yml'.
+      test.md:12:1:L.Lang:Say what language the code is in.
+      test.md:20:3:L.Lang:Say what language the code is in.
+
+  - name: meta-counterpart
+    about: "`conditional` with `in` asks whether a value has its counterpart
+      in another scope, and a document's `meta` scopes are ones it can name:
+      a link's fragment needs an anchor on the page, and a definition needs
+      a link that uses it. A heading's anchor is the id its format gives it."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = C
+      styles/C/Fragment.yml: |
+        extends: conditional
+        message: "No heading on this page is '%s'."
+        level: error
+        scope: meta.class.url
+        first: '(?<=^#).+$'
+        second: '^(.+)$'
+        in: meta.class.anchor
+        exceptions:
+          - top
+      styles/C/Unused.yml: |
+        extends: conditional
+        message: "Nothing links to '%s'."
+        level: warning
+        scope: meta.class.definition
+        first: '^.+$'
+        second: '^(.+)$'
+        in: meta.class.reference
+      test.md: |
+        # Title
+
+        ## Set it up
+
+        See [setup](#set-it-up), [the top](#top) and [more](#not-here).
+        A ` padded` span, a `fine` one and `` `ticks` ``.
+
+        A [used] link, shown as code: `[x](#in-code)`.
+
+        ```
+        [shown]: http://example.com
+        ```
+
+        [used]: http://example.com
+        [unused]: http://example.com
+    args: test.md
+    exit: 1
+    want: |
+      test.md:5:54:C.Fragment:No heading on this page is 'not-here'.
+      test.md:15:2:C.Unused:Nothing links to 'unused'.

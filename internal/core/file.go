@@ -92,6 +92,12 @@ type File struct {
 	// Scoped holds the text of every value a View found, by scope name, so
 	// a rule can ask about a scope other than the one it runs in.
 	Scoped map[string][]string
+
+	// Refs is the link definitions a Markdown page holds, by label, and the
+	// labels its reference links use.
+	Refs struct{ Defined, Used []string }
+
+	scopedSets map[string]map[string]bool
 }
 
 // lineStarts returns the byte offset at which each line of ctx begins.
@@ -886,6 +892,20 @@ func (f *File) Configure(name, rule string, run bool) {
 		f.configured = map[string]ruleSetting{}
 	}
 	f.configured[name] = ruleSetting{rule: rule, run: run}
+}
+
+// ScopedSet returns the set a rule builds once from another scope's values,
+// building it the first time it is asked for.
+func (f *File) ScopedSet(key string, build func() map[string]bool) map[string]bool {
+	if set, ok := f.scopedSets[key]; ok {
+		return set
+	}
+	if f.scopedSets == nil {
+		f.scopedSets = map[string]map[string]bool{}
+	}
+	set := build()
+	f.scopedSets[key] = set
+	return set
 }
 
 // ResetComments resets the state of all checks back to active.

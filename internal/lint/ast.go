@@ -124,11 +124,11 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	promoted := map[string]int{}
 
 	// Read now: the walk masks the lines as it goes.
-	var source string
-	var written []markupBlock
+	var written *placed
 	if tree != nil && l.runsScoped(f, check.RawBlock) {
-		source, written = placeBlocks(f, tree)
+		written = placeBlocks(f, tree)
 	}
+	meta := l.readMeta(f, raw, tree, written)
 
 	var walker *walker
 	if tree != nil {
@@ -400,7 +400,10 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 		walker.replaceToks(tok)
 	}
 
-	if err := l.lintMarkup(f, source, written); err != nil {
+	if err := l.lintMarkup(f, written); err != nil {
+		return err
+	}
+	if err := l.lintMeta(f, meta); err != nil {
 		return err
 	}
 

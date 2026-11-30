@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark"
+	gast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	grh "github.com/yuin/goldmark/renderer/html"
@@ -62,7 +63,30 @@ func (l *Linter) lintMarkdownWith(f *core.File, md goldmark.Markdown) error {
 	src := []byte(s)
 	ctx := l.mystContext()
 	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(ctx))
-	if l.Manager.HasScope(check.RawBlock) {
+	meta := l.Manager.HasScope("meta")
+	if meta {
+		// The labels the page defines, and the ones its links use.
+		for _, ref := range ctx.References() {
+			f.Refs.Defined = append(f.Refs.Defined, string(ref.Label()))
+		}
+		_ = gast.Walk(doc, func(n gast.Node, entering bool) (gast.WalkStatus, error) {
+			if !entering {
+				return gast.WalkContinue, nil
+			}
+			var ref *gast.ReferenceLink
+			switch t := n.(type) {
+			case *gast.Link:
+				ref = t.Reference
+			case *gast.Image:
+				ref = t.Reference
+			}
+			if ref != nil {
+				f.Refs.Used = append(f.Refs.Used, string(ref.Value))
+			}
+			return gast.WalkContinue, nil
+		})
+	}
+	if meta || l.Manager.HasScope(check.RawBlock) {
 		markSourceLines(doc, src, f.Content)
 	}
 	if err = md.Renderer().Render(&buf, src, doc); err != nil {

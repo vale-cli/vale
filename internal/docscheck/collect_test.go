@@ -1,0 +1,52 @@
+package docscheck
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/vale-cli/vale/v3/internal/core"
+)
+
+func TestUniqueSlug(t *testing.T) {
+	seen := map[string]int{}
+	for _, tc := range []struct{ in, want string }{
+		{"Install Vale", "install-vale"},
+		{"What's `vale sync`?", "whats-vale-sync"},
+		{"Démarrer avec Vale", "démarrer-avec-vale"},
+		{"Install Vale", "install-vale-1"},
+		{"Install Vale", "install-vale-2"},
+		{"インストール", "インストール"},
+	} {
+		if got := uniqueSlug(seen, tc.in); got != tc.want {
+			t.Errorf("uniqueSlug(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestExplicitIDs(t *testing.T) {
+	cases := []struct{ ext, src, id, text string }{
+		{".md", "## Setup {#custom}\n", "custom", "Setup"},
+		{".md", "## Setup {: #custom .wide}\n", "custom", "Setup"},
+		{".mdoc", "## Setup {% #custom %}\n", "custom", "Setup"},
+		{".md", "## Plain heading\n", "plain-heading", "Plain heading"},
+		{".org", "** Setup\n:PROPERTIES:\n:CUSTOM_ID: custom\n:END:\n", "custom", "Setup"},
+	}
+	for _, c := range cases {
+		lines := strings.SplitAfter(c.src, "\n")
+		first := strings.TrimRight(lines[0], "\n")
+		text := strings.TrimLeft(first, "#* ")
+		set := &core.LinkSet{Anchors: []core.Anchor{{ID: slug(text), Text: text, Level: 2, Line: 1}}}
+		explicitIDs(set, lines, c.ext)
+		if a := set.Anchors[0]; a.ID != c.id || a.Text != c.text {
+			t.Errorf("%q: got #%s %q, want #%s %q", c.src, a.ID, a.Text, c.id, c.text)
+		}
+	}
+
+	// A MyST target stands alone, and not in code.
+	lines := strings.SplitAfter("(custom)=\n## Setup\n\n```\n(not)=\n```\n", "\n")
+	set := &core.LinkSet{Anchors: []core.Anchor{{ID: "setup", Text: "Setup", Level: 2, Line: 2}}}
+	explicitIDs(set, lines, ".myst")
+	if !hasID(set, "custom") || hasID(set, "not") || !hasID(set, "setup") {
+		t.Errorf("got %+v", set.Anchors)
+	}
+}

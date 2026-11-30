@@ -2,6 +2,7 @@ package lint
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,13 +30,20 @@ type markupBlock struct {
 type owner struct {
 	in   string // the selections it is in
 	code bool
+	// fenced is code written between fences.
+	fenced bool
 	// frontMatter is the block of code the page's front matter is read as.
 	frontMatter bool
 }
 
-// placed is what the document view says of the page's lines.
+// placed is a page's blocks as written: the source, each line's block,
+// and the blocks of code.
 type placed struct {
-	owned []*owner
+	src    string
+	starts []int
+	blocks []markupBlock
+	code   []codeSpan
+	owned  []*owner
 	// firstAt is the `::first-line` selections that open on each line.
 	firstAt map[int]string
 	// itemAt is, for a line an ordered list's item opens on, which item of
@@ -43,17 +51,25 @@ type placed struct {
 	itemAt map[int]int
 }
 
+// codeSpan is a block of code: its lines, 1-based, and whether it is
+// written between fences or indented.
+type codeSpan struct {
+	first, last int
+	fenced      bool
+	indented    bool
+}
+
 // reLineComment is an HTML comment written on one line.
 var reLineComment = regexp.MustCompile(`<!--.*?-->`)
 
-// placeBlocks returns the page's source and its blocks as written, from
-// the parsed document view, whose elements say which lines they are on. A
-// line belongs to the innermost element written on it. It is called before
-// the walk, which masks the lines it has read.
-func placeBlocks(f *core.File, tree *html.Node) (string, []markupBlock) {
+// placeBlocks returns the page's blocks as written, from the parsed
+// document view, whose elements say which lines they are on. A line
+// belongs to the innermost element written on it. It is called before the
+// walk, which masks the lines it has read.
+func placeBlocks(f *core.File, tree *html.Node) *placed {
 	p := ownedLines(tree, len(f.Lines))
 	if p == nil {
-		return "", nil
+		return nil
 	}
 	owned := p.owned
 
@@ -61,6 +77,7 @@ func placeBlocks(f *core.File, tree *html.Node) (string, []markupBlock) {
 	for i, line := range f.Lines {
 		starts[i+1] = starts[i] + len(line)
 	}
+	p.src, p.starts = strings.Join(f.Lines, ""), starts
 	blank := func(n int) bool {
 		return n >= 1 && n <= len(f.Lines) && strings.TrimRight(f.Lines[n-1], " \t\r\n") == ""
 	}
@@ -202,11 +219,15 @@ func placeBlocks(f *core.File, tree *html.Node) (string, []markupBlock) {
 		in := ""
 		if o != nil {
 			in = o.in
+			if o.code {
+				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: !o.fenced})
+			}
 		}
 		blocks = append(blocks, slice(first, last, in))
 		first = last + 1
 	}
-	return strings.Join(f.Lines, ""), blocks
+	p.blocks = blocks
+	return p
 }
 
 func btoi(b bool) int {
@@ -237,6 +258,7 @@ func ownedLines(tree *html.Node, n int) *placed {
 				}
 				o := &owner{in: getAttribute(tok, inAttr), code: node.Data == "pre"}
 				o.frontMatter = o.code && a <= 2
+				o.fenced = slices.Contains(strings.Fields(getAttribute(tok, "class")), fencedClass)
 				for i := a; i <= b; i++ {
 					p.owned[i] = o
 				}
@@ -280,8 +302,12 @@ func leadingNumber(line string) int {
 }
 
 // lintMarkup lints each block as written.
-func (l *Linter) lintMarkup(f *core.File, src string, blocks []markupBlock) error {
-	for _, b := range blocks {
+func (l *Linter) lintMarkup(f *core.File, p *placed) error {
+	if p == nil {
+		return nil
+	}
+	src := p.src
+	for _, b := range p.blocks {
 		scope := check.RawBlock
 		for _, id := range strings.Fields(b.in) {
 			scope += ".in." + id
