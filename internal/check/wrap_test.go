@@ -32,8 +32,10 @@ func TestWrapSpaces(t *testing.T) {
 
 func TestWrapSpacesRaw(t *testing.T) {
 	in := `^1\. [^\n]*\n item`
-	if got := wrapSpaces(in, []string{"raw"}); got != in {
-		t.Errorf("wrapSpaces(%q) = %q; want it unchanged", in, got)
+	for _, scope := range []string{"raw", "raw & ~doc(pre)", "raw & doc(ul)"} {
+		if got := wrapSpaces(in, []string{scope}); got != in {
+			t.Errorf("wrapSpaces(%q) in %q = %q; want it unchanged", in, scope, got)
+		}
 	}
 }
 

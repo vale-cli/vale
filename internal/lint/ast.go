@@ -248,6 +248,11 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				done := open[n-1]
 				open = open[:n-1]
 				if body := strings.TrimSpace(done.text); body != "" {
+					if done.masked && !strings.Contains(done.text, "\n") {
+						// Code is read as written, the space inside its marks
+						// included: ` x` is not `x`.
+						body = done.text
+					}
 					// The run in the buffer, less the padding clean added
 					// around the element's text.
 					written := buf.String()[done.begin:]
@@ -354,7 +359,8 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// read is all there is.
 				for j := range open {
 					if open[j].masked {
-						open[j].text += raw
+						// As the page has it: the walker trims what it reads.
+						open[j].text += html.UnescapeString(tok.Data)
 					} else {
 						open[j].text += txt
 					}

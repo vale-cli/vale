@@ -1454,3 +1454,31 @@ cases:
       test.rst:4:6:M.Shout:Don't end a heading with '!'.
       test.rst:7:18:M.Trailing:Remove the trailing space.
       test.rst:13:7:M.Trailing:Remove the trailing space.
+
+  - name: code-as-written
+    about: "inline code is read as written, so a rule on `code` sees the
+      space inside a span's marks."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = C
+      styles/C/Padded.yml: |
+        extends: existence
+        message: "Take the space out of '%s'."
+        level: warning
+        nonword: true
+        scope: code
+        tokens:
+          - '^[ \t]+\S.*$'
+          - '^.*\S[ \t]+$'
+      test.md: |
+        # Title
+
+        A ` padded` span, a `fine` one and `` `ticks` ``.
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:4:C.Padded:Take the space out of ' padded'.

@@ -14,9 +14,10 @@ var lineWrap = regexp.MustCompile(`[ \t]*\n\s*`)
 // wrapped. A space inside a character class, after a backslash, or ahead of
 // a quantifier keeps its meaning, as does every space in a free-spacing
 // pattern and one that is a whole branch of an alternation. A raw-scoped
-// rule is left alone: there a line break is markup, not a wrap.
+// rule is left alone, on the file or on its blocks as written: there a
+// line break is markup, not a wrap.
 func wrapSpaces(pattern string, scope []string) string {
-	if slices.Contains(scope, "raw") {
+	if slices.Contains(scope, "raw") || slices.ContainsFunc(scope, narrowsRaw) {
 		return pattern
 	}
 	if !strings.ContainsAny(pattern, " \t") || strings.Contains(pattern, "(?x") {
