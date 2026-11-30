@@ -1035,3 +1035,98 @@ cases:
     want: |
       test.md:3:24:C.Code:Code: '#'
 
+
+  - name: raw-blocks
+    about: "`raw` beside a `doc(...)` term is narrowed as any scope is, to
+      the blocks inside the element, each as the page writes it: its source
+      lines, markers and all. So a rule about syntax is no longer a rule on
+      the whole file: a term chooses which blocks, a negated one leaves
+      code out, a comment switches the rule off for a region, and the alert
+      lands on the line the match is written on. `raw` alone is the file,
+      as it was."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Setext.yml: |
+        extends: existence
+        message: "Write headings with '#'."
+        level: error
+        nonword: true
+        scope: raw & doc(h1, h2)
+        tokens:
+          - '^(=+|-+)[ \t]*$'
+      styles/M/Trailing.yml: |
+        extends: existence
+        message: "Remove the trailing space."
+        level: warning
+        nonword: true
+        scope: raw & ~doc(pre)
+        tokens:
+          - '[ \t]+$'
+      styles/M/Marker.yml: |
+        extends: existence
+        message: "Use '-' for a list, not '%s'."
+        level: warning
+        nonword: true
+        scope: raw & doc(ul)
+        tokens:
+          - '^[ \t]*[*+](?= )'
+      styles/M/Whole.yml: |
+        extends: existence
+        message: "A fence is in the file."
+        level: suggestion
+        nonword: true
+        scope: raw
+        tokens:
+          - '```\ncode'
+      styles/M/Prose.yml: |
+        extends: existence
+        message: "prose: '%s'"
+        level: suggestion
+        tokens:
+          - star
+      test.md: "Setext\n======\n\nA trailing space. \n\n* star item\n- dash item\n\n```\ncode * star \n```\n\n<!-- vale M.Trailing = NO -->\n\nQuiet. \n\n<!-- vale M.Trailing = YES -->\n\nLoud. \n"
+    args: test.md
+    exit: 1
+    want: |
+      test.md:2:1:M.Setext:Write headings with '#'.
+      test.md:4:18:M.Trailing:Remove the trailing space.
+      test.md:6:1:M.Marker:Use '-' for a list, not '*'.
+      test.md:6:3:M.Prose:prose: 'star'
+      test.md:9:1:M.Whole:A fence is in the file.
+      test.md:19:6:M.Trailing:Remove the trailing space.
+
+  - name: raw-blocks-nested
+    about: "a line belongs to the innermost block written on it, so code
+      inside a list item is left out with the rest of the code; and a block
+      under front matter is on the line the file has it on, in a dialect
+      too."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{md,mdx}]
+        BasedOnStyles = M
+      styles/M/Trailing.yml: |
+        extends: existence
+        message: "Remove the trailing space."
+        level: warning
+        nonword: true
+        scope: raw & ~doc(pre)
+        tokens:
+          - '[ \t]+$'
+      test.md: "---\ntitle: T\n---\n\n# Title \n\n- item \n  ```sh\n  code \n  ```\n- next\n\n> quote \n"
+      test.mdx: "---\ntitle: T\n---\n\n# Title \n\n- item \n  ```sh\n  code \n  ```\n- next\n"
+    args: test.md test.mdx
+    exit: 0
+    want: |
+      test.md:5:8:M.Trailing:Remove the trailing space.
+      test.md:7:7:M.Trailing:Remove the trailing space.
+      test.md:13:8:M.Trailing:Remove the trailing space.
+      test.mdx:5:8:M.Trailing:Remove the trailing space.
+      test.mdx:7:7:M.Trailing:Remove the trailing space.

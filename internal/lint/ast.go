@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
@@ -108,7 +109,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	// tree is raw parsed, when marking the selections had it parsed.
 	var tree *html.Node
 	if sels := l.Manager.Selections(); len(sels) > 0 || quotes {
-		doc, err := markSelectionsTree(raw, sels, quotes)
+		doc, err := markSelectionsTree(raw, sels, quotes, l.Manager.HasScope(check.RawBlock))
 		if err != nil {
 			return core.NewE100(f.Path, err)
 		}
@@ -121,6 +122,13 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	// `<foo>` in a link's text flushed the paragraph mid-link, and the
 	// link's capture then reached past the emptied buffer. See #1210.
 	promoted := map[string]int{}
+
+	// Read now: the walk masks the lines as it goes.
+	var source string
+	var written []markupBlock
+	if tree != nil && l.runsScoped(f, check.RawBlock) {
+		source, written = placeBlocks(f, tree)
+	}
 
 	var walker *walker
 	if tree != nil {
@@ -390,6 +398,10 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 		}
 
 		walker.replaceToks(tok)
+	}
+
+	if err := l.lintMarkup(f, source, written); err != nil {
+		return err
 	}
 
 	if sels := l.Manager.Selections(); len(sels) > 0 {

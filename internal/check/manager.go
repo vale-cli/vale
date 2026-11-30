@@ -462,8 +462,14 @@ func (mgr *Manager) compileCheck(file []byte, chkName, path string) (Rule, bool,
 // links captured.
 func scopeBases(s string) []string {
 	bases := []string{}
+	blocks := narrowsRaw(s)
 	for _, part := range splitOutside(s, '&') {
 		part = strings.TrimSpace(part)
+		if blocks && part == "raw" {
+			// The file's blocks as written, not the file: see RawBlock.
+			bases = append(bases, RawBlock)
+			continue
+		}
 		if strings.HasPrefix(part, "doc(") {
 			continue
 		}

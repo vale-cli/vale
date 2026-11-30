@@ -12,6 +12,7 @@ import (
 	grh "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 
+	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
@@ -22,6 +23,7 @@ var goldMd = goldmark.New(
 		extension.GFM,
 		extension.Footnote,
 		footnotesInPlace{},
+		sourceLines{},
 		// Treat `$$…$$` display math as a skipped block so it isn't
 		// spell-checked as prose. See #878 and math.go.
 		mathExtension{},
@@ -60,6 +62,9 @@ func (l *Linter) lintMarkdownWith(f *core.File, md goldmark.Markdown) error {
 	src := []byte(s)
 	ctx := l.mystContext()
 	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(ctx))
+	if l.Manager.HasScope(check.RawBlock) {
+		markSourceLines(doc, src, f.Content)
+	}
 	if err = md.Renderer().Render(&buf, src, doc); err != nil {
 		return core.NewE100(f.Path, err)
 	}

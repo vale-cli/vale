@@ -100,7 +100,12 @@ func NewScope(value []string) Scope {
 	for _, v := range value {
 		selectors := []Selector{}
 		parts := splitOutside(v, '&')
+		blocks := narrowsRaw(v)
 		for _, part := range parts {
+			if blocks && strings.TrimSpace(part) == "raw" {
+				selectors = append(selectors, NewSelector([]string{RawBlock}))
+				continue
+			}
 			selectors = append(selectors, newPart(part, len(parts) == 1))
 		}
 		scope[v] = selectors
@@ -117,6 +122,26 @@ func NewScope(value []string) Scope {
 	scopeCache.Store(key, built)
 
 	return built
+}
+
+// RawBlock is the scope of one block as the page writes it: its source
+// lines, markers and all. A rule writes `raw` beside a `doc(...)` term,
+// `raw & doc(ul)` or `raw & ~doc(pre)`; this is the name that narrowed
+// form goes by, so a rule on the whole file doesn't run on each block too.
+const RawBlock = "rawblock"
+
+// narrowsRaw reports whether a scope chains `raw` with a `doc(...)` term.
+func narrowsRaw(scope string) bool {
+	raw, doc := false, false
+	for _, part := range splitOutside(scope, '&') {
+		term := strings.TrimPrefix(strings.TrimSpace(part), "~")
+		if _, ok := docSelection(term); ok {
+			doc = true
+		} else if strings.TrimSpace(part) == "raw" {
+			raw = true
+		}
+	}
+	return raw && doc
 }
 
 // Macthes the scope `s` matches `s2`.

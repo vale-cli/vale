@@ -35,6 +35,7 @@ var goldMarkdoc = goldmark.New(
 		extension.GFM,
 		extension.Footnote,
 		footnotesInPlace{},
+		sourceLines{},
 		mathExtension{},
 		markdocExtension{},
 	),

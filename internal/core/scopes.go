@@ -18,7 +18,7 @@ var reservedScopes = map[string]bool{
 	"class": true, "code": true, "comment": true, "doc": true,
 	"emphasis": true, "figure": true, "header": true, "heading": true,
 	"in": true, "link": true, "list": true, "meta": true, "paragraph": true,
-	"raw": true, "sentence": true, "strong": true, "summary": true,
+	"raw": true, "rawblock": true, "sentence": true, "strong": true, "summary": true,
 	"table": true, "text": true, "quote": true,
 }
 

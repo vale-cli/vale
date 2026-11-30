@@ -38,6 +38,7 @@ var goldMdx = goldmark.New(
 		extension.GFM,
 		extension.Footnote,
 		footnotesInPlace{},
+		sourceLines{},
 		mathExtension{},
 		mdxExtension{},
 	),

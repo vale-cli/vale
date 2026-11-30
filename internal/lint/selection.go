@@ -48,7 +48,7 @@ func markSelections(raw []byte, sels []check.Selection, quotes bool) ([]byte, er
 
 // markSelectionsTree is markSelections that stops at the tree, for a reader
 // that takes its tokens from it.
-func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool) (*html.Node, error) {
+func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool, inherit ...bool) (*html.Node, error) {
 	doc, err := html.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -97,8 +97,35 @@ func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool) (*html.
 		}
 	}
 	visit(doc)
+	if len(inherit) > 0 && inherit[0] {
+		inheritMarks(doc, "")
+	}
 
 	return doc, nil
+}
+
+// inAttr names every selection an element is in: its own and those of the
+// elements around it.
+const inAttr = "data-vale-in"
+
+// inheritMarks writes, on each element inside a selection, the selections
+// it is in. The walker carries that as it descends; the reader of blocks
+// as written takes each block on its own.
+func inheritMarks(n *html.Node, outer string) {
+	in := outer
+	if n.Type == html.ElementNode {
+		for _, a := range n.Attr {
+			if a.Key == markAttr {
+				in = strings.TrimSpace(in + " " + a.Val)
+			}
+		}
+		if in != "" {
+			n.Attr = append(n.Attr, html.Attribute{Key: inAttr, Val: in})
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		inheritMarks(c, in)
+	}
 }
 
 // wrapSections encloses each heading and the siblings that follow it, up to
