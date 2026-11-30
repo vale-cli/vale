@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/parser"
@@ -33,8 +35,15 @@ type Metric struct {
 	// Variables: # of words, # of sentences, etc.
 	Formula   string
 	Condition string
+	// Max and Min bound the formula's result, as they bound a count in
+	// `occurrence`: the rule reports a result over `max` or under `min`.
+	// With a `condition` too, both must hold.
+	Max *float64
+	Min *float64
 
 	path string
+	// layout is a formula that reads only how a block is laid out.
+	layout bool
 }
 
 // NewMetric creates a new `metric`-based rule.
@@ -50,6 +59,7 @@ func NewMetric(_ *core.Config, generic baseCheck, path string) (Metric, error) {
 	rule.Definition.Scope = measuredScope(rule.Definition.Scope)
 	rule.Formula = headings.ReplaceAllString(rule.Formula, "heading_$1")
 
+	rule.layout = layoutOnly(rule.Formula, rule.Condition)
 	return rule, nil
 }
 
@@ -76,7 +86,30 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	ctx, cancel := context.WithTimeout(context.Background(), tengoTimeout)
 	defer cancel()
 
-	parameters := core.BlockMetrics(blk.Summarize(), blk.Metrics)
+	_, laidOut := blk.Metrics["lines"]
+	if laidOut && o.layout {
+		// A count and a comparison, which is nearly every layout rule, is
+		// answered from the block's counts as they are.
+		if found, done := o.runLayout(blk); done {
+			return found, nil
+		}
+	}
+
+	var parameters map[string]interface{}
+	if laidOut && o.layout {
+		// A rule about how a block is laid out reads none of its prose.
+		parameters = make(map[string]interface{}, len(blk.Metrics)+len(variables)+2)
+		for k, v := range blk.Metrics {
+			parameters[k] = float64(v)
+		}
+	} else {
+		parameters = core.BlockMetrics(blk.Summarize(), blk.Metrics)
+		if len(parameters) == 0 && laidOut {
+			for k, v := range blk.Metrics {
+				parameters[k] = float64(v)
+			}
+		}
+	}
 	if len(parameters) == 0 {
 		// empty file.
 		return alerts, nil
@@ -99,35 +132,146 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 			o.Name, "formula", o.path, err, errors.Is(ctx.Err(), context.DeadlineExceeded))
 	}
 
-	// The binary result of our formula. The condition reads as a comparison
-	// against the result -- `> 9` -- and the result is also `result`, so a
-	// condition can bound it from both sides, or weigh it against another
-	// count, without repeating the formula: `>= 10 && result < 14`.
-	parameters["result"] = res
-	// The value goes in under a name: written into the text, no two
-	// blocks' conditions are the same expression, and each is compiled.
-	shown := fmt.Sprintf("%f", res)
-	eqb := shown + " " + o.Condition
-	if value, perr := strconv.ParseFloat(shown, 64); perr == nil {
-		parameters["__value__"] = value
-		eqb = "__value__ " + o.Condition
+	bounded := o.Max != nil || o.Min != nil
+	if bounded {
+		v, isNum := number(res)
+		if !isNum || !(o.Max != nil && v > *o.Max || o.Min != nil && v < *o.Min) {
+			return alerts, nil
+		}
 	}
 
-	match, err := evalMath(ctx, eqb, parameters)
-	if err != nil {
-		return alerts, ruleError(
-			o.Name, "condition", o.path, err, errors.Is(ctx.Err(), context.DeadlineExceeded))
+	if o.Condition != "" {
+		// The binary result of our formula. The condition reads as a
+		// comparison against the result -- `> 9` -- and the result is also
+		// `result`, so a condition can bound it from both sides, or weigh it
+		// against another count, without repeating the formula:
+		// `>= 10 && result < 14`.
+		parameters["result"] = res
+		// The value goes in under a name: written into the text, no two
+		// blocks' conditions are the same expression, and each is compiled.
+		shown := fmt.Sprintf("%f", res)
+		value, perr := strconv.ParseFloat(shown, 64)
+		eqb := "__value__ " + o.Condition
+		switch {
+		case bounded:
+			// The bounds say what the result is held to; the condition is
+			// then a whole one of its own: `first == 0.0`.
+			eqb = o.Condition
+		case perr != nil:
+			eqb = shown + " " + o.Condition
+		default:
+			parameters["__value__"] = value
+		}
+
+		match, merr := evalMath(ctx, eqb, parameters)
+		if merr != nil {
+			return alerts, ruleError(
+				o.Name, "condition", o.path, merr, errors.Is(ctx.Err(), context.DeadlineExceeded))
+		}
+		if held, isBool := match.(bool); !isBool || !held {
+			return alerts, nil
+		}
 	}
 
-	if match.(bool) {
-		a := core.Alert{Check: o.Name, Severity: o.Level, Span: []int{1, 1},
-			Link: o.Link}
-		a.Message, a.Description = formatMessages(
-			o.Message, o.Description, fmt.Sprintf("%.2f", res))
-		alerts = append(alerts, a)
-	}
+	alerts = append(alerts, o.alert(blk, res))
 
 	return alerts, nil
+}
+
+// runLayout answers a rule whose formula and condition plainMath can read
+// from a block's layout counts, and reports whether it could.
+func (o Metric) runLayout(blk nlp.Block) ([]core.Alert, bool) {
+	value := func(name string) (float64, bool) {
+		if n, ok := blk.Metrics[name]; ok {
+			return float64(n), true
+		}
+		// A count the block doesn't have is none of them.
+		return 0, slices.Contains(variables, name)
+	}
+	got, ok := plainMathOf(strings.TrimSpace(o.Formula), value)
+	res, isNum := got.(float64)
+	if !ok || !isNum {
+		return nil, false
+	}
+
+	bounded := o.Max != nil || o.Min != nil
+	if bounded && !(o.Max != nil && res > *o.Max || o.Min != nil && res < *o.Min) {
+		return []core.Alert{}, true
+	}
+	if o.Condition != "" {
+		expr := o.Condition
+		if !bounded {
+			expr = "__value__ " + expr
+		}
+		shown, perr := strconv.ParseFloat(fmt.Sprintf("%f", res), 64)
+		if perr != nil {
+			return nil, false
+		}
+		held, plain := plainMathOf(strings.TrimSpace(expr), func(name string) (float64, bool) {
+			switch name {
+			case "__value__":
+				return shown, true
+			case "result":
+				return res, true
+			}
+			return value(name)
+		})
+		match, isBool := held.(bool)
+		if !plain || !isBool {
+			return nil, false
+		}
+		if !match {
+			return []core.Alert{}, true
+		}
+	}
+	return []core.Alert{o.alert(blk, res)}, true
+}
+
+// alert is the rule's report of res on blk.
+func (o Metric) alert(blk nlp.Block, res interface{}) core.Alert {
+	a := core.Alert{Check: o.Name, Severity: o.Level, Span: []int{1, 1},
+		Link: o.Link}
+	a.Message, a.Description = formatMessages(
+		o.Message, o.Description, fmt.Sprintf("%.2f", res))
+	// A count taken on one line of the block is reported on that line:
+	// the widest line, not the first of the paragraph it is in.
+	if at, placed := blk.Metrics[strings.TrimSpace(o.Formula)+"_line"]; placed && blk.Offset >= 0 {
+		if from, inBlock := lineStart(blk.Text, at-blk.Metrics["line"]); inBlock {
+			a.Span = []int{from, from + 1}
+			anchor(&a, blk)
+		}
+	}
+	return a
+}
+
+// number is a formula's result as a number.
+func number(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int64:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	}
+	return 0, false
+}
+
+// lineStart is where line n of text (from 0) begins, in runes, and whether
+// text has that line with something on it.
+func lineStart(text string, n int) (int, bool) {
+	at := 0
+	for ; n > 0; n-- {
+		i := strings.IndexByte(text[at:], '\n')
+		if i < 0 {
+			return 0, false
+		}
+		at += i + 1
+	}
+	if n < 0 || at >= len(text) {
+		return 0, false
+	}
+	return utf8.RuneCountInString(text[:at]), true
 }
 
 // Fields provides access to the internal rule definition.
@@ -233,6 +377,33 @@ func evalMath(
 // mathCache holds each expression compiled, by its text and the names it
 // was given.
 var mathCache sync.Map
+
+// reIdent is a name in a formula.
+var reIdent = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+
+// layoutNames are what a block as written is measured by, and what a
+// formula may hold besides: none of them needs the block's prose read.
+var layoutNames = map[string]bool{
+	"line": true, "lines": true, "width": true, "indent": true,
+	"blank_before": true, "blank_after": true, "first": true, "last": true,
+	"comment_before": true, "wrap": true, "width_line": true, "wrap_line": true,
+	"item": true, "number": true,
+	"result": true, "math": true, "round": true, "abs": true, "sqrt": true,
+	"true": true, "false": true,
+}
+
+// layoutOnly reports whether a formula and its condition read nothing but
+// how a block is laid out.
+func layoutOnly(exprs ...string) bool {
+	for _, expr := range exprs {
+		for _, name := range reIdent.FindAllString(expr, -1) {
+			if !layoutNames[name] {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // round is the `round(x)` a formula can call, with an optional number of
 // decimal places: `round(x, 1)`. Tengo's math module has floor, ceil, and

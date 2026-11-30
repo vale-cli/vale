@@ -87,7 +87,13 @@ func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool, inherit
 					i = anyTag[b]
 					b++
 				}
-				if sels[i].Sel.Match(n) {
+				switch {
+				case !sels[i].Sel.Match(n):
+				case sels[i].First:
+					// Where the element opens, and nothing inside it: not a
+					// mark the walker carries down.
+					addAttr(n, firstAttr, sels[i].ID)
+				default:
 					mark(n, sels[i].ID)
 				}
 			}
@@ -185,13 +191,21 @@ func headingLevel(n *html.Node) int {
 }
 
 func mark(n *html.Node, id string) {
+	addAttr(n, markAttr, id)
+}
+
+// firstAttr names the `::first-line` selections an element matched.
+const firstAttr = "data-vale-first"
+
+// addAttr adds a word to an attribute of n's, which it gives n if need be.
+func addAttr(n *html.Node, key, word string) {
 	for i, a := range n.Attr {
-		if a.Key == markAttr {
-			n.Attr[i].Val = a.Val + " " + id
+		if a.Key == key {
+			n.Attr[i].Val = a.Val + " " + word
 			return
 		}
 	}
-	n.Attr = append(n.Attr, html.Attribute{Key: markAttr, Val: id})
+	n.Attr = append(n.Attr, html.Attribute{Key: key, Val: word})
 }
 
 // lintAbsent lints an empty block for each selection the document never

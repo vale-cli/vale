@@ -25,11 +25,11 @@ func TestSourceLines(t *testing.T) {
 		`<h1 data-vale-src="1-2">`,
 		`<ul data-vale-src="4-8">`,
 		`<li data-vale-src="4-7">`,
-		`<pre data-vale-src="5-7"><code class="language-diff">`,
+		`<pre data-vale-src="5-7" class="fenced"><code class="language-diff">`,
 		`<li data-vale-src="8-8">`,
 		`<hr data-vale-src="10-10">`,
 		`<blockquote data-vale-src="12-12">`,
-		`<pre data-vale-src="14-15"><code>`,
+		`<pre data-vale-src="14-15" class="fenced"><code>`,
 		`<pre data-vale-src="17-17"><code>`,
 	} {
 		if !strings.Contains(out, want) {

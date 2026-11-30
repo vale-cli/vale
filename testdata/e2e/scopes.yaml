@@ -1130,3 +1130,121 @@ cases:
       test.md:13:8:M.Trailing:Remove the trailing space.
       test.mdx:5:8:M.Trailing:Remove the trailing space.
       test.mdx:7:7:M.Trailing:Remove the trailing space.
+
+  - name: raw-blocks-layout
+    about: "what a block as written is measured by follows what a reader
+      sees. Front matter is not on the page, so the heading under it is
+      first and the empty lines under it are its own; a line of spaces is
+      a blank line; a list item whose marker has a line to itself starts
+      on that line. A comment in the gap above a block is counted, so two
+      quotations kept apart by one are told from two with nothing between
+      them. A `consistency` alert on such a block is placed where the block
+      is."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Before.yml: |
+        extends: metric
+        message: "Put a blank line before a heading."
+        level: warning
+        scope: 'raw & doc(h1, h2)'
+        formula: blank_before
+        condition: "< 1.0 && first == 0.0"
+      styles/M/Gap.yml: |
+        extends: existence
+        message: "Leave one blank line, not several."
+        level: warning
+        nonword: true
+        scope: 'raw & ~doc(pre)'
+        tokens:
+          - '\A\s*\n\s*\z'
+      styles/M/Margin.yml: |
+        extends: metric
+        message: "Start a list at the margin."
+        level: warning
+        scope: 'raw & doc(body > ul > li::first-line, section > ul > li::first-line)'
+        formula: indent
+        condition: "!= 0.0"
+      styles/M/Split.yml: |
+        extends: metric
+        message: "Join the two quotations, or put something between them."
+        level: warning
+        scope: 'raw & doc(blockquote + blockquote::first-line)'
+        formula: comment_before
+        condition: "== 0.0"
+      styles/M/Pipes.yml: |
+        extends: consistency
+        message: "Write every row with a pipe at its start, or none."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(table)'
+        either:
+          '^\|': '^[^|\s]'
+      test.md: "---\ntitle: T\n---\n\n\n# First\n\nText.\n   \n\nMore.\n## Second\n\n-\n  held\n\n| a | b |\n|---|---|\nc | d\n\n> one\n\n> two\n\n<!-- apart -->\n\n> three\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:9:1:M.Gap:Leave one blank line, not several.
+      test.md:12:1:M.Before:Put a blank line before a heading.
+      test.md:19:1:M.Pipes:Write every row with a pipe at its start, or none.
+      test.md:23:1:M.Split:Join the two quotations, or put something between them.
+
+  - name: raw-blocks-bounds
+    about: "a `metric` rule may bound its formula with `max` and `min`, as
+      `occurrence` bounds a count, so the number is one a configuration
+      sets: `M.Long[max] = 30`. `wrap` is how far along a line its last
+      word starts, so a line is too long when it could have been broken
+      before the limit, and the alert is on that line, not the first of
+      its paragraph. `item` and `number` are an ordered list item's place
+      in its list and what it is written with. Fenced code is
+      `pre.fenced`, and a page's front matter `.frontmatter`."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+        M.Long[max] = 30
+      styles/M/Long.yml: |
+        extends: metric
+        message: "Break this line."
+        level: warning
+        scope: 'raw & doc(p)'
+        formula: wrap
+        max: 80
+      styles/M/Counted.yml: |
+        extends: metric
+        message: "Count the items: 1, 2, 3."
+        level: warning
+        scope: 'raw & doc(ol > li::first-line)'
+        formula: number
+        condition: "!= item"
+      styles/M/Indented.yml: |
+        extends: existence
+        message: "Fence the code."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(pre:not(.fenced))'
+        tokens:
+          - '\A.'
+      styles/M/Opening.yml: |
+        extends: existence
+        message: "Open with a heading."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(body > .frontmatter + :not(section)::first-line)'
+        tokens:
+          - '\A.'
+      test.md: "---\nkind: note\n---\n\nShort line.\nThis one runs on well past the thirty that the configuration allows.\nhttps://example.com/a/very/long/address/that/nobody/can/break\n\n1. one\n1. two\n3. three\n\n```\nfenced\n```\n\n    indented\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:5:1:M.Opening:Open with a heading.
+      test.md:6:1:M.Long:Break this line.
+      test.md:10:1:M.Counted:Count the items: 1, 2, 3.
+      test.md:17:1:M.Indented:Fence the code.

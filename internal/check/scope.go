@@ -292,6 +292,7 @@ func docID(sel string) string {
 // the single-selector parser stopped at the comma and reported the rest as
 // left over.
 func compileSelector(sel string) (cascadia.Matcher, error) {
+	sel, _ = FirstLine(sel)
 	return cascadia.ParseGroup(standardSelector(sel))
 }
 
@@ -299,6 +300,7 @@ func compileSelector(sel string) (cascadia.Matcher, error) {
 // it can match an element of any name: `section > h2, li p` is `h2` and
 // `p`.
 func SubjectTags(sel string) []string {
+	sel, _ = FirstLine(sel)
 	var tags []string
 	for _, part := range splitOutside(sel, ',') {
 		part = strings.TrimSpace(part)
@@ -485,4 +487,25 @@ func expandScopes(value interface{}, names map[string]string) ([]string, error) 
 	}
 
 	return expanded, nil
+}
+
+// firstLine is CSS's pseudo-element for the first line an element is
+// written on.
+const firstLine = "::first-line"
+
+// FirstLine splits a selector whose every part ends in `::first-line` into
+// the selector and true. The selection is then where each element matched
+// opens, not everything inside it: `raw & doc(table + *::first-line)` is
+// the one block written straight after a table, where `table + *` is that
+// block and whatever it holds.
+func FirstLine(sel string) (string, bool) {
+	parts := splitOutside(sel, ',')
+	for i, part := range parts {
+		part = strings.TrimSpace(part)
+		if !strings.HasSuffix(part, firstLine) {
+			return sel, false
+		}
+		parts[i] = strings.TrimSuffix(part, firstLine)
+	}
+	return strings.Join(parts, ", "), true
 }

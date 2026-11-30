@@ -19,6 +19,17 @@ import (
 // it, and the Markdown parser knows each block's lines exactly.
 const srcAttr = "data-vale-src"
 
+// fencedClass is the class of a code block written between fences:
+// `pre.fenced` in a selector, as indented code is `pre:not(.fenced)`.
+// frontMatterClass is the class of the block front matter is read as.
+const (
+	fencedClass      = "fenced"
+	frontMatterClass = "frontmatter"
+)
+
+// markedAttr says, on a document, that its blocks were given their lines.
+const markedAttr = "data-vale-marked"
+
 var (
 	reSetextLine = regexp.MustCompile(`^[ \t>]*(=+|-+)[ \t]*$`)
 	reFenceMark  = regexp.MustCompile("^[ \\t>]*([-*+] +|[0-9]+[.)] +)*(`{3,}|~{3,})")
@@ -29,6 +40,7 @@ var (
 // ignore patterns and front matter are rewritten before parsing, which
 // adds lines, so a parsed line is mapped back to the line written.
 func markSourceLines(doc gast.Node, src []byte, written string) {
+	doc.SetAttributeString(markedAttr, true)
 	m := srcMarker{src: src, starts: []int{0}}
 	if string(src) != written {
 		m.to = lineMap(strings.Split(string(src), "\n"), strings.Split(written, "\n"))
@@ -257,11 +269,24 @@ func (c *codeLines) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		inner := c.inner[kind]
 		reg.Register(kind, func(w util.BufWriter, source []byte, n gast.Node, entering bool) (gast.WalkStatus, error) {
 			lines, ok := n.AttributeString(srcAttr)
+			if entering && !ok && kind == gast.KindFencedCodeBlock && n.PreviousSibling() == nil {
+				// The page's first block, between fences nobody wrote: its
+				// front matter, which is handed to the parser as code.
+				if doc := n.Parent(); doc != nil && doc.Kind() == gast.KindDocument {
+					if _, marked := doc.AttributeString(markedAttr); marked {
+						return inner(&preWriter{BufWriter: w, attr: ` class="` + frontMatterClass + `"`}, source, n, entering)
+					}
+				}
+			}
 			if !entering || !ok {
 				return inner(w, source, n, entering)
 			}
 			value, _ := lines.([]byte)
 			attr := ` ` + srcAttr + `="` + string(value) + `"`
+			if kind == gast.KindFencedCodeBlock {
+				// Nothing else in the view tells a fence from indented code.
+				attr += ` class="` + fencedClass + `"`
+			}
 			return inner(&preWriter{BufWriter: w, attr: attr}, source, n, entering)
 		})
 	}

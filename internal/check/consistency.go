@@ -118,6 +118,11 @@ func (o Consistency) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			if err != nil {
 				return alerts, err
 			}
+			if strings.HasPrefix(blk.Scope, RawBlock) && blk.Offset >= 0 {
+				// A block as written is found by where it is: markup has
+				// no words to search the page for.
+				anchor(&a, blk)
+			}
 			alerts = append(alerts, a)
 		}
 	}

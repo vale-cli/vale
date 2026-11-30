@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,70 +21,205 @@ type markupBlock struct {
 	text   string
 	offset int    // where it begins in the source
 	in     string // the selections it is in
+	// layout counts how the block is laid out, for `metric`.
+	layout map[string]int
 }
 
 // An owner is a block written on some of the page's lines.
 type owner struct {
 	in   string // the selections it is in
 	code bool
+	// frontMatter is the block of code the page's front matter is read as.
+	frontMatter bool
 }
+
+// placed is what the document view says of the page's lines.
+type placed struct {
+	owned []*owner
+	// firstAt is the `::first-line` selections that open on each line.
+	firstAt map[int]string
+	// itemAt is, for a line an ordered list's item opens on, which item of
+	// its list it is, from 1.
+	itemAt map[int]int
+}
+
+// reLineComment is an HTML comment written on one line.
+var reLineComment = regexp.MustCompile(`<!--.*?-->`)
 
 // placeBlocks returns the page's source and its blocks as written, from
 // the parsed document view, whose elements say which lines they are on. A
 // line belongs to the innermost element written on it. It is called before
 // the walk, which masks the lines it has read.
 func placeBlocks(f *core.File, tree *html.Node) (string, []markupBlock) {
-	owned := ownedLines(tree, len(f.Lines))
-	if owned == nil {
+	p := ownedLines(tree, len(f.Lines))
+	if p == nil {
 		return "", nil
 	}
+	owned := p.owned
 
 	starts := make([]int, len(f.Lines)+1)
 	for i, line := range f.Lines {
 		starts[i+1] = starts[i] + len(line)
 	}
+	blank := func(n int) bool {
+		return n >= 1 && n <= len(f.Lines) && strings.TrimRight(f.Lines[n-1], " \t\r\n") == ""
+	}
+
+	// commented is the lines that hold nothing but a comment, or part of
+	// one written over several lines.
+	commented := make([]bool, len(f.Lines)+2)
+	open := false
+	for i, line := range f.Lines {
+		rest := reLineComment.ReplaceAllString(line, "")
+		if open {
+			end := strings.Index(rest, "-->")
+			if end < 0 {
+				commented[i+1] = true
+				continue
+			}
+			rest, open = rest[end+3:], false
+		}
+		if start := strings.Index(rest, "<!--"); start >= 0 {
+			rest, open = rest[:start], true
+		}
+		commented[i+1] = strings.Trim(rest, "> \t\r\n") == "" && strings.TrimSpace(line) != ""
+	}
+	// between is a line that separates two blocks: an empty one, a
+	// blockquote's `>` on its own, or a comment on its own. A reader sees
+	// nothing there.
+	between := func(n int) bool {
+		if n < 1 || n > len(f.Lines) {
+			return false
+		}
+		return commented[n] || strings.Trim(f.Lines[n-1], "> \t\r\n") == ""
+	}
 
 	// An empty line is between blocks wherever it is, as is a blockquote's
 	// `>` with nothing after it. Only code holds its own.
+	skip := make([]bool, len(f.Lines)+2)
 	for n := 1; n <= len(f.Lines); n++ {
 		if o := owned[n]; o != nil && o.code {
 			continue
 		}
-		if strings.Trim(f.Lines[n-1], "> \t\r\n") == "" {
-			owned[n] = &gap
+		if blank(n) {
+			owned[n] = nil
+		} else if line := f.Lines[n-1]; strings.Contains(line, ">") && strings.Trim(line, "> \t\r\n") == "" {
+			owned[n], skip[n] = nil, true
 		}
+	}
+
+	// Front matter the parser never saw is nobody's lines: it ends at the
+	// line that closes it.
+	frontMatterEnd := 0
+	if len(f.Lines) > 0 {
+		if mark := strings.TrimSpace(f.Lines[0]); mark == "---" || mark == "+++" {
+			for n := 2; n <= len(f.Lines) && owned[n] == nil; n++ {
+				if strings.TrimSpace(f.Lines[n-1]) == mark {
+					frontMatterEnd = n
+					break
+				}
+			}
+		}
+	}
+
+	slice := func(first, last int, in string) markupBlock {
+		text := strings.Join(f.Lines[first-1:last], "")
+		if ids := p.firstAt[first]; ids != "" {
+			in = strings.TrimSpace(in + " " + ids)
+		}
+		mb := markupBlock{text: strings.TrimRight(text, "\r\n"), offset: starts[first-1], in: in}
+
+		before, after, comments := 0, 0, 0
+		for between(first - 1 - before) {
+			if commented[first-1-before] {
+				comments++
+			}
+			before++
+		}
+		for between(last + 1 + after) {
+			after++
+		}
+		// width is the longest line, and wrap the furthest along a line
+		// that its last word starts: a line that could have been broken
+		// before a limit and wasn't.
+		width, widthAt, wrap, wrapAt := 0, first, 0, first
+		for i, line := range f.Lines[first-1 : last] {
+			line = strings.TrimRight(line, "\r\n")
+			if n := nlp.StrLen(line); n > width {
+				width, widthAt = n, first+i
+			}
+			if sp := strings.LastIndexAny(line, " \t"); sp >= 0 {
+				if col := nlp.StrLen(line[:sp]) + 2; col > wrap {
+					wrap, wrapAt = col, first+i
+				}
+			}
+		}
+		head := f.Lines[first-1]
+		mb.layout = map[string]int{
+			"line": first, "lines": last - first + 1, "width": width,
+			"wrap": wrap, "width_line": widthAt, "wrap_line": wrapAt,
+			"item": p.itemAt[first], "number": leadingNumber(head),
+			"indent":       len(head) - len(strings.TrimLeft(head, " \t")),
+			"blank_before": before, "blank_after": after,
+			"comment_before": comments,
+			// Front matter is not written on the page: what follows it is first.
+			"first": btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
+			"last":  btoi(last+after >= len(f.Lines)),
+		}
+		return mb
 	}
 
 	var blocks []markupBlock
 	for first := 1; first <= len(f.Lines); {
 		o := owned[first]
-		if o == &gap {
+		if skip[first] {
 			first++
 			continue
 		}
+		if o == nil && blank(first) {
+			// A run of more than one empty line is a block of its own: the
+			// gap, for a rule about how wide it is. The empty lines under
+			// front matter are not on the page.
+			last := first
+			for owned[last+1] == nil && blank(last+1) {
+				last++
+			}
+			above := owned[first-1]
+			if last > first && (above == nil || !above.frontMatter) && (frontMatterEnd == 0 || first-1 != frontMatterEnd) {
+				blocks = append(blocks, markupBlock{
+					text:   strings.Join(f.Lines[first-1:last], ""),
+					offset: starts[first-1],
+				})
+			}
+			first = last + 1
+			continue
+		}
 		last := first
-		for last < len(f.Lines) && owned[last+1] == o {
+		for last < len(f.Lines) && owned[last+1] == o && !skip[last+1] &&
+			(o != nil || strings.TrimRight(f.Lines[last], "\r\n") != "") {
 			last++
 		}
 		in := ""
 		if o != nil {
 			in = o.in
 		}
-		text := strings.Join(f.Lines[first-1:last], "")
-		blocks = append(blocks, markupBlock{
-			text: strings.TrimRight(text, "\r\n"), offset: starts[first-1], in: in})
+		blocks = append(blocks, slice(first, last, in))
 		first = last + 1
 	}
 	return strings.Join(f.Lines, ""), blocks
 }
 
-// gap owns the lines that separate blocks.
-var gap owner
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 // ownedLines returns, for each line (1-based), the innermost element
 // written on it, or nil when no element says where it is.
-func ownedLines(tree *html.Node, n int) []*owner {
-	owned := make([]*owner, n+2)
+func ownedLines(tree *html.Node, n int) *placed {
+	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}}
 	found := false
 
 	// Elements are visited outermost first, so the last to claim a line is
@@ -96,9 +232,22 @@ func ownedLines(tree *html.Node, n int) []*owner {
 			a, errA := strconv.Atoi(first)
 			b, errB := strconv.Atoi(last)
 			if ok && errA == nil && errB == nil && a >= 1 && b <= n && b >= a {
+				if ids := getAttribute(tok, firstAttr); ids != "" {
+					p.firstAt[a] = strings.TrimSpace(p.firstAt[a] + " " + ids)
+				}
 				o := &owner{in: getAttribute(tok, inAttr), code: node.Data == "pre"}
+				o.frontMatter = o.code && a <= 2
 				for i := a; i <= b; i++ {
-					owned[i] = o
+					p.owned[i] = o
+				}
+				if node.Data == "li" && node.Parent != nil && node.Parent.Data == "ol" {
+					nth := 1
+					for sib := node.PrevSibling; sib != nil; sib = sib.PrevSibling {
+						if sib.Type == html.ElementNode && sib.Data == "li" {
+							nth++
+						}
+					}
+					p.itemAt[a] = nth
 				}
 				found = true
 			}
@@ -112,7 +261,22 @@ func ownedLines(tree *html.Node, n int) []*owner {
 	if !found {
 		return nil
 	}
-	return owned
+	return p
+}
+
+// leadingNumber is the number a line opens with, after its indentation and
+// any quote markers: an ordered list item's. -1 when it opens with none.
+func leadingNumber(line string) int {
+	line = strings.TrimLeft(line, " \t>")
+	end := 0
+	for end < len(line) && end < 9 && line[end] >= '0' && line[end] <= '9' {
+		end++
+	}
+	if end == 0 || end >= len(line) || (line[end] != '.' && line[end] != ')') {
+		return -1
+	}
+	n, _ := strconv.Atoi(line[:end])
+	return n
 }
 
 // lintMarkup lints each block as written.
@@ -124,6 +288,7 @@ func (l *Linter) lintMarkup(f *core.File, src string, blocks []markupBlock) erro
 		}
 		blk := nlp.NewLinedBlock(src, b.text, scope+f.RealExt, -1)
 		blk.Offset = b.offset
+		blk.Metrics = b.layout
 		if err := l.lintBlock(f, blk, len(f.Lines), 0, false); err != nil {
 			return err
 		}
