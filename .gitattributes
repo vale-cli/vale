@@ -7,4 +7,7 @@ CR.md text eol=cr
 # on Windows, `core.autocrlf` would otherwise rewrite them to CRLF.
 testdata/comments/** text eol=lf
 
+# TestRawParity compares the table it builds against the one recorded here.
+testdata/conformance/** text eol=lf
+
 testdata/** linguist-vendored=true

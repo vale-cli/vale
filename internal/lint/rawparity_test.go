@@ -1,3 +1,5 @@
+//go:build !vale_nocode && !vale_noconvert
+
 package lint
 
 import (
@@ -245,7 +247,7 @@ func TestRawParity(t *testing.T) {
 		return
 	}
 	recorded, _ := os.ReadFile(path)
-	if string(recorded) != doc {
+	if strings.ReplaceAll(string(recorded), "\r\n", "\n") != doc {
 		t.Errorf("the table changed; run with VALE_UPDATE_CONFORMANCE=1 if that is meant:\n%s", b.String())
 	}
 }
