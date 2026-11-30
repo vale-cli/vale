@@ -94,3 +94,18 @@ cases:
     exit: 0
     want: |
       test.md:2:9:Vale.Spelling:Did you really mean 'Contactar'?
+
+  - name: delimiter-trailing-space
+    about: "Front matter whose opening delimiter has a space after it is
+      still front matter."
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = Vale
+      test.md: "--- \ntitle: \"Contactar\"\n---\n\nBody text.\n"
+    args: --output=line --no-exit test.md
+    exit: 0
+    want: |
+      test.md:2:9:Vale.Spelling:Did you really mean 'Contactar'?

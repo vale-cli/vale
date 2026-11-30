@@ -276,6 +276,10 @@ var lineCounts = map[string]func(line string) int{
 		if sp < 0 {
 			return 0
 		}
+		if sp == len(line)-1 {
+			// No word follows the last space: the line is as long as it is.
+			return utf8.RuneCountInString(line)
+		}
 		return utf8.RuneCountInString(line[:sp]) + 2
 	},
 }
@@ -509,6 +513,8 @@ var layoutNames = map[string]bool{
 	"item":             true, "number": true,
 	"list_indent": true, "list_start": true, "list_second": true,
 	"list_depth": true, "list_begin": true, "list_end": true,
+	"heading_level": true, "heading_prev": true,
+	"heading_seen": true, "heading_seen_beside": true, "fence_closed": true,
 	"result": true, "math": true, "round": true, "abs": true, "sqrt": true,
 	"true": true, "false": true,
 }

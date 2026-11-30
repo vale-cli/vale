@@ -38,6 +38,8 @@ type owner struct {
 	fenced bool
 	// frontMatter is the block of code the page's front matter is read as.
 	frontMatter bool
+	// heading is the block's level when it is a heading, 1 to 6.
+	heading int
 }
 
 // placed is a page's blocks as written: the source, each line's block,
@@ -191,7 +193,12 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 				width, widthAt = n, first+i
 			}
 			if sp := strings.LastIndexAny(line, " \t"); sp >= 0 {
-				if col := nlp.StrLen(line[:sp]) + 2; col > wrap {
+				col := nlp.StrLen(line[:sp]) + 2
+				if sp == len(line)-1 {
+					// No word follows the last space.
+					col = nlp.StrLen(line)
+				}
+				if col > wrap {
 					wrap, wrapAt = col, first+i
 				}
 			}
@@ -200,7 +207,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		listIndent, listStart, listSecond := 0, -1, -1
 		if at, ok := p.listAt[first]; ok {
 			opener := f.Lines[at[0]-1]
-			listIndent = len(opener) - len(strings.TrimLeft(opener, " \t"))
+			listIndent = indentOf(opener)
 			listStart = leadingNumber(opener)
 			if at[1] > 0 {
 				listSecond = leadingNumber(f.Lines[at[1]-1])
@@ -220,7 +227,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			// How deep in lists the block is, from 0, or -1 outside one;
 			// and whether it opens or ends the outermost list it is in.
 			"list_depth": listDepth, "list_begin": listBegin, "list_end": listEnd,
-			"indent":       len(head) - len(strings.TrimLeft(head, " \t")),
+			"indent":       indentOf(head),
 			"blank_before": before, "blank_after": after,
 			// What follows a block is reported where the block ends.
 			"blank_after_line": last,
@@ -233,6 +240,12 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 	}
 
 	var blocks []markupBlock
+	prevHeading := 0
+	above := map[string]int{}
+	var beside [7]map[string]int
+	for l := range beside {
+		beside[l] = map[string]int{}
+	}
 	for first := 1; first <= len(f.Lines); {
 		o := owned[first]
 		if skip[first] {
@@ -274,7 +287,29 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: o.exact && !o.fenced})
 			}
 		}
-		blocks = append(blocks, slice(first, last, in))
+		mb := slice(first, last, in)
+		if o != nil && o.heading > 0 {
+			// A heading's level, and the level of the heading before it
+			// on the page: 0 for the page's first.
+			mb.layout["heading_level"], mb.layout["heading_prev"] = o.heading, prevHeading
+			prevHeading = o.heading
+
+			// How many headings above it say the same: on the page, and
+			// among the ones beside it under the same heading.
+			said := headingText(mb.text)
+			for l := o.heading + 1; l <= 6; l++ {
+				beside[l] = map[string]int{}
+			}
+			mb.layout["heading_seen"], mb.layout["heading_seen_beside"] = above[said], beside[o.heading][said]
+			above[said]++
+			beside[o.heading][said]++
+		}
+		if o != nil && o.fenced {
+			// Whether a fence is closed by a line of its own: one left open
+			// runs to the end of what holds it.
+			mb.layout["fence_closed"] = btoi(last > first && reFenceMark.MatchString(strings.TrimRight(f.Lines[last-1], "\r\n")))
+		}
+		blocks = append(blocks, mb)
 		first = last + 1
 	}
 	p.blocks = blocks
@@ -296,13 +331,22 @@ func ownedLines(tree *html.Node, n int) *placed {
 
 	// Elements are visited outermost first, so the last to claim a line is
 	// the innermost on it.
-	depth, top := -1, [2]int{}
+	// depth is how deep in lists an element is, and nested the same without
+	// regard to quotations: what the outermost list is counted by.
+	depth, nested, top := -1, -1, [2]int{}
 	var visit func(node *html.Node)
 	visit = func(node *html.Node) {
 		isList := node.Type == html.ElementNode && (node.Data == "ul" || node.Data == "ol")
 		if isList {
 			depth++
-			defer func() { depth-- }()
+			nested++
+			defer func() { depth--; nested-- }()
+		}
+		if node.Type == html.ElementNode && node.Data == "blockquote" {
+			// A list in a quotation is as deep as it is in the quotation.
+			outer := depth
+			depth = -1
+			defer func() { depth = outer }()
 		}
 		if node.Type == html.ElementNode && len(node.Attr) > 0 {
 			tok := html.Token{Attr: node.Attr}
@@ -310,10 +354,10 @@ func ownedLines(tree *html.Node, n int) *placed {
 			a, errA := strconv.Atoi(first)
 			b, errB := strconv.Atoi(last)
 			if ok && errA == nil && errB == nil && a >= 1 && b <= n && b >= a {
-				if isList && depth == 0 {
+				if isList && nested == 0 {
 					top = [2]int{a, b}
 				}
-				if depth >= 0 {
+				if nested >= 0 {
 					for i := a; i <= b; i++ {
 						p.lists[i] = [3]int{depth, top[0], top[1]}
 					}
@@ -322,6 +366,9 @@ func ownedLines(tree *html.Node, n int) *placed {
 					p.firstAt[a] = strings.TrimSpace(p.firstAt[a] + " " + ids)
 				}
 				o := &owner{in: getAttribute(tok, inAttr), code: node.Data == "pre", exact: true}
+				if len(node.Data) == 2 && node.Data[0] == 'h' && node.Data[1] >= '1' && node.Data[1] <= '6' {
+					o.heading = int(node.Data[1] - '0')
+				}
 				o.frontMatter = o.code && a <= 2
 				o.fenced = slices.Contains(strings.Fields(getAttribute(tok, "class")), fencedClass)
 				for i := a; i <= b; i++ {
@@ -464,6 +511,41 @@ func innerBlocks(outer string, open int) string {
 		return ""
 	}
 	return inner
+}
+
+// headingText is what a heading says, as written: without its `#`s or its
+// underline, and with one space wherever it has several.
+func headingText(block string) string {
+	line, rest, _ := strings.Cut(block, "\n")
+	line = strings.TrimLeft(line, " \t>")
+	if strings.HasPrefix(line, "#") {
+		line = strings.TrimRight(strings.TrimLeft(line, "#"), " \t")
+		// Closing `#`s are set off by a space: `C#` ends in its own.
+		if open := strings.TrimRight(line, "#"); open == "" || strings.HasSuffix(open, " ") || strings.HasSuffix(open, "\t") {
+			line = open
+		}
+	} else if rest != "" {
+		// Underlined: every line but the last is its text.
+		lines := strings.Split(block, "\n")
+		line = strings.Join(lines[:len(lines)-1], " ")
+	}
+	return strings.Join(strings.Fields(line), " ")
+}
+
+// indentOf is how far a line's text is indented. In a quotation it is
+// counted from the `>`, less the one space that follows a marker.
+func indentOf(line string) int {
+	rest := strings.TrimLeft(line, " \t")
+	if !strings.HasPrefix(rest, ">") {
+		return len(line) - len(rest)
+	}
+	for strings.HasPrefix(rest, ">") {
+		rest = strings.TrimPrefix(strings.TrimPrefix(rest, ">"), " ")
+		if next := strings.TrimLeft(rest, " \t"); strings.HasPrefix(next, ">") {
+			rest = next
+		}
+	}
+	return len(rest) - len(strings.TrimLeft(rest, " \t"))
 }
 
 // leadingNumber is the number a line opens with, after its indentation and

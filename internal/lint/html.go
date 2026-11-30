@@ -16,7 +16,7 @@ import (
 var orgExample = "\n#+BEGIN_EXAMPLE\n$1\n#+END_EXAMPLE\n"
 
 var reFrontMatter = regexp.MustCompile(
-	`^(?s)(?:---|\+\+\+)\n(.+?)\n(?:---|\+\+\+)`)
+	`^(?s)(?:---|\+\+\+)[ \t]*\n(.+?)\n(?:---|\+\+\+)`)
 
 var heading = regexp.MustCompile(`^h\d$`)
 

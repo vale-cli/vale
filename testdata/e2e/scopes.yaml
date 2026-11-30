@@ -1630,3 +1630,59 @@ cases:
     want: |
       test.md:5:1:M.Marker:Use one marker for lists on a page.
       test.md:10:1:M.Marker:Use one marker for lists on a page.
+
+  - name: raw-blocks-headings
+    about: "a heading as written knows its place among the page's headings:
+      `heading_level` and `heading_prev` are its level and the level of the
+      heading before it, and `heading_seen` and `heading_seen_beside` count
+      the headings above it that say the same, on the page and beside it.
+      A fence knows whether it is closed, `fence_closed`. In a quotation,
+      `indent` is counted from the `>` and `list_depth` from the quotation.
+      A line that ends in a space is as long as it is to `wrap`."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Skip.yml: |
+        extends: metric
+        message: "Don't skip a heading level."
+        level: warning
+        scope: 'raw & doc(h1, h2, h3, h4, h5, h6)'
+        formula: heading_prev > 0 && heading_level > heading_prev + 1
+      styles/M/Again.yml: |
+        extends: metric
+        message: "Another heading says the same."
+        level: warning
+        scope: 'raw & doc(h1, h2, h3, h4, h5, h6)'
+        formula: heading_seen > 0
+      styles/M/Open.yml: |
+        extends: metric
+        message: "Close this fence."
+        level: warning
+        scope: 'raw & doc(pre.fenced)'
+        formula: fence_closed == 0
+      styles/M/Indent.yml: |
+        extends: metric
+        message: "Indent a nested item by two spaces."
+        level: warning
+        scope: 'raw & doc(ul > li::first-line)'
+        formula: indent != list_depth * 2
+      styles/M/Long.yml: |
+        extends: metric
+        message: "Break this line."
+        level: warning
+        scope: 'raw & doc(p)'
+        formula: wrap
+        max: 20
+      test.md: "# Title\n\n### Deep\n\n## Setup #\n\nSetup\n-----\n\n> - quoted\n>     - too deep\n\nxxxxxxxxx xxxxxxxxx \nxxxxxxxxx xxxxxxxxx x \n\n```sh\nopen\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:1:M.Skip:Don't skip a heading level.
+      test.md:7:1:M.Again:Another heading says the same.
+      test.md:11:1:M.Indent:Indent a nested item by two spaces.
+      test.md:14:1:M.Long:Break this line.
+      test.md:16:1:M.Open:Close this fence.
