@@ -1,0 +1,254 @@
+package regex
+
+import (
+	"regexp"
+	"regexp/syntax"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// A pattern the standard library compiles is first asked there, in linear
+// time, whether a subject matches at all. The backtracking engine runs only
+// on a subject that does. The two are asked only where they agree: a
+// subject of plain ASCII (see plainASCII).
+
+// lazyLinear is a pattern compiled for the standard library on first use;
+// re is nil when it has no such form.
+type lazyLinear struct {
+	once sync.Once
+	expr string
+	re   *regexp.Regexp
+
+	// nonEmpty is whether the pattern always matches something.
+	nonEmpty bool
+
+	// asked counts the subjects ruled out, for the ones that are checked.
+	asked atomic.Uint64
+
+	// ask is whether to ask first if a subject matches at all, and all
+	// whether to have every match found by the standard library.
+	ask, all trial
+}
+
+// A trial is one question timed both ways until it is settled.
+type trial struct {
+	mode    atomic.Int32 // linearTrying, then linearOn or linearOff
+	samples atomic.Int32
+	quick   atomic.Int64 // nanoseconds the standard library took
+	alone   atomic.Int64 // nanoseconds the backtracking engine took
+}
+
+const (
+	linearTrying int32 = iota
+	linearOn
+	linearOff
+)
+
+const (
+	// linearSamples is how many subjects a pattern is timed on, and
+	// linearGain how many times quicker the standard library must be.
+	linearSamples = 48
+	linearGain    = 2
+
+	// A trial is given up after linearEarly subjects when the standard
+	// library has taken linearHopeless times as long.
+	linearEarly    = 3
+	linearHopeless = 4
+
+	// linearMin is the length under which asking twice costs more than the
+	// backtracking engine does alone.
+	linearMin = 24
+
+	// linearCheck is how often a "no match" is checked: one in this many.
+	linearCheck = 64
+)
+
+// tried records one subject timed both ways, and settles the question once
+// there are enough: on, if the standard library was gain times quicker.
+func (t *trial) tried(quick, alone time.Duration, gain int64) {
+	q, a := t.quick.Add(int64(quick)), t.alone.Add(int64(alone))
+	n := t.samples.Add(1)
+	if n >= linearEarly && q > a*linearHopeless {
+		t.mode.CompareAndSwap(linearTrying, linearOff)
+		return
+	}
+	if n >= linearSamples {
+		decided := linearOff
+		if t.quick.Load()*gain < t.alone.Load() {
+			decided = linearOn
+		}
+		t.mode.CompareAndSwap(linearTrying, decided)
+	}
+}
+
+// compared is tried for a question whose two answers can be told apart:
+// ones that differ close it.
+func (t *trial) compared(quick, alone time.Duration, agreed bool) {
+	if !agreed {
+		t.mode.Store(linearOff)
+		return
+	}
+	t.tried(quick, alone, 1)
+}
+
+func sameBounds(a, b [][]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i][0] != b[i][0] || a[i][1] != b[i][1] {
+			return false
+		}
+	}
+	return true
+}
+
+// reUngreedy finds the U flag, which only the standard library reads as
+// swapping greedy and lazy.
+var reUngreedy = regexp.MustCompile(`\(\?[a-zA-Z]*U`)
+
+func (l *lazyLinear) get() *regexp.Regexp {
+	l.once.Do(func() {
+		re, err := regexp.Compile(l.expr)
+		if err != nil {
+			l.ask.mode.Store(linearOff)
+			l.all.mode.Store(linearOff)
+			return
+		}
+		l.re = re
+		if tree, perr := syntax.Parse(l.expr, syntax.Perl); perr == nil {
+			l.nonEmpty = minLength(tree) > 0
+		}
+		if reUngreedy.MatchString(l.expr) {
+			l.all.mode.Store(linearOff)
+		}
+	})
+	return l.re
+}
+
+// eligible reports whether s is a subject the two engines agree on, long
+// enough for the question to be worth asking twice.
+func (re *Regexp) eligible(s string) bool {
+	return re != nil && re.linear != nil && re.linear.ask.mode.Load() != linearOff &&
+		len(s) >= linearMin && plainASCII(s)
+}
+
+// ruledOut reports that s holds no match, when that can be said cheaply.
+// When the second result is true, the answer was "no match" but the pattern is to be run all
+// the same, and what it finds reported to checked.
+func (re *Regexp) ruledOut(s string) (bool, bool) {
+	if !re.eligible(s) || re.linear.ask.mode.Load() != linearOn {
+		return false, false
+	}
+	std := re.linear.get()
+	if std == nil || std.MatchString(s) {
+		return false, false
+	}
+	if re.linear.asked.Add(1)%linearCheck == 0 {
+		return false, true
+	}
+	return true, false
+}
+
+// checked is told what the pattern found in a subject said to hold no
+// match. One that did ends asking first for this pattern.
+func (re *Regexp) checked(found bool) {
+	if found {
+		re.linear.ask.mode.Store(linearOff)
+	}
+}
+
+// trying reports whether the pattern is still being timed on s, how long
+// asking first took, and what the answer was.
+func (re *Regexp) trying(s string) (time.Duration, bool, bool) {
+	if !re.eligible(s) || re.linear.ask.mode.Load() != linearTrying {
+		return 0, false, false
+	}
+	std := re.linear.get()
+	if std == nil {
+		return 0, false, false
+	}
+	start := time.Now()
+	matched := std.MatchString(s)
+	return time.Since(start), matched, true
+}
+
+// tried records one subject timed both ways for the first question. Two
+// answers that differ close it.
+func (re *Regexp) tried(first, alone time.Duration, agreed bool) {
+	if !agreed {
+		re.linear.ask.mode.Store(linearOff)
+		return
+	}
+	re.linear.ask.tried(first, alone, linearGain)
+}
+
+// sameMatches returns the standard library's form of the pattern when it
+// finds the same whole matches in s as the backtracking engine, or nil,
+// and whether the two are still being timed against each other.
+//
+// That holds for a pattern that cannot match nothing: the engines differ
+// on where to look next after an empty match.
+func (re *Regexp) sameMatches(s string) (*regexp.Regexp, bool) {
+	if re == nil || re.linear == nil || re.linear.all.mode.Load() == linearOff || !plainASCII(s) {
+		return nil, false
+	}
+	std := re.linear.get()
+	if std == nil || !re.linear.nonEmpty {
+		re.linear.all.mode.Store(linearOff)
+		return nil, false
+	}
+	if re.linear.all.mode.Load() == linearTrying {
+		if len(s) < linearMin {
+			return nil, false
+		}
+		return std, true
+	}
+	return std, false
+}
+
+// minLength is the fewest characters a pattern can match.
+func minLength(re *syntax.Regexp) int {
+	switch re.Op {
+	case syntax.OpLiteral:
+		return len(re.Rune)
+	case syntax.OpCharClass, syntax.OpAnyChar, syntax.OpAnyCharNotNL:
+		return 1
+	case syntax.OpCapture, syntax.OpPlus:
+		return minLength(re.Sub[0])
+	case syntax.OpRepeat:
+		return re.Min * minLength(re.Sub[0])
+	case syntax.OpConcat:
+		n := 0
+		for _, sub := range re.Sub {
+			n += minLength(sub)
+		}
+		return n
+	case syntax.OpAlternate:
+		n := -1
+		for _, sub := range re.Sub {
+			if m := minLength(sub); n < 0 || m < n {
+				n = m
+			}
+		}
+		return max(n, 0)
+	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine,
+		syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary,
+		syntax.OpNoWordBoundary, syntax.OpStar, syntax.OpQuest:
+		return 0
+	default:
+		return 0
+	}
+}
+
+// plainASCII reports whether s is ASCII with no vertical tab, the one
+// character the two engines class differently as space.
+func plainASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= 0x80 || c == '\v' {
+			return false
+		}
+	}
+	return true
+}

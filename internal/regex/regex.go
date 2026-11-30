@@ -22,6 +22,7 @@ package regex
 
 import (
 	"sync"
+	"time"
 
 	"github.com/jdkato/regexp2/v2"
 )
@@ -42,6 +43,10 @@ type Regexp struct {
 	// pattern again, and a pattern that is never asked -- one a rule keeps
 	// only to fall back on -- has no need of it.
 	tests *lazyTests
+
+	// linear answers in linear time whether a subject can match at all;
+	// see linear.go.
+	linear *lazyLinear
 }
 
 // lazyTests is a pattern's prefilter, derived on first use. A nil set means
@@ -84,7 +89,7 @@ func Compile(expr string) (*Regexp, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}}, nil
+	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}, linear: &lazyLinear{expr: expr}}, nil
 }
 
 // CompileList is Compile for a pattern joined from n alternatives, such as
@@ -98,7 +103,7 @@ func CompileList(expr string, n int) (*Regexp, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}}, nil
+	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}, linear: &lazyLinear{expr: expr}}, nil
 }
 
 // listThreshold is the most alternatives a pattern may join under the
@@ -140,9 +145,16 @@ func MustCompile(expr string) *Regexp {
 // MatchStringStd reports whether s contains a match, panicking if the match
 // itself fails.
 func (re *Regexp) MatchStringStd(s string) bool {
+	skip, verify := re.ruledOut(s)
+	if skip {
+		return false
+	}
 	matched, err := re.MatchString(s)
 	if err != nil {
 		panic(&MatchError{Err: err})
+	}
+	if verify {
+		re.checked(matched)
 	}
 	return matched
 }
@@ -172,6 +184,20 @@ func (re *Regexp) FindAllStringMatches(s string) []*Match {
 //
 // A nil return means no match.
 func (re *Regexp) FindAllStringIndex(s string, n int) [][]int {
+	std, timing := re.sameMatches(s)
+	if std != nil && !timing {
+		// Bytes are runes in such a subject, so the bounds are the same.
+		return std.FindAllStringIndex(s, n)
+	}
+	var quick time.Duration
+	var found [][]int
+	if timing {
+		// Timed both ways; what is returned is the backtracking engine's.
+		start := time.Now()
+		found = std.FindAllStringIndex(s, n)
+		quick = time.Since(start)
+	}
+	start := time.Now()
 	var result [][]int
 	re.eachMatch(s, n, func(m *regexp2.Match) {
 		result = append(result, []int{
@@ -179,6 +205,9 @@ func (re *Regexp) FindAllStringIndex(s string, n int) [][]int {
 			m.Group.RuneIndex + m.Group.RuneLength,
 		})
 	})
+	if timing {
+		re.linear.all.compared(quick, time.Since(start), sameBounds(found, result))
+	}
 	return result
 }
 
@@ -269,9 +298,24 @@ func (re *Regexp) eachMatch(s string, n int, fn func(*regexp2.Match)) {
 		return
 	}
 
+	skip, verify := re.ruledOut(s)
+	if skip {
+		return
+	}
+	first, said, timing := re.trying(s)
+	var start time.Time
+	if timing {
+		start = time.Now()
+	}
 	m, err := re.FindStringMatch(s)
 	if err != nil {
 		panic(&MatchError{Err: err})
+	}
+	if timing {
+		re.tried(first, time.Since(start), said == (m != nil))
+	}
+	if verify {
+		re.checked(m != nil)
 	}
 
 	count := 0
