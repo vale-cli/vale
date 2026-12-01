@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 
@@ -53,6 +55,8 @@ type placed struct {
 	starts []int
 	blocks []markupBlock
 	code   []codeSpan
+	// marked is each emphasis the reader placed, by where it is in src.
+	marked []nlp.Inline
 	owned  []*owner
 	// firstAt is the `::first-line` selections that open on each line.
 	firstAt map[int]string
@@ -411,6 +415,18 @@ func ownedLines(tree *html.Node, n int) *placed {
 			depth = -1
 			defer func() { depth = outer }()
 		}
+		if node.Type == html.ElementNode && len(node.Attr) > 0 && (node.Data == "em" || node.Data == "strong") {
+			from, to, _ := strings.Cut(getAttribute(html.Token{Attr: node.Attr}, atAttr), "-")
+			a, errA := strconv.Atoi(from)
+			b, errB := strconv.Atoi(to)
+			if errA == nil && errB == nil && b > a {
+				kind := "emphasis"
+				if node.Data == "strong" {
+					kind = "strong"
+				}
+				p.marked = append(p.marked, nlp.Inline{Scope: kind, Begin: a, End: b})
+			}
+		}
 		if node.Type == html.ElementNode && len(node.Attr) > 0 {
 			tok := html.Token{Attr: node.Attr}
 			first, last, ok := strings.Cut(getAttribute(tok, srcAttr), "-")
@@ -683,7 +699,26 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 		return nil
 	}
 	src := p.src
-	for _, b := range p.blocks {
+	inline := make([][]nlp.Inline, len(p.blocks))
+	for i, b := range p.blocks {
+		if !b.code {
+			inline[i] = inlineSpans(b.text, b.table)
+			for _, in := range p.marked {
+				if in.Begin >= b.offset && in.End <= b.offset+len(b.text) {
+					scope := in.Scope
+					if wordAt(src, in.Begin-1) || wordAt(src, in.End) {
+						// Part of a word: `*n*th`.
+						scope += ".intraword"
+					}
+					inline[i] = append(inline[i], nlp.Inline{Scope: scope, Begin: in.Begin - b.offset, End: in.End - b.offset})
+				}
+			}
+		}
+	}
+	if l.readsSpan("link") {
+		resolveLinks(p.blocks, inline)
+	}
+	for i, b := range p.blocks {
 		scope := check.RawBlock
 		for _, id := range strings.Fields(b.in) {
 			scope += ".in." + id
@@ -691,9 +726,7 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 		blk := nlp.NewLinedBlock(src, b.text, scope+f.RealExt, -1)
 		blk.Offset = b.offset
 		blk.Metrics = b.layout
-		if !b.code {
-			blk.Inline = inlineSpans(b.text, b.table)
-		}
+		blk.Inline = inline[i]
 		if err := l.lintBlock(f, blk, len(f.Lines), 0, false); err != nil {
 			return err
 		}
@@ -803,7 +836,10 @@ func outsideInline(alerts []core.Alert, blk nlp.Block, excluded []string) []core
 }
 
 // What a block as written holds besides inline code, for a scope to leave
-// out with `~comment`, `~link`, `~url` and `~html`, as it does code:
+// out with `~comment`, `~link`, `~url`, `~html` and `~math`, as it does code.
+// An emphasis, `emphasis` or `strong`, is placed by the page's reader, in
+// Markdown: see atAttr. One that is part of a word, `*n*th`, is also
+// `.intraword`.
 //
 //   - comment: an HTML comment, from `<!--` to `-->`.
 //   - link: anything written as a link or an image, its text and where it
@@ -811,6 +847,7 @@ func outsideInline(alerts []core.Alert, blk nlp.Block, excluded []string) []core
 //     an address in angle brackets.
 //   - url: where a link goes, of those: `(to)`, `: to`, `<to>`.
 //   - html: a tag.
+//   - math: what is between dollar signs, `$x$` or `$$x$$`.
 //
 // They are told by how they are written, not by what the page defines:
 // `[text]` is a link here whether or not anything gives it somewhere to
@@ -823,14 +860,15 @@ var (
 // inlineSpans is where a block as written has inline code, comments, links
 // and tags.
 func inlineSpans(text string, table bool) []nlp.Inline {
-	if !strings.ContainsAny(text, "`[<") {
+	if !strings.ContainsAny(text, "`[<$") {
 		return nil
 	}
 	spans := codeSpans(text, table)
+	code := slices.Clone(spans)
+	spans = append(spans, mathSpans(text, code, table)...)
 	if !strings.ContainsAny(text, "[<") {
 		return spans
 	}
-	code := slices.Clone(spans)
 	add := func(scope string, begin, end int) {
 		spans = append(spans, nlp.Inline{Scope: scope, Begin: begin, End: end})
 	}
@@ -848,10 +886,17 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 		}
 		return i
 	}
+	// tails is where what follows a link's text ends, by where it starts:
+	// a label or an address is part of its link, and holds none.
+	tails := map[int]int{}
 
 	n := len(text)
 	for i := 0; i < n; i++ {
 		if end := past(i); end > i {
+			i = end - 1
+			continue
+		}
+		if end, ok := tails[i]; ok {
 			i = end - 1
 			continue
 		}
@@ -909,16 +954,155 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 				if eol := strings.IndexByte(line, '\n'); eol >= 0 {
 					line = line[:eol]
 				}
-				if linkTo(line) == len(line) {
+				// With nowhere to go it defines nothing: `[!NOTE]:`.
+				if strings.TrimSpace(line) != "" && linkTo(line) == len(line) {
 					add("url", end, end+1+len(line))
 					end += 1 + len(line)
 					kind = "link.definition"
 				}
 			}
 			add(kind, i, end)
+			if end > shut+1 {
+				tails[shut+1] = end
+			}
 		}
 	}
 	return spans
+}
+
+// wordAt reports whether the character at i is a letter or a digit.
+func wordAt(s string, i int) bool {
+	if i < 0 || i >= len(s) {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(s[i:])
+	if i > 0 && !utf8.RuneStart(s[i]) {
+		r, _ = utf8.DecodeLastRuneInString(s[:i+1])
+	}
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// mathSpans is where a block as written has math: from a run of dollar
+// signs that no backslash escapes to the next run as long, outside code.
+func mathSpans(text string, code []nlp.Inline, table bool) []nlp.Inline {
+	if strings.Count(text, "$") < 2 {
+		return nil
+	}
+	var spans []nlp.Inline
+	n, next := len(text), 0
+	for i := 0; i < n; {
+		for next < len(code) && code[next].End <= i {
+			next++
+		}
+		if next < len(code) && code[next].Begin == i {
+			i = code[next].End
+			continue
+		}
+		switch text[i] {
+		case '\\':
+			i += 2
+			continue
+		case '$':
+		default:
+			i++
+			continue
+		}
+		open := i
+		for i < n && text[i] == '$' {
+			i++
+		}
+		run := i - open
+		for k := i; k < n; {
+			if table && (text[k] == '\n' || text[k] == '|' && text[k-1] != '\\') ||
+				text[k] == '\n' && k+1 < n && text[k+1] == '\n' {
+				// A cell or a paragraph ends what is open in it.
+				break
+			}
+			if text[k] != '$' {
+				k++
+				continue
+			}
+			shut := k
+			for k < n && text[k] == '$' {
+				k++
+			}
+			if k-shut == run {
+				spans = append(spans, nlp.Inline{Scope: "math", Begin: open, End: k})
+				i = k
+				break
+			}
+		}
+	}
+	return spans
+}
+
+// resolveLinks says of each link written by label whether the page defines
+// its label, and of each definition whether a link uses it:
+//
+//   - link.full, link.collapsed, link.shortcut: `.defined` or `.undefined`.
+//   - link.definition: `.used` or `.unused`, or `.duplicate` when an
+//     earlier one has its label.
+//
+// A label is matched as a reader's is: whatever its case, with any run of
+// space as one. A footnote's is not a link's, and is given neither.
+func resolveLinks(blocks []markupBlock, inline [][]nlp.Inline) {
+	label := func(kind, text string) string {
+		switch kind {
+		case "link.definition":
+			return linkLabel(text[:strings.Index(text, "]:")+1])
+		case "link.full":
+			return linkLabel(text[strings.LastIndexByte(text, '['):])
+		case "link.collapsed":
+			return linkLabel(text[:len(text)-2])
+		case "link.shortcut":
+			return linkLabel(text)
+		}
+		return ""
+	}
+	// A block inside another is read twice, so a definition is known by
+	// where it is: the first place a label is defined is its definition.
+	defined := map[string]int{}
+	used := map[string]bool{}
+	each := func(do func(in *nlp.Inline, name string, at int)) {
+		for i, spans := range inline {
+			for j := range spans {
+				in := &spans[j]
+				name := label(in.Scope, blocks[i].text[in.Begin:in.End])
+				if name != "" && !strings.HasPrefix(name, "^") {
+					do(in, name, blocks[i].offset+in.Begin)
+				}
+			}
+		}
+	}
+	each(func(in *nlp.Inline, name string, at int) {
+		if in.Scope != "link.definition" {
+			used[name] = true
+		} else if first, seen := defined[name]; !seen || at < first {
+			defined[name] = at
+		}
+	})
+	each(func(in *nlp.Inline, name string, at int) {
+		first, ok := defined[name]
+		switch {
+		case in.Scope != "link.definition" && ok:
+			in.Scope += ".defined"
+		case in.Scope != "link.definition":
+			in.Scope += ".undefined"
+		case at != first:
+			in.Scope += ".duplicate"
+		case used[name]:
+			in.Scope += ".used"
+		default:
+			in.Scope += ".unused"
+		}
+	})
+}
+
+// linkLabel is a label as it is matched, from `[label]` as written.
+func linkLabel(s string) string {
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "!"), "[")
+	s = strings.TrimSuffix(s, "]")
+	return strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, ">", " ")), " "))
 }
 
 // closingBracket is where the bracket that opens at i closes, with any

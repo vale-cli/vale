@@ -27,6 +27,10 @@ const (
 	frontMatterClass = "frontmatter"
 )
 
+// atAttr is where an emphasis was written, as `begin-end` in bytes of the
+// file, its markers included: `raw & emphasis` reads each one as written.
+const atAttr = "data-vale-at"
+
 // markedAttr says, on a document, that its blocks were given their lines.
 const markedAttr = "data-vale-marked"
 
@@ -51,6 +55,145 @@ func markSourceLines(doc gast.Node, src []byte, written string) {
 		}
 	}
 	m.block(doc)
+	m.emphasis(doc, written)
+}
+
+// emphasis records on each emphasis where it was written. The parser keeps
+// where text is and not where markers are, so an emphasis is placed by
+// what it holds: one whose ends can't be told that way is left unplaced.
+func (m *srcMarker) emphasis(doc gast.Node, written string) {
+	var starts []int // where each line written begins, when lines moved
+	place := func(at int) int {
+		if m.to == nil {
+			return at
+		}
+		if starts == nil {
+			starts = []int{0}
+			for i := 0; i < len(written); i++ {
+				if written[i] == '\n' {
+					starts = append(starts, i+1)
+				}
+			}
+		}
+		line := m.lineOf(at)
+		if line >= len(m.to) || m.to[line] == 0 || m.to[line] > len(starts) {
+			return -1
+		}
+		return starts[m.to[line]-1] + at - m.starts[line-1]
+	}
+	_ = gast.Walk(doc, func(n gast.Node, entering bool) (gast.WalkStatus, error) {
+		em, ok := n.(*gast.Emphasis)
+		if !entering || !ok {
+			return gast.WalkContinue, nil
+		}
+		a, b := m.begins(n), m.ends(n)
+		if a < 0 || b-a < 2*em.Level || !markers(m.src[a:a+em.Level]) || !markers(m.src[b-em.Level:b]) {
+			return gast.WalkContinue, nil
+		}
+		if wa, wb := place(a), place(b); wa >= 0 && wb-wa == b-a && wb <= len(written) && written[wa:wb] == string(m.src[a:b]) {
+			n.SetAttributeString(atAttr, []byte(strconv.Itoa(wa)+"-"+strconv.Itoa(wb)))
+		}
+		return gast.WalkContinue, nil
+	})
+}
+
+// markers reports whether s is a run of one emphasis marker.
+func markers(s []byte) bool {
+	return (s[0] == '*' || s[0] == '_') && bytes.Count(s, s[:1]) == len(s)
+}
+
+// begins is where an inline node's first character was written, or -1.
+func (m *srcMarker) begins(n gast.Node) int {
+	first := -1
+	if c := n.FirstChild(); c != nil {
+		first = m.begins(c)
+	}
+	switch t := n.(type) {
+	case *gast.Text:
+		return t.Segment.Start
+	case *gast.RawHTML:
+		if t.Segments.Len() > 0 {
+			return t.Segments.At(0).Start
+		}
+	case *gast.Emphasis:
+		if first >= t.Level {
+			return first - t.Level
+		}
+	case *gast.CodeSpan:
+		// Back over the space that pads it, to its backticks.
+		k := first
+		for k > 0 && (m.src[k-1] == ' ' || m.src[k-1] == '\n') {
+			k--
+		}
+		if k > 0 && m.src[k-1] == '`' {
+			for k > 0 && m.src[k-1] == '`' {
+				k--
+			}
+			return k
+		}
+	case *gast.Link:
+		if first >= 1 && m.src[first-1] == '[' {
+			return first - 1
+		}
+	case *gast.Image:
+		if first >= 2 && m.src[first-2] == '!' && m.src[first-1] == '[' {
+			return first - 2
+		}
+	}
+	return -1
+}
+
+// ends is where an inline node's last character was written, or -1.
+func (m *srcMarker) ends(n gast.Node) int {
+	last := -1
+	if c := n.LastChild(); c != nil {
+		last = m.ends(c)
+	}
+	size := len(m.src)
+	switch t := n.(type) {
+	case *gast.Text:
+		return t.Segment.Stop
+	case *gast.RawHTML:
+		if t.Segments.Len() > 0 {
+			return t.Segments.At(t.Segments.Len() - 1).Stop
+		}
+	case *gast.Emphasis:
+		if last >= 0 && last+t.Level <= size {
+			return last + t.Level
+		}
+	case *gast.CodeSpan:
+		k := last
+		for k >= 0 && k < size && (m.src[k] == ' ' || m.src[k] == '\n') {
+			k++
+		}
+		if k >= 0 && k < size && m.src[k] == '`' {
+			for k < size && m.src[k] == '`' {
+				k++
+			}
+			return k
+		}
+	case *gast.Link, *gast.Image:
+		// After its text: where it goes, a label, or nothing.
+		if last < 0 || last >= size || m.src[last] != ']' {
+			return -1
+		}
+		k := last + 1
+		switch {
+		case k < size && m.src[k] == '(':
+			rest := string(m.src[k+1 : min(size, k+1+4096)])
+			if to := linkTo(rest); to < len(rest) && rest[to] == ')' {
+				return k + to + 2
+			}
+			return -1
+		case k < size && m.src[k] == '[':
+			if shut := bytes.IndexByte(m.src[k:min(size, k+1024)], ']'); shut > 0 {
+				return k + shut + 1
+			}
+			return -1
+		}
+		return k
+	}
+	return -1
 }
 
 type srcMarker struct {

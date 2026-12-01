@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/yuin/goldmark/text"
+
+	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
 // Each block says which lines it was written on, nested ones too, with the
@@ -137,15 +139,20 @@ func TestInlineSpans(t *testing.T) {
 		"a [b](c) d":                 "url 5-8, link.inline 2-8",
 		"a [b](c(d) \"t\") e":        "url 5-15, link.inline 2-15",
 		"a [b](c d) e":               "link.shortcut 2-5",
-		"a [b][c] and [d]":           "link.full 2-8, link.shortcut 5-8, link.shortcut 13-16",
+		"a [b][c] and [d]":           "link.full 2-8, link.shortcut 13-16",
 		"[b]: https://c.d \"t\"\nx":  "url 3-20, link.definition 0-20",
 		"[b]: https://c.d and more":  "link.shortcut 0-3",
+		"> [!NOTE]: \n> text":        "link.shortcut 2-9",
 		"a <https://b.c> d":          "link.autolink 2-15, url 2-15",
 		"a <b class=\"c\"> d </b>":   "html 2-15, html 18-22",
 		"a <!-- [b](c) --> [d](e)":   "comment 2-17, url 21-24, link.inline 18-24",
 		"a `[b](c)` [d](e)":          "code 2-10, url 14-17, link.inline 11-17",
 		"[![a](b)](c)":               "url 9-12, link.inline 0-12, url 5-8, link.inline 2-8",
 		"a \\[b](c) and [d\n\ne](f)": "",
+		"a $x_1$ and $$y$$ b":        "math 2-7, math 12-17",
+		"a \\$5 and $6":              "",
+		"a `$x` and $y$ and `$`":     "code 2-6, code 19-22, math 11-14",
+		"a $x\n\ny$ b":               "",
 	} {
 		var got []string
 		for _, in := range inlineSpans(text, false) {
@@ -154,5 +161,33 @@ func TestInlineSpans(t *testing.T) {
 		if strings.Join(got, ", ") != want {
 			t.Errorf("%q:\n got  %s\n want %s", text, strings.Join(got, ", "), want)
 		}
+	}
+}
+
+// A link written by label says whether the page defines the label, and a
+// definition whether a link uses it, whatever the label's case or spacing.
+func TestResolveLinks(t *testing.T) {
+	blocks := []markupBlock{
+		{text: "A [a][one], [b][none], [Two\n  words][] and [three]."},
+		{text: "[ONE]: x\n[one]: y\n[two words]: z\n[four]: w\n[^1]: v", offset: 100},
+	}
+	inline := make([][]nlp.Inline, len(blocks))
+	for i, b := range blocks {
+		inline[i] = inlineSpans(b.text, false)
+	}
+	resolveLinks(blocks, inline)
+
+	var got []string
+	for _, spans := range inline {
+		for _, in := range spans {
+			if strings.HasPrefix(in.Scope, "link.") {
+				got = append(got, strings.TrimPrefix(in.Scope, "link."))
+			}
+		}
+	}
+	want := "full.defined full.undefined collapsed.defined shortcut.undefined " +
+		"definition.used definition.duplicate definition.used definition.unused definition"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
 	}
 }

@@ -63,7 +63,7 @@ type Scope struct {
 	Excluded []string
 
 	// Spans names what a rule beside `raw` reads in place of a block as
-	// written: each `code`, `link`, `url`, `comment` or `html` in it.
+	// written: each `code`, `link`, `url`, `comment`, `html` or `math` in it.
 	Spans []string
 }
 
@@ -72,8 +72,8 @@ var inlineScopes = map[string]bool{"link": true, "strong": true, "emphasis": tru
 
 // rawInlineScopes are what a block as written holds that a block of prose
 // has no trace of, and a scope beside `raw` may leave out: a comment, where
-// a link goes, a tag.
-var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true}
+// a link goes, a tag, math between dollar signs.
+var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true, "math": true}
 
 func NewSelector(value []string) Selector {
 	negated := false
@@ -193,10 +193,16 @@ func rawSpan(scope string) string {
 	return rawSpanIn(scope)
 }
 
+// rawSpanKind reports whether base names something a block as written
+// holds, which a rule beside `raw` reads on its own.
+func rawSpanKind(base string) bool {
+	return base == "code" || base == "link" || base == "emphasis" || base == "strong" || rawInlineScopes[base]
+}
+
 func rawSpanIn(scope string) string {
 	for _, part := range splitOutside(scope, '&') {
 		term := strings.TrimSpace(part)
-		if base, _, _ := strings.Cut(term, "."); base == "code" || base == "link" || rawInlineScopes[base] {
+		if base, _, _ := strings.Cut(term, "."); rawSpanKind(base) {
 			return base
 		}
 	}

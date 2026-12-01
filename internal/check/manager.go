@@ -496,7 +496,7 @@ func scopeBases(s string) []string {
 			}
 			continue
 		}
-		if base := strings.Split(part, ".")[0]; blocks && (base == "code" || base == "link" || rawInlineScopes[base]) {
+		if base := strings.Split(part, ".")[0]; blocks && rawSpanKind(base) {
 			// What a block as written holds, read where the block is.
 			continue
 		}

@@ -1307,6 +1307,135 @@ cases:
       test.md:3:6:M.Inline:Give this link a label.
       test.md:5:6:M.Target:Link to the page, not to 'b.html'.
 
+  - name: raw-spans-links-resolved
+    about: "a link written by label says whether the page defines its
+      label: `link.full.undefined`, `link.shortcut.defined`. A definition
+      says whether a link uses it, `link.definition.unused`, or whether an
+      earlier one has its label, `link.definition.duplicate`. Labels match
+      whatever their case and spacing, and a footnote is not a link."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Undefined.yml: |
+        extends: existence
+        message: "Nothing defines the label of '%s'."
+        nonword: true
+        scope:
+          - 'raw & link.full.undefined'
+          - 'raw & link.collapsed.undefined'
+        tokens:
+          - '(?s)\A.+'
+      styles/M/Unused.yml: |
+        extends: existence
+        message: "Nothing links to '%s'."
+        nonword: true
+        scope: 'raw & link.definition.unused'
+        tokens:
+          - '\A\[[^\]]+\]'
+      styles/M/Duplicate.yml: |
+        extends: existence
+        message: "'%s' is already defined."
+        nonword: true
+        scope: 'raw & link.definition.duplicate'
+        tokens:
+          - '\A\[[^\]]+\]'
+      styles/M/Shortcut.yml: |
+        extends: existence
+        message: "Write '%s' with its label."
+        nonword: true
+        scope: 'raw & doc(p) & link.shortcut.defined'
+        tokens:
+          - '(?s)\A.+'
+      test.md: "A [full][one] link, a [missing][nope] one and [gone][].\nA [shortcut], [not a link] and a note[^1].\n\n- An item with [Two\n  words][] in it.\n\n[one]: a.md\n[ONE]: b.md\n[two   words]: c.md\n[unused]: d.md\n[shortcut]: e.md\n\n[^1]: A footnote.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:23:M.Undefined:Nothing defines the label of '[missing][nope]'.
+      test.md:1:47:M.Undefined:Nothing defines the label of '[gone][]'.
+      test.md:2:3:M.Shortcut:Write '[shortcut]' with its label.
+      test.md:8:1:M.Duplicate:'[ONE]' is already defined.
+      test.md:10:1:M.Unused:Nothing links to '[unused]'.
+
+  - name: raw-spans-emphasis
+    about: "an emphasis is something a block as written holds, in
+      Markdown: `raw & emphasis` and `raw & strong` are each one from its
+      opening marker to its closing one, wherever the page's reader found
+      one, and nowhere it found none: not in code, in a word joined by
+      underscores, or behind a backslash. One that is part of a word is
+      also `emphasis.intraword`, for a rule to leave out."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Star.yml: |
+        extends: existence
+        message: "Write '%s' with underscores."
+        nonword: true
+        scope: 'raw & emphasis & ~emphasis.intraword'
+        tokens:
+          - '(?s)\A\*.+'
+      styles/M/Bold.yml: |
+        extends: existence
+        message: "Write '%s' with asterisks."
+        nonword: true
+        scope: 'raw & strong'
+        tokens:
+          - '(?s)\A__.+'
+      test.md: "# A *title*\n\nSome *one*, _two_, __three__ and **four**.\nNot `*code*`, \\*escaped\\*, snake_case_name, the *n*th or 2 * 3 * 4.\n\n- With *`code`*, *[a link](http://x/a*b)* and *one\n  over two lines*.\n\n| a | b |\n|---|---|\n| *cell* | __x__ |\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:5:M.Star:Write '*title*' with underscores.
+      test.md:3:6:M.Star:Write '*one*' with underscores.
+      test.md:3:20:M.Bold:Write '__three__' with asterisks.
+      test.md:6:8:M.Star:Write '*`code`*' with underscores.
+      test.md:6:18:M.Star:Write '*[a link](http://x/a*b)*' with underscores.
+      test.md:6:47:M.Star:Write '*one over two lines*' with underscores.
+      test.md:11:3:M.Star:Write '*cell*' with underscores.
+      test.md:11:12:M.Bold:Write '__x__' with asterisks.
+
+  - name: raw-spans-math
+    about: "math between dollar signs is something a block as written
+      holds: `~math` leaves it out of what a rule finds, and `raw & math`
+      is each one. A dollar sign a backslash escapes opens none, and one
+      in a code span is code."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Star.yml: |
+        extends: existence
+        message: "Write '%s' with underscores."
+        nonword: true
+        scope: 'raw & doc(p) & ~math & ~code'
+        tokens:
+          - '\*[^*\s]+\*'
+      styles/M/Display.yml: |
+        extends: existence
+        message: "Set '%s' on a line of its own."
+        nonword: true
+        scope: 'raw & math'
+        tokens:
+          - '\A\$\$[\s\S]+\z'
+      test.md: "With $a *b* c$ and *one*, then $$x *y* z$$.\n\nIt costs \\$5 for *two* and `$` for *three*, or $6.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:20:M.Star:Write '*one*' with underscores.
+      test.md:1:32:M.Display:Set '$$x *y* z$$' on a line of its own.
+      test.md:3:18:M.Star:Write '*two*' with underscores.
+      test.md:3:36:M.Star:Write '*three*' with underscores.
+
   - name: raw-spans-and-prose
     about: "`code` alone is the code a reader sees, a span's text without
       its backticks; `raw & code` is the span as it is written, backticks
