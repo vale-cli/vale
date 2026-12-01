@@ -595,6 +595,45 @@ cases:
     want: |
       test.md:1:30:T.Ambiguous:Avoid ambiguous pronouns.
 
+  - name: sequence/class-names-are-nouns
+    about: "#1242 -- a CamelCase class name is a proper noun whatever it ends
+      in, so `QString` is not a gerund and the list still matches"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Serial.yml: |
+        extends: sequence
+        message: "Missing serial comma: '%[1]s, %[3]s %[4]s %[5]s'."
+        level: error
+        scope: sentence
+        tokens:
+          - tag: NN|NNS
+          - pattern: ','
+          - tag: NN|NNS
+          - pattern: and|or
+          - tag: NN|NNS
+      styles/T/Gerund.yml: |
+        extends: sequence
+        message: "Gerund: '%s'."
+        level: error
+        scope: sentence
+        tokens:
+          - pattern: '\w+'
+            tag: VBG
+      test.md: |
+        Standard types such as QSize, QColor and QString can all be stored in QVariant objects.
+
+        The worker thread is emitting signals.
+    args: test.md
+    exit: 1
+    want: |
+      test.md:1:24:T.Serial:Missing serial comma: 'QSize, QColor and QString'.
+      test.md:3:22:T.Gerund:Gerund: 'emitting'.
+
   - name: sequence-inline-markup
     about: "#1202 -- a sequence match holding inline markup is placed through
       the block's runs, at the same span an existence rule reports, instead
