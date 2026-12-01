@@ -1,14 +1,14 @@
 package check
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/d5/tengo/v2"
-	"github.com/d5/tengo/v2/stdlib"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -53,13 +53,19 @@ func ruleError(name, field, path string, err error, timedOut bool) error {
 type Script struct {
 	Definition `mapstructure:",squash"`
 	Script     string
+	// Params are values the script reads by name, each one a variable it
+	// does not declare: a limit, a choice of style. A configuration sets
+	// one as it sets any rule's number, `Style.Rule[limit] = 100`, and a
+	// rule that extends this one sets its own with `params+`. So one
+	// script serves every way of a rule, where each way was a copy of it.
+	Params map[string]interface{}
 
 	// compiled is the parsed program, built once with the rule.
 	//
 	// Compiling is the expensive part of running a script, and the source
-	// never changes; only the text handed to it does. Each block gets a clone,
-	// which copies the globals and leaves the bytecode shared.
-	compiled *tengo.Compiled
+	// never changes; only the text handed to it does. Each block gets the
+	// program's globals afresh, and a machine another block has finished with.
+	compiled *program
 
 	path string
 }
@@ -87,20 +93,23 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 
 	rule.path = path
 
-	program := tengo.NewScript([]byte(rule.Script))
+	variables := map[string]interface{}{"scope": ""}
+	for name, value := range rule.Params {
+		if name == "scope" || name == "matches" || slices.Contains(scriptLineNames, name) {
+			return rule, core.NewE201FromTarget(
+				fmt.Sprintf("'%s' is the script's own: a parameter needs another name", name), "params", path)
+		}
+		variables[name] = scriptValue(value)
+	}
+
 	// NOTE: We don't want to enable the`os` module because of the security
 	// implications?
 	//
 	// See #495, for example.
-	program.SetImports(stdlib.GetModuleMap("text", "fmt", "math"))
-
-	// Declared now so the compiled program has a slot for it; the value is
-	// replaced per block.
-	if err = program.Add("scope", ""); err != nil {
-		return rule, core.NewE201FromTarget(err.Error(), "script", path)
-	}
-
-	compiled, err := program.Compile()
+	//
+	// `scope` is declared now so the compiled program has a slot for it; the
+	// value is replaced per block.
+	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, scriptLineNames...)
 	if err != nil {
 		return rule, core.NewE201FromTarget(err.Error(), "script", path)
 	}
@@ -113,23 +122,15 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert, error) {
 	var alerts []core.Alert
 
-	// A clone per block: the program is shared, its globals are not, and Vale
-	// lints files concurrently.
-	compiled := s.compiled.Clone()
-
-	if err := compiled.Set("scope", blk.Text); err != nil {
-		return alerts, core.NewE201FromTarget(err.Error(), "script", s.path)
+	set := map[string]tengo.Object{"scope": &tengo.String{Value: blk.Text}}
+	scriptLines(s.compiled, blk.Text, set)
+	out, err := s.compiled.run(tengoTimeout, set, "matches")
+	if err != nil {
+		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout))
 	}
+	found, _ := out[0].([]interface{})
 
-	ctx, cancel := context.WithTimeout(context.Background(), tengoTimeout)
-	defer cancel()
-
-	if err := compiled.RunContext(ctx); err != nil {
-		return alerts, ruleError(
-			s.Name, "script", s.path, err, errors.Is(ctx.Err(), context.DeadlineExceeded))
-	}
-
-	for _, match := range parseMatches(compiled.Get("matches").Array()) {
+	for _, match := range parseMatches(found) {
 		begin, end := match["begin"].(int), match["end"].(int)
 		matchText := blk.Text[begin:end]
 		// NOTE: We can't call `makeAlert` here because `script`-based rules
@@ -150,13 +151,21 @@ func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert
 			a.Span, a.HasByteOffsets = []int{src, last}, true
 		}
 
+		// A match may say what it should be instead: the script that found
+		// it is the one that knows.
+		if fix, ok := match["fix"].(string); ok {
+			// Written as it is: a `$` in it is not a group of the match.
+			fix = strings.ReplaceAll(fix, "$", "$$")
+			a.Action = core.Action{Name: "replace", Params: []string{fix}, Exact: readsRaw(s.Scope)}
+		}
+
 		if matchMsg, ok := match["message"].(string); ok {
 			a.Message, a.Description = formatMessages(matchMsg, s.Description, matchText)
 		} else {
 			a.Message, a.Description = formatMessages(s.Message, s.Description, matchText)
 		}
 
-		if err := resolveFix(&a, cfg); err != nil {
+		if err = resolveFix(&a, cfg); err != nil {
 			return alerts, err
 		}
 		alerts = append(alerts, a)
@@ -176,6 +185,9 @@ func parseMatches(a []interface{}) []map[string]interface{} {
 
 		if msg, ok := m["message"].(string); ok {
 			match["message"] = msg
+		}
+		if fix, ok := m["fix"].(string); ok {
+			match["fix"] = fix
 		}
 
 		matches = append(matches, match)
@@ -214,4 +226,26 @@ func sourceSpan(blk nlp.Block, begin, end int) (int, int, bool) {
 		return 0, 0, false
 	}
 	return src, last + 1, true
+}
+
+// scriptValue is a parameter as a script reads it. One set in a
+// configuration arrives as text, and is the number or the truth it spells.
+func scriptValue(value interface{}) interface{} {
+	text, ok := value.(string)
+	if !ok {
+		return value
+	}
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return n
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil {
+		return f
+	}
+	switch text {
+	case "true":
+		return true
+	case "false":
+		return false
+	}
+	return text
 }

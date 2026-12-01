@@ -108,8 +108,11 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	quotes := l.Manager.HasScope("quote")
 	// tree is raw parsed, when marking the selections had it parsed.
 	var tree *html.Node
-	if sels := l.Manager.Selections(); len(sels) > 0 || quotes {
-		doc, err := markSelectionsTree(raw, sels, quotes, l.Manager.HasScope(check.RawBlock))
+	// A rule may read what a page's blocks hold, `raw & code`, and name no
+	// selection of them: the blocks are placed from the tree all the same.
+	blocks := l.Manager.HasScope(check.RawBlock)
+	if sels := l.Manager.Selections(); len(sels) > 0 || quotes || blocks {
+		doc, err := markSelectionsTree(raw, sels, quotes, blocks)
 		if err != nil {
 			return core.NewE100(f.Path, err)
 		}

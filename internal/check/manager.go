@@ -432,6 +432,9 @@ func (mgr *Manager) compileCheck(file []byte, chkName, path string) (Rule, bool,
 	// 30` -- land after inheritance and before the decoder, which coerces the
 	// string and rejects a parameter the rule does not have.
 	for param, val := range mgr.Config.RuleToParams[chkName] {
+		if setScriptParam(generic, param, paramValue(val)) {
+			continue
+		}
 		generic[param] = paramValue(val)
 	}
 	if scope, ok := generic["scope"]; scope == nil || !ok {
@@ -443,6 +446,16 @@ func (mgr *Manager) compileCheck(file []byte, chkName, path string) (Rule, bool,
 			extends != "metric" && extends != "readability" {
 			generic["scope"] = []string{"text"}
 		}
+	}
+
+	// A rule that reads the page as written fixes it as written.
+	if action, has := generic["action"].(map[string]interface{}); has && readsRaw(generic["scope"]) {
+		exact := make(map[string]interface{}, len(action)+1)
+		for k, v := range action {
+			exact[k] = v
+		}
+		exact["exact"] = true
+		generic["action"] = exact
 	}
 
 	rule, err := buildRule(mgr.Config, generic)
@@ -481,6 +494,10 @@ func scopeBases(s string) []string {
 			if base := strings.TrimPrefix(part, "~"); inlineScopes[base] {
 				bases = append(bases, base)
 			}
+			continue
+		}
+		if base := strings.Split(part, ".")[0]; blocks && (base == "code" || base == "link" || rawInlineScopes[base]) {
+			// What a block as written holds, read where the block is.
 			continue
 		}
 		bases = append(bases, strings.Split(part, ".")[0])
@@ -767,5 +784,51 @@ func (mgr *Manager) needsStyle(name string) bool {
 		}
 	}
 
+	return false
+}
+
+// setScriptParam sets one of a rule's `params`, the values its script
+// reads by name, reporting whether the rule has one by that name. The map
+// is copied first: a rule that extends another shares its parent's.
+func setScriptParam(generic baseCheck, param, val string) bool {
+	params, ok := generic["params"].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	if _, has := params[param]; !has {
+		return false
+	}
+	set := make(map[string]interface{}, len(params))
+	for k, v := range params {
+		set[k] = v
+	}
+	set[param] = val
+	generic["params"] = set
+	return true
+}
+
+// readsRaw reports whether a rule's scope is the page as written: `raw`,
+// alone or beside a `doc(...)` term.
+func readsRaw(scope interface{}) bool {
+	var scopes []string
+	switch v := scope.(type) {
+	case string:
+		scopes = []string{v}
+	case []string:
+		scopes = v
+	case []interface{}:
+		for _, s := range v {
+			if text, ok := s.(string); ok {
+				scopes = append(scopes, text)
+			}
+		}
+	}
+	for _, s := range scopes {
+		for _, part := range splitOutside(s, '&') {
+			if strings.TrimSpace(part) == "raw" {
+				return true
+			}
+		}
+	}
 	return false
 }

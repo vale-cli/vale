@@ -322,6 +322,12 @@ func isolate(c Case, search []string, fsys system.FS) (*lint.Linter, error) {
 	// and not whether a run would show it.
 	cfg.MinAlertLevel = 0
 	cfg.GBaseStyles = []string{style}
+	if len(c.Params) > 0 {
+		cfg.RuleToParams[name] = map[string]string{}
+		for param, value := range c.Params {
+			cfg.RuleToParams[name][param] = value
+		}
+	}
 	if c.Lang != "" {
 		cfg.FormatToLang["*"] = c.Lang
 	}

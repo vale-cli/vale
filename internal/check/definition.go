@@ -639,7 +639,7 @@ var required = map[string][][]string{
 	"occurrence":     {{"token"}, {"max", "min"}},
 	"repetition":     {{"tokens"}},
 	"conditional":    {{"first"}, {"second"}},
-	"consistency":    {{"either"}},
+	"consistency":    {{"either", "options"}},
 	"sequence":       {{"tokens"}},
 	"metric":         {{"formula"}},
 	"script":         {{"script"}},

@@ -2,6 +2,7 @@ package lint
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,6 +32,32 @@ func TestSourceLines(t *testing.T) {
 		`<blockquote data-vale-src="12-12">`,
 		`<pre data-vale-src="14-15" class="fenced"><code>`,
 		`<pre data-vale-src="17-17"><code>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in:\n%s", want, out)
+		}
+	}
+}
+
+// A heading with nothing after its `#`s holds no text, and still says
+// which line it is on: the one of its own level.
+func TestSourceLinesEmptyHeading(t *testing.T) {
+	src := []byte("#\n\nText.\n\n###   \n\n## Next\n\n## ##\n\n- #\n")
+
+	doc := goldMd.Parser().Parse(text.NewReader(src))
+	markSourceLines(doc, src, string(src))
+	var buf bytes.Buffer
+	if err := goldMd.Renderer().Render(&buf, src, doc); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+
+	for _, want := range []string{
+		`<h1 data-vale-src="1-1">`,
+		`<h3 data-vale-src="5-5">`,
+		`<h2 data-vale-src="7-7"`,
+		`<h2 data-vale-src="9-9">`,
+		`<h1 data-vale-src="11-11">`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in:\n%s", want, out)
@@ -78,5 +105,54 @@ func TestLineMapRewrittenLine(t *testing.T) {
 	to = lineMap(parsed, written)
 	if to[7] != 5 || to[9] != 7 {
 		t.Fatalf("after front matter: %v", to)
+	}
+}
+
+// A block as written says where its inline code is: a span is closed by
+// the next run of backticks as long as the one that opened it.
+func TestCodeSpans(t *testing.T) {
+	for text, want := range map[string]string{
+		"a `b` c":           "2-5",
+		"a ``b ` c`` d `e`": "2-11 14-17",
+		"a \\` b ` c":       "",
+		"a `b\nc` d":        "2-7",
+		"a ` b":             "",
+		"```` ```x ```` y":  "0-14",
+	} {
+		var got []string
+		for _, in := range codeSpans(text, false) {
+			got = append(got, strconv.Itoa(in.Begin)+"-"+strconv.Itoa(in.End))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%q: got %v, want %s", text, got, want)
+		}
+	}
+}
+
+// A block as written says where its comments, links and tags are, and
+// where each link goes. What is written like a link and can't be one, an
+// address with a space in it, is text.
+func TestInlineSpans(t *testing.T) {
+	for text, want := range map[string]string{
+		"a [b](c) d":                 "url 5-8, link.inline 2-8",
+		"a [b](c(d) \"t\") e":        "url 5-15, link.inline 2-15",
+		"a [b](c d) e":               "link.shortcut 2-5",
+		"a [b][c] and [d]":           "link.full 2-8, link.shortcut 5-8, link.shortcut 13-16",
+		"[b]: https://c.d \"t\"\nx":  "url 3-20, link.definition 0-20",
+		"[b]: https://c.d and more":  "link.shortcut 0-3",
+		"a <https://b.c> d":          "link.autolink 2-15, url 2-15",
+		"a <b class=\"c\"> d </b>":   "html 2-15, html 18-22",
+		"a <!-- [b](c) --> [d](e)":   "comment 2-17, url 21-24, link.inline 18-24",
+		"a `[b](c)` [d](e)":          "code 2-10, url 14-17, link.inline 11-17",
+		"[![a](b)](c)":               "url 9-12, link.inline 0-12, url 5-8, link.inline 2-8",
+		"a \\[b](c) and [d\n\ne](f)": "",
+	} {
+		var got []string
+		for _, in := range inlineSpans(text, false) {
+			got = append(got, in.Scope+" "+strconv.Itoa(in.Begin)+"-"+strconv.Itoa(in.End))
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%q:\n got  %s\n want %s", text, strings.Join(got, ", "), want)
+		}
 	}
 }

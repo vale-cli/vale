@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/parser"
-	"github.com/d5/tengo/v2/stdlib"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -268,10 +268,11 @@ func (o Metric) runLayout(blk nlp.Block) ([]core.Alert, bool) {
 }
 
 // lineCounts are the counts taken on one line of a block: how wide it is,
-// and how far along it its last word starts.
-var lineCounts = map[string]func(line string) int{
-	"width": utf8.RuneCountInString,
-	"wrap": func(line string) int {
+// how far along it its last word starts, how many cells it has as a row of
+// a table, and which line of the block it is, from 1.
+var lineCounts = map[string]func(line string, n int) int{
+	"width": func(line string, _ int) int { return utf8.RuneCountInString(line) },
+	"wrap": func(line string, _ int) int {
 		sp := strings.LastIndexAny(line, " \t")
 		if sp < 0 {
 			return 0
@@ -282,32 +283,131 @@ var lineCounts = map[string]func(line string) int{
 		}
 		return utf8.RuneCountInString(line[:sp]) + 2
 	},
+	"cells": func(line string, _ int) int { return tableCells(line) },
+	"row":   func(_ string, n int) int { return n },
 }
 
-// runLines answers a rule that bounds a count taken on one line, and has
-// no condition: every line of the block out of bounds is reported, not
-// the block once.
+// tableCells is how many cells a line has as a row of a table: one more
+// than the pipes that divide it, which are all but an escaped one, the one
+// it opens with and the one it closes with.
+func tableCells(line string) int {
+	row := strings.TrimRight(strings.TrimLeft(strings.ReplaceAll(line, `\|`, ""), " \t>"), " \t\r")
+	row = strings.TrimPrefix(strings.TrimSuffix(row, "|"), "|")
+	return strings.Count(row, "|") + 1
+}
+
+// runLines answers a rule about each line of a block: every line the rule
+// holds against is reported, not the block once. It is one that bounds a
+// count taken on a line, `wrap` with a `max`, or whose formula is a test
+// that reads one, `row > 2 && cells != header_cells`. Either way it has no
+// condition.
 func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
-	count, perLine := lineCounts[strings.TrimSpace(o.Formula)]
-	if !perLine || o.Condition != "" || (o.Max == nil && o.Min == nil) || blk.Offset < 0 {
+	formula := strings.TrimSpace(o.Formula)
+	count, perLine := lineCounts[formula]
+	test := false
+	if !perLine && o.isTest() {
+		for _, name := range reIdent.FindAllString(formula, -1) {
+			// A test that reads `width` or `wrap` is the block's widest
+			// line, as it was before a formula could be asked of each.
+			if test = name == "cells" || name == "row"; test {
+				break
+			}
+		}
+	}
+	if !(perLine || test) || o.Condition != "" || (perLine && o.Max == nil && o.Min == nil) || blk.Offset < 0 {
 		return nil, false
 	}
 	alerts := []core.Alert{}
 	at := 0
-	for _, line := range strings.SplitAfter(blk.Text, "\n") {
+	lines := strings.SplitAfter(blk.Text, "\n")
+	for n, line := range lines {
 		text := strings.TrimRight(line, "\r\n")
-		v := float64(count(text))
-		if (o.Max != nil && v > *o.Max || o.Min != nil && v < *o.Min) &&
-			(o.exceptRe == nil || !o.exceptRe.MatchStringStd(text)) {
+		var v float64
+		var held bool
+		if perLine {
+			v = float64(count(text, n+1))
+			held = o.Max != nil && v > *o.Max || o.Min != nil && v < *o.Min
+		} else {
+			got, ok := plainMathOf(formula, func(name string) (float64, bool) {
+				if c, isLine := lineCounts[name]; isLine {
+					return float64(c(text, n+1)), true
+				}
+				if name == "header_cells" {
+					return float64(tableCells(strings.TrimRight(lines[0], "\r\n"))), true
+				}
+				if m, isLayout := blk.Metrics[name]; isLayout {
+					return float64(m), true
+				}
+				return 0, slices.Contains(variables, name)
+			})
+			if !ok {
+				// Not a formula that can be read without a program.
+				return nil, false
+			}
+			held, _ = got.(bool)
+		}
+		if held && !o.excepted(blk, text, at) {
 			a := core.Alert{Check: o.Name, Severity: o.Level, Link: o.Link}
-			a.Message, a.Description = formatMessages(o.Message, o.Description, fmt.Sprintf("%.2f", v))
+			shown := fmt.Sprintf("%.2f", v)
+			if !perLine {
+				shown = "true"
+			}
+			a.Message, a.Description = formatMessages(o.Message, o.Description, shown)
 			a.Span = []int{at, at + 1}
+			o.fixable(&a, blk, at, v)
 			anchor(&a, blk)
 			alerts = append(alerts, a)
 		}
 		at += utf8.RuneCountInString(line)
 	}
 	return alerts, true
+}
+
+// excepted reports whether a line of a block, which starts at the given
+// character of it, is one the rule's exceptions pass. What an exception
+// finds in inline code doesn't count where the scope says `~code`: a link
+// written as an example is not a link.
+func (o Metric) excepted(blk nlp.Block, line string, at int) bool {
+	if o.exceptRe == nil || !o.exceptRe.MatchStringStd(line) {
+		return false
+	}
+	if len(blk.Inline) == 0 || len(NewScope(o.Scope).Excluded) == 0 {
+		return true
+	}
+	found := o.exceptRe.FindAllStringSubmatchIndex(line, -1)
+	for _, m := range found {
+		m[0], m[1] = m[0]+at, m[1]+at
+	}
+	return len(outsideExcluded(blk, o.Definition, found)) > 0
+}
+
+// fixGap gives an alert the blank lines above its block as its match, to
+// remove: what `blank_before` counted. A rule that finds a blank line too
+// many says so with `remove` of `blank_before`, and is reported where the
+// blank line is, which is what there is to fix.
+func (o Metric) fixGap(a *core.Alert, blk nlp.Block) {
+	src := blk.Context
+	end := blk.Offset
+	if end <= 0 || end > len(src) {
+		return
+	}
+	begin := end
+	for begin > 0 {
+		line := strings.LastIndexByte(src[:begin-1], '\n') + 1
+		if strings.Trim(src[line:begin], "> \t\r\n") != "" {
+			break
+		}
+		begin = line
+	}
+	if begin == end {
+		return
+	}
+	a.Match = src[begin:end]
+	a.Action = o.Action
+	a.Suggestions = []string{""}
+	a.BlockSpan = nil
+	a.Span = []int{begin, end}
+	a.HasByteOffsets = true
 }
 
 // isTest reports whether the rule's formula is all there is to it: with no
@@ -360,10 +460,72 @@ func (o Metric) alert(blk nlp.Block, res interface{}) core.Alert {
 	if at, placed := blk.Metrics[reIdent.FindString(o.Formula)+"_line"]; placed && blk.Offset >= 0 {
 		if from, inBlock := lineStart(blk.Text, at-blk.Metrics["line"]); inBlock {
 			a.Span = []int{from, from + 1}
+			o.fixable(&a, blk, from, res)
+			if !a.HasByteOffsets {
+				anchor(&a, blk)
+			}
+		}
+	} else if _, laidOut := blk.Metrics["lines"]; laidOut && blk.Offset >= 0 && o.Action.Name != "" {
+		// A block as written is reported where it opens, and fixed there.
+		a.Span = []int{0, 1}
+		o.fixable(&a, blk, 0, res)
+		if !a.HasByteOffsets {
 			anchor(&a, blk)
 		}
 	}
 	return a
+}
+
+// fixable gives an alert on a line of a block as written what a fix
+// needs: the line as its match, from the given character of the block. A
+// count has no match of its own, but what it is counted on is a line, and
+// the rule's action says what to make of it: a blank line above a heading
+// is the heading with a line ending before it.
+func (o Metric) fixable(a *core.Alert, blk nlp.Block, from int, res interface{}) {
+	if o.Action.Name == "" {
+		return
+	}
+	// What the formula came to is `$result` in the fix, as it is `result`
+	// in a condition: a rule that works out the number a list item should
+	// have reports the one that hasn't it, and writes the one it should.
+	if n, isNum := number(res); isNum {
+		shown := strconv.FormatFloat(n, 'f', -1, 64)
+		// `$aligned` is the same, as wide as the number the line opens
+		// with where a list's numbers all end in one column: ` 9.` above
+		// `10.` stays under it when it is renumbered.
+		aligned := shown
+		if pad := blk.Metrics["number_width"] - len(shown); pad > 0 && blk.Metrics["list_aligned"] == 1 {
+			aligned = strings.Repeat(" ", pad) + shown
+		}
+		o.Action.Params = slices.Clone(o.Action.Params)
+		for i, param := range o.Action.Params {
+			param = strings.ReplaceAll(param, "$aligned", aligned)
+			// `$spaces` is that many spaces: an indentation.
+			if strings.Contains(param, "$spaces") && n >= 0 && n < 1000 {
+				param = strings.ReplaceAll(param, "$spaces", strings.Repeat(" ", int(n)))
+			}
+			o.Action.Params[i] = strings.ReplaceAll(param, "$result", shown)
+		}
+	}
+	if o.Action.Name == "remove" && len(o.Action.Params) == 1 && o.Action.Params[0] == "blank_before" {
+		o.fixGap(a, blk)
+		return
+	}
+	begin, _, ok := blk.ByteSpan(from, from)
+	if !ok {
+		return
+	}
+	line := blk.Text[begin:]
+	if end := strings.IndexByte(line, '\n'); end >= 0 {
+		line = line[:end]
+	}
+	line = strings.TrimSuffix(line, "\r")
+	a.Match = line
+	a.Action = o.Action
+	a.Span = []int{from, from + utf8.RuneCountInString(line)}
+	if fixed, err := FixAlert(*a, nil); err == nil {
+		a.Suggestions = fixed
+	}
 }
 
 // number is a formula's result as a number.
@@ -467,33 +629,37 @@ func evalMath(
 		if err := checkExpression(expr); err != nil {
 			return nil, err
 		}
-		script := tengo.NewScript([]byte(fmt.Sprintf(boilerplate, expr)))
-		script.SetImports(stdlib.GetModuleMap("math"))
+		variables := map[string]interface{}{"round": &tengo.UserFunction{Name: "round", Value: round}}
 		for pk, pv := range params {
-			if err := script.Add(pk, pv); err != nil {
-				return nil, fmt.Errorf("script add: %w", err)
-			}
+			variables[pk] = pv
 		}
-		if err := script.Add("round", &tengo.UserFunction{Name: "round", Value: round}); err != nil {
-			return nil, fmt.Errorf("script add: %w", err)
-		}
-		compiled, err := script.Compile()
+		compiled, err := compileProgram([]byte(fmt.Sprintf(boilerplate, expr)), []string{"math"}, variables)
 		if err != nil {
 			return nil, fmt.Errorf("script run: %w", err)
 		}
 		cached, _ = mathCache.LoadOrStore(key, compiled)
 	}
 
-	run := cached.(*tengo.Compiled).Clone() //nolint:errcheck // only *tengo.Compiled is stored
+	set := make(map[string]tengo.Object, len(params))
 	for pk, pv := range params {
-		if err := run.Set(pk, pv); err != nil {
+		obj, err := tengo.FromInterface(pv)
+		if err != nil {
 			return nil, fmt.Errorf("script add: %w", err)
 		}
+		set[pk] = obj
 	}
-	if err := run.RunContext(ctx); err != nil {
+	timeout := tengoTimeout
+	if deadline, timed := ctx.Deadline(); timed {
+		timeout = time.Until(deadline)
+	}
+	out, err := cached.(*program).run(timeout, set, "__res__") //nolint:errcheck // only *program is stored
+	if errors.Is(err, errProgramTimeout) {
+		err = context.DeadlineExceeded
+	}
+	if err != nil {
 		return nil, fmt.Errorf("script run: %w", err)
 	}
-	return run.Get("__res__").Value(), nil
+	return out[0], nil
 }
 
 // mathCache holds each expression compiled, by its text and the names it
@@ -515,6 +681,9 @@ var layoutNames = map[string]bool{
 	"list_depth": true, "list_begin": true, "list_end": true,
 	"heading_level": true, "heading_prev": true,
 	"heading_seen": true, "heading_seen_beside": true, "fence_closed": true,
+	"cells": true, "row": true, "header_cells": true,
+	"list_item": true, "list_loose": true, "list_tight": true, "list_split": true,
+	"list_aligned": true, "number_width": true,
 	"result": true, "math": true, "round": true, "abs": true, "sqrt": true,
 	"true": true, "false": true,
 }

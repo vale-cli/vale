@@ -14,6 +14,12 @@ var LevelToInt = map[string]int{
 type Action struct {
 	Name   string   // the name of the action -- e.g, 'replace'
 	Params []string // a slice of parameters for the given action
+	// Exact is a fix used as it is written, for a rule that reads the page
+	// as written: what it suggests is not trimmed, and what it removes
+	// takes no space with it. A rule about prose wants both done, since a
+	// word taken out leaves two spaces; a rule about markup is often about
+	// nothing but the space.
+	Exact bool `json:",omitempty"`
 }
 
 // An Alert represents a potential error in prose.

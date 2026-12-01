@@ -1,36 +1,60 @@
 package check
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
-
-	"github.com/d5/tengo/v2"
-	"github.com/d5/tengo/v2/stdlib"
 
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
 // compileScript builds a rule's program the way NewScript does, without the
 // config plumbing needed to read one off disk.
-func compileScript(t *testing.T, src string) *tengo.Compiled {
+func compileScript(t *testing.T, src string) *program {
 	t.Helper()
 
-	program := tengo.NewScript([]byte(src))
-	program.SetImports(stdlib.GetModuleMap("text", "fmt", "math"))
-
-	if err := program.Add("scope", ""); err != nil {
-		t.Fatal(err)
-	}
-
-	compiled, err := program.Compile()
+	compiled, err := compileProgram([]byte(src), []string{"text", "fmt", "math"}, map[string]interface{}{"scope": ""}, scriptLineNames...)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return compiled
+}
+
+// A machine is run again for the next block, and by other files at once:
+// each run has its own text, and nothing of the last one's.
+func TestScriptRunsDoNotShareState(t *testing.T) {
+	s := Script{compiled: compileScript(t, `
+text := import("text")
+matches := []
+found := text.re_compile("x+").find(scope, -1)
+if found { for m in found { matches = append(matches, {begin: m[0].begin, end: m[0].end}) } }
+`)}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for n := 0; n < 200; n++ {
+				want := (i + n) % 4
+				alerts, err := s.Run(nlp.Block{Text: strings.Repeat("x ", want)}, nil, nil)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if len(alerts) != want {
+					t.Errorf("%d alerts for %d matches", len(alerts), want)
+					return
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
 }
 
 // A rule that never returns is reported rather than left to run. Without the
@@ -110,5 +134,52 @@ if idx >= 0 {
 	}
 	if got := alerts[0].Match; got != "storage" {
 		t.Errorf("matched %q, want %q", got, "storage")
+	}
+}
+
+// A script that reads the scope's lines without declaring them is given
+// them, with where each starts and which are fenced code.
+func TestScriptIsGivenItsLines(t *testing.T) {
+	s := Script{compiled: compileScript(t, `
+matches := []
+for i, line in lines {
+  if line_code[i] == 0 && line == "x" { matches = append(matches, {begin: line_starts[i], end: line_starts[i] + len(line)}) }
+}
+for f in fences { matches = append(matches, {begin: f[0], end: f[1]}) }
+`)}
+
+	text := "x\n```\nx\n```\nx\n~~~~ sh\n```\n~~~\n~~~~\n"
+	alerts, err := s.Run(nlp.Block{Text: text}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range alerts {
+		got = append(got, fmt.Sprintf("%d-%d", a.Span[0], a.Span[1]))
+	}
+	// The two lines of text, and the two blocks of code: the second is
+	// closed only by a fence as long as the one that opened it.
+	if want := "0-1 12-13 2-11 14-34"; strings.Join(got, " ") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+// A script with a variable of its own by one of those names keeps it.
+func TestScriptKeepsItsOwnLines(t *testing.T) {
+	s := Script{compiled: compileScript(t, `
+text := import("text")
+matches := []
+lines := text.split(scope, " ")
+if len(lines) == 3 { matches = append(matches, {begin: 0, end: 1}) }
+`)}
+	if s.compiled.has("line_code") {
+		t.Error("a name the script never reads was declared for it")
+	}
+	alerts, err := s.Run(nlp.Block{Text: "a b c"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts) != 1 {
+		t.Errorf("got %d alerts, want 1", len(alerts))
 	}
 }

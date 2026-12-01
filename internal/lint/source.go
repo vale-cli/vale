@@ -159,6 +159,17 @@ func (m *srcMarker) block(n gast.Node) (int, int) {
 
 	switch t := n.(type) {
 	case *gast.Heading:
+		if first == 0 {
+			// A heading with nothing after its `#`s holds no text, so
+			// nothing says where it is: the next line written after what
+			// came before it that is such a heading, of its level.
+			for l := m.last + 1; l <= len(m.starts); l++ {
+				if marks := reEmptyHeading.FindSubmatch(m.line(l)); marks != nil && len(marks[1]) == t.Level {
+					grow(l, l)
+					break
+				}
+			}
+		}
 		// A setext heading's underline is part of it.
 		if first > 0 && reSetextLine.Match(m.line(last+1)) &&
 			!bytes.HasPrefix(bytes.TrimLeft(m.line(first), " \t>"), []byte("#")) {
@@ -221,6 +232,10 @@ func (m *srcMarker) block(n gast.Node) (int, int) {
 	}
 	return first, last
 }
+
+// reEmptyHeading is a heading with no text: its `#`s, and at most the `#`s
+// that close it.
+var reEmptyHeading = regexp.MustCompile(`^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(#{1,6})(?:[ \t]+#*)?[ \t]*$`)
 
 // reBareMarker is a list marker with nothing after it on its line.
 var reBareMarker = regexp.MustCompile(`^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]*$`)

@@ -846,6 +846,87 @@ cases:
       test.md:5:7:Ident.Spelling:'recieve' is a typo.
       test.md:5:29:Ident.Spelling:'recieve' is a typo.
 
+  - name: consistency-options
+    about: "a `consistency` rule's `options` are the ways of writing one
+      thing, each with a name, where `either` has pairs. A file keeps the
+      one it uses first, and each place another appears is reported, once.
+      `prefer` names the one every file is held to, set as any rule's value
+      is: `C.Marker[prefer] = dash`."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = C
+        C.Held[prefer] = plus
+      styles/C/Marker.yml: |
+        extends: consistency
+        message: "Use one marker for lists."
+        level: warning
+        nonword: true
+        scope: raw
+        options:
+          dash: '^-(?= )'
+          asterisk: '^\*(?= )'
+          plus: '^\+(?= )'
+      styles/C/Held.yml: |
+        extends: C.Marker
+        message: "Use '+' for lists."
+      test.md: "* one\n\nText.\n\n- two\n\nText.\n\n+ three\n\nText.\n\n* four\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:1:C.Held:Use '+' for lists.
+      test.md:5:1:C.Held:Use '+' for lists.
+      test.md:5:1:C.Marker:Use one marker for lists.
+      test.md:9:1:C.Marker:Use one marker for lists.
+      test.md:13:1:C.Held:Use '+' for lists.
+
+  - name: script-params
+    about: "a `script` rule's `params` are values its script reads by name
+      and does not declare: a limit, a choice of style. A configuration
+      sets one as it sets any rule's number, `S.Long[limit] = 12`, a number
+      arriving as a number; and a rule that extends another sets its own
+      with `params+`, so one script serves each way of a rule."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = S
+        S.Long[limit] = 12
+        S.LongQuote[limit] = 20
+      styles/S/Long.yml: |
+        extends: script
+        message: "Shorten this line."
+        level: warning
+        scope: raw
+        params:
+          limit: 80
+          only: ""
+        script: |
+          text := import("text")
+          matches := []
+          for i, line in lines {
+            if len(line) > limit && (only == "" || text.has_prefix(line, only)) {
+              matches = append(matches, {begin: line_starts[i], end: line_starts[i] + len(line)})
+            }
+          }
+      styles/S/LongQuote.yml: |
+        extends: S.Long
+        message: "Shorten this quotation."
+        params+:
+          only: ">"
+      test.md: "Short.\n\nA line of more than twelve.\n\n> A quotation that is long.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:1:S.Long:Shorten this line.
+      test.md:5:1:S.Long:Shorten this line.
+      test.md:5:1:S.LongQuote:Shorten this quotation.
+
   - name: script-block-offsets
     about: "a `script` rule's matches are offsets into the block it was given,
       and the block is not the file: a paragraph two paragraphs down starts

@@ -24,6 +24,10 @@ import (
 
 // A Linter lints a File.
 type Linter struct {
+	// spans is the kinds of thing in a block as written that a rule reads
+	// on its own, found once.
+	spans     map[string]bool
+	spansOnce sync.Once
 	Manager   *check.Manager
 	glob      *glob.Glob
 	nonGlobal bool
@@ -791,7 +795,11 @@ func (l *Linter) run(r scopedRule, blk nlp.Block, f *core.File) (alerts []core.A
 		}
 		alerts, err = nil, core.NewE100(f.Path, fmt.Errorf("rule '%s': %w", r.name, failed))
 	}()
-	return r.rule.Run(blockFor(blk, r.rule), f, l.Manager.Config)
+	alerts, err = r.rule.Run(blockFor(blk, r.rule), f, l.Manager.Config)
+	if err == nil && len(alerts) > 0 && len(blk.Inline) > 0 && check.IsRaw(blk.Scope) {
+		alerts = outsideInline(alerts, blk, check.NewScope(r.rule.Fields().Scope).Excluded)
+	}
+	return alerts, err
 }
 
 // runConcurrently fills found[i] for each rule named in todo.
@@ -864,7 +872,10 @@ func lookupUnless(settings, unset map[string]bool, rule, style string) (bool, bo
 // blockFor is blk as the rule sees it: with the text of any inline element
 // the rule's scope negates blanked out.
 func blockFor(blk nlp.Block, chk check.Rule) nlp.Block {
-	if len(blk.Inline) == 0 {
+	// A block as written is read as written: what a rule's scope negates
+	// there is taken out of what it found, not out of what it reads. See
+	// outsideInline.
+	if len(blk.Inline) == 0 || check.IsRaw(blk.Scope) {
 		return blk
 	}
 	excluded := check.NewScope(chk.Fields().Scope).Excluded
@@ -1020,4 +1031,18 @@ func (l *Linter) stopExternal() {
 		l.typstPoolOnce = sync.Once{}
 	}
 	l.singleDoc = false
+}
+
+// readsSpan reports whether a rule reads each thing of this kind that a
+// block as written holds: a rule scoped `raw & code` reads its code spans.
+func (l *Linter) readsSpan(kind string) bool {
+	l.spansOnce.Do(func() {
+		l.spans = map[string]bool{}
+		for _, chk := range l.Manager.Rules() {
+			for _, span := range check.NewScope(chk.Fields().Scope).Spans {
+				l.spans[span] = true
+			}
+		}
+	})
+	return l.spans[kind]
 }

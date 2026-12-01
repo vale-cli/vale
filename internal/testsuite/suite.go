@@ -62,6 +62,12 @@ type Case struct {
 	// real documents at all.
 	Rule string `yaml:"rule"`
 
+	// Params sets values of the rule for this case, as a configuration
+	// does with `Style.Rule[max] = 100`: a rule that can be held to one of
+	// several ways is tested each way. It needs Rule, which says whose
+	// they are.
+	Params map[string]string `yaml:"params"`
+
 	// Want is the exact output expected, Contains excerpts of it, and Absent
 	// what must not appear. Want is a pointer so that an empty block asserts
 	// "no alerts at all" rather than going unset.

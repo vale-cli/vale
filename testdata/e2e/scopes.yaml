@@ -1250,6 +1250,252 @@ cases:
       test.md:11:1:M.Counted:Count the items: 1, 2, 3.
       test.md:18:1:M.Indented:Fence the code.
 
+  - name: raw-spans
+    about: "what a scope beside `raw` can leave out, it can also read on its
+      own: `raw & code` is each code span of a block as written, from its
+      opening backticks to its closing ones, and `raw & url` where each
+      link goes. A link says how it is written, `link.inline`, `link.full`,
+      `link.collapsed`, `link.shortcut`, `link.autolink` or
+      `link.definition`. A `doc(...)` term beside them says which blocks,
+      and a rule on the block itself doesn't read them a second time."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Padded.yml: |
+        extends: existence
+        message: "Take the space out of '%s'."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(p) & code'
+        tokens:
+          - '\A`+ [\s\S]*\S`+\z'
+      styles/M/Target.yml: |
+        extends: existence
+        message: "Link to the page, not to '%s'."
+        level: warning
+        nonword: true
+        scope: 'raw & url'
+        tokens:
+          - '[^\s()<>]+\.html'
+      styles/M/Inline.yml: |
+        extends: existence
+        message: "Give this link a label."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(li) & link.inline'
+        tokens:
+          - '\A.'
+      styles/M/Whole.yml: |
+        extends: existence
+        message: "A block."
+        level: suggestion
+        nonword: true
+        scope: 'raw & doc(li)'
+        tokens:
+          - '\A.'
+      test.md: "Run ` ls` and `ls`, see [a](a.html) and [b][].\n\n- An [item](c.md) and a [label].\n\n[b]: b.html\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:5:M.Padded:Take the space out of '` ls`'.
+      test.md:1:29:M.Target:Link to the page, not to 'a.html'.
+      test.md:3:1:M.Whole:A block.
+      test.md:3:6:M.Inline:Give this link a label.
+      test.md:5:6:M.Target:Link to the page, not to 'b.html'.
+
+  - name: raw-spans-and-prose
+    about: "`code` alone is the code a reader sees, a span's text without
+      its backticks; `raw & code` is the span as it is written, backticks
+      and all, and needs no `doc(...)` term beside it. A rule on one doesn't
+      run on the other, and neither reads a block of code."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Read.yml: |
+        extends: existence
+        message: "Read: '%s'"
+        level: warning
+        nonword: true
+        scope: code
+        tokens:
+          - '\A[\s\S]+'
+      styles/M/Written.yml: |
+        extends: existence
+        message: "Written: '%s'"
+        level: warning
+        nonword: true
+        scope: 'raw & code'
+        tokens:
+          - '\A[\s\S]+'
+      test.md: "Run `ls -la` here.\n\n```sh\nfenced\n```\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:5:M.Written:Written: '`ls -la`'
+      test.md:1:6:M.Read:Read: 'ls -la'
+
+  - name: raw-blocks-not-links
+    about: "beside `raw`, a scope leaves out more than code: `~comment` an
+      HTML comment, `~link` anything written as a link, `~url` where a link
+      goes, and `~html` a tag. They are told by how they are written, so a
+      rule about bare addresses is the address and what it is not in. An
+      address with a space in it is not where a link goes, and is text."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Bare.yml: |
+        extends: existence
+        message: "Make '%s' a link."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(p) & ~code & ~comment & ~link & ~html'
+        tokens:
+          - 'https?://[^\s<>)]+'
+      styles/M/Marker.yml: |
+        extends: existence
+        message: "Write strong text with '**'."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(p) & ~code & ~url & ~html'
+        tokens:
+          - '__(?=\w)'
+      test.md: "See https://a.example and [a link](https://b.example), <https://c.example>,\n<!-- https://e.example --> and <a href=\"https://f.example\">.\n\n[d]: https://d.example\n\nA [broken link](https://g.example and more) here.\n\nSome __strong__ text, [__in a link__](https://h.example/__x__) and <i__j>.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:5:M.Bare:Make 'https://a.example' a link.
+      test.md:6:17:M.Bare:Make 'https://g.example' a link.
+      test.md:8:6:M.Marker:Write strong text with '**'.
+      test.md:8:24:M.Marker:Write strong text with '**'.
+
+  - name: raw-blocks-not-code-weighed
+    about: "`~code` beside `raw` holds for a rule that weighs what it finds
+      as well as for one that reports it. A `consistency` rule doesn't take
+      what is written in inline code for the page's first way of writing
+      something, and a `metric` rule's exception doesn't pass a line for
+      what it finds there."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Marker.yml: |
+        extends: consistency
+        message: "Write emphasis one way: '*' or '_'."
+        level: warning
+        nonword: true
+        first: true
+        scope: 'raw & doc(p) & ~code'
+        either:
+          '(?<![\w*])\*(?=\w)': '(?<![\w_])_(?=\w)'
+      styles/M/Long.yml: |
+        extends: metric
+        message: "Break this line."
+        level: warning
+        scope: 'raw & doc(p) & ~code'
+        formula: wrap
+        max: 30
+        exceptions:
+          - 'https?://'
+      test.md: "Code first, `_like this_`, then *one* way.\n\nAnd _another_ way.\n\nA long line with a link in it, https://example.com/a.\n\nA long line with one in code, `https://example.com/a`.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:1:M.Long:Break this line.
+      test.md:3:5:M.Marker:Write emphasis one way: '*' or '_'.
+      test.md:7:1:M.Long:Break this line.
+
+  - name: raw-blocks-rows-and-items
+    about: "a formula may be asked of each line of a block: `row` is which
+      line of it this is, and `cells` how many cells it has as a row of a
+      table, with `header_cells` the first row's, so every line the formula
+      holds against is reported. And a list's item knows how its list is
+      set out: `list_item` is which item it is, `list_loose` and
+      `list_tight` how many of the items after the first have a blank line
+      above them and how many have none, and `list_split` whether an item
+      holds a block with a blank line above it. A list nested in an item
+      is counted on its own."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Cells.yml: |
+        extends: metric
+        message: "Give this row as many cells as the header."
+        level: warning
+        scope: 'raw & doc(table)'
+        formula: row > 2 && cells != header_cells
+      styles/M/Gap.yml: |
+        extends: metric
+        message: "Put a blank line above this item."
+        level: warning
+        scope: 'raw & doc(li::first-line)'
+        formula: list_item > 1 && blank_before == 0 && list_loose > list_tight || list_item > 1 && blank_before == 0 && list_split > 0
+      test.md: "| a | b |\n|---|---|\n| 1 | 2 |\n| 1 |\n| 1 | 2 \\| 3 | 4 |\n\n- one\n\n- two\n\n- three\n- four\n  - nested\n  - nested\n\nText.\n\n- one\n\n  More of it.\n- two\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:4:1:M.Cells:Give this row as many cells as the header.
+      test.md:5:1:M.Cells:Give this row as many cells as the header.
+      test.md:12:1:M.Gap:Put a blank line above this item.
+      test.md:21:1:M.Gap:Put a blank line above this item.
+
+  - name: raw-blocks-not-code
+    about: "a rule about markup means the markup, not an example of it: a
+      tag in a code span is not HTML. `~code` beside `raw` and a `doc(...)`
+      term says so, as it does for a prose rule: what the rule finds inside
+      inline code is left out. A span is closed by backticks as many as
+      opened it, on the same line or the next, and a match that starts
+      outside one is kept though it runs on into it."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Html.yml: |
+        extends: existence
+        message: "Write '%s' in Markdown."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(p, li) & ~code'
+        tokens:
+          - '<[a-z]+[^>\n]*>'
+      styles/M/Everywhere.yml: |
+        extends: existence
+        message: "'%s' is a tag."
+        level: suggestion
+        nonword: true
+        scope: 'raw & doc(li)'
+        tokens:
+          - '<i>'
+      test.md: "Some <b>bold</b>, `<i>` in code, and ``a ` <u>`` too.\n\nA span `over\n<s> lines`, then <em>.\n\n- An <a title=\"with `code` in it\"> tag, and `<i>`.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:6:M.Html:Write '<b>' in Markdown.
+      test.md:4:18:M.Html:Write '<em>' in Markdown.
+      test.md:6:6:M.Html:Write '<a title="with `code` in it">' in Markdown.
+      test.md:6:46:M.Everywhere:'<i>' is a tag.
+
   - name: meta-document
     about: "a document's machine-readable content is `meta`, classed with
       its kind, in every format: a link's target is `meta.class.url`, an

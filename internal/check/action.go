@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -73,6 +74,9 @@ var (
 	titleCase    = strcase.NewTitleConverter(strcase.APStyle)
 	sentenceCase = strcase.NewSentenceConverter()
 )
+
+// editPatterns holds each `regex` step's pattern, compiled.
+var editPatterns sync.Map
 
 // scripts holds each `suggest` script compiled once; a run clones it.
 var scripts sync.Map
@@ -370,7 +374,11 @@ func edit(alert core.Alert, _ *core.Config) ([]string, error) {
 	}
 
 	match := alert.Match
-	for _, step := range steps {
+	for _, written := range steps {
+		// A copy: the parameters are the rule's, shared by every alert it
+		// raises, and one alert's groups written into them were every
+		// later alert's too.
+		step := slices.Clone(written)
 		// A regex step's `$1` means its own pattern's group, not the token's.
 		if step[0] != "regex" {
 			for i := 1; i < len(step); i++ {
@@ -382,6 +390,9 @@ func edit(alert core.Alert, _ *core.Config) ([]string, error) {
 		}
 	}
 
+	if alert.Action.Exact {
+		return []string{match}, nil
+	}
 	return []string{strings.TrimSpace(match)}, nil
 }
 
@@ -399,9 +410,17 @@ func editStep(match string, step []string) (string, error) {
 	case "regex":
 		// The same engine the rule's own patterns run on, so a lookaround
 		// that found the match can also rewrite it.
-		regex, err := rx.Compile(step[1])
-		if err != nil {
-			return "", err
+		// Compiled once: a rule's fix is worked out for each alert it raises.
+		var regex *rx.Regexp
+		if cached, ok := editPatterns.Load(step[1]); ok {
+			regex = cached.(*rx.Regexp) //nolint:errcheck // only patterns are stored
+		} else {
+			compiled, err := rx.Compile(step[1])
+			if err != nil {
+				return "", err
+			}
+			editPatterns.Store(step[1], compiled)
+			regex = compiled
 		}
 		return regex.Replace(match, step[2], -1, -1)
 	case "trim_right":

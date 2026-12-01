@@ -32,6 +32,25 @@ type Consistency struct {
 	// `first` (`bool`): The option a file uses first is the one it keeps:
 	// only the other is reported, each place it appears.
 	First bool
+	// `options` (`map`): The ways of writing one thing, each with a name,
+	// in place of `either`'s pairs: `dash: '^-'`, `asterisk: '^\*'`. A file
+	// keeps the one it uses first, and every place another appears is
+	// reported.
+	Options map[string]string
+	// `prefer` (`string`): The option every file is held to, whichever it
+	// uses first. A configuration sets it as it sets any rule's value:
+	// `Style.Rule[prefer] = dash`.
+	Prefer string
+
+	// `as` (`map`): How each option is written, for a fix: `dash: '-'`. A
+	// rule's action reads the one the file keeps as `$kept`, so one fix
+	// serves whichever that is: `[regex, '[-*+]$', '$kept']`.
+	As map[string]string
+
+	// kept is the capture group of the option `prefer` names.
+	kept string
+	// written is how each option's capture group is written, from `as`.
+	written map[string]string
 }
 
 // NewConsistency creates a new `consistency`-based rule.
@@ -84,6 +103,46 @@ func NewConsistency(cfg *core.Config, generic baseCheck, path string) (Consisten
 		rule.steps = append(rule.steps, step{pattern: re, subs: subs})
 	}
 
+	if len(rule.Options) > 0 {
+		if len(rule.Either) > 0 {
+			return rule, core.NewE201FromTarget(
+				"a rule has 'options' or 'either', not both", "options", path)
+		}
+		// One pattern of every option, each a group named for its place
+		// among them, in a fixed order.
+		var groups, subs []string
+		for i, option := range slices.Sorted(maps.Keys(rule.Options)) {
+			group := fmt.Sprintf("%s%d", chkKey, i)
+			groups = append(groups, fmt.Sprintf("(?P<%s>%s)", group, rule.Options[option]))
+			subs = append(subs, group)
+			if as, ok := rule.As[option]; ok {
+				if rule.written == nil {
+					rule.written = map[string]string{}
+				}
+				rule.written[group] = as
+			}
+			if option == rule.Prefer {
+				rule.kept = group
+			}
+		}
+		if rule.Prefer != "" && rule.kept == "" {
+			return rule, core.NewE201FromTarget(fmt.Sprintf(
+				"'%s' is not one of the rule's options: %s", rule.Prefer,
+				strings.Join(slices.Sorted(maps.Keys(rule.Options)), ", ")), "prefer", path)
+		}
+		re, errc := rx.Compile(fmt.Sprintf(regex, strings.Join(groups, "|")))
+		if errc != nil {
+			return rule, patternError(errc, path, slices.Collect(maps.Values(rule.Options))...)
+		}
+		rule.Extends = name
+		rule.Name = name
+		rule.First = true
+		rule.steps = append(rule.steps, step{pattern: re, subs: subs})
+	} else if rule.Prefer != "" {
+		return rule, core.NewE201FromTarget(
+			"'prefer' names one of a rule's 'options', and this rule has none", "prefer", path)
+	}
+
 	return rule, nil
 }
 
@@ -95,7 +154,10 @@ func (o Consistency) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 	txt := blk.Text
 
 	for _, s := range o.steps {
-		matches := s.pattern.FindAllStringSubmatchIndex(txt, -1)
+		// What is written in inline code is not one way or the other, where
+		// the rule's scope says `~code`: it is left out before the first is
+		// chosen, not after.
+		matches := outsideExcluded(blk, o.Definition, s.pattern.FindAllStringSubmatchIndex(txt, -1))
 		if o.First {
 			found, err := o.runFirst(s, matches, blk, f, cfg)
 			if err != nil {
@@ -129,7 +191,7 @@ func (o Consistency) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			if err != nil {
 				return alerts, err
 			}
-			if strings.HasPrefix(blk.Scope, RawBlock) && blk.Offset >= 0 {
+			if IsRaw(blk.Scope) && blk.Offset >= 0 {
 				// A block as written is found by where it is: markup has
 				// no words to search the page for.
 				anchor(&a, blk)
@@ -153,18 +215,29 @@ func (o Consistency) runFirst(s step, matches [][]int, blk nlp.Block, f *core.Fi
 			name := names[idx/2]
 			f.Sequences = append(f.Sequences, name)
 
-			kept := ""
+			// The option the rule is held to, or the one the file used first.
+			kept := o.kept
 			for _, seen := range f.Sequences {
+				if kept != "" {
+					break
+				}
 				if slices.Contains(s.subs, seen) {
 					kept = seen
-					break
 				}
 			}
 			if name == kept {
 				continue
 			}
 			o.Name = o.Extends
-			a, err := makeAlert(o.Definition, []int{submat[idx], submat[idx+1]}, blk, cfg)
+			// The fix is to write it the way the file keeps.
+			def := o.Definition
+			if as, ok := o.written[kept]; ok && len(def.Action.Params) > 0 {
+				def.Action.Params = slices.Clone(def.Action.Params)
+				for i, param := range def.Action.Params {
+					def.Action.Params[i] = strings.ReplaceAll(param, "$kept", as)
+				}
+			}
+			a, err := makeAlert(def, []int{submat[idx], submat[idx+1]}, blk, cfg)
 			if err != nil {
 				return alerts, err
 			}

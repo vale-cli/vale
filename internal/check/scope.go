@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"strings"
 	"sync"
 
@@ -60,10 +61,19 @@ type Scope struct {
 	// Excluded names the inline scopes the rule negates, such as `link`:
 	// the text of those elements is left out of the blocks the rule runs on.
 	Excluded []string
+
+	// Spans names what a rule beside `raw` reads in place of a block as
+	// written: each `code`, `link`, `url`, `comment` or `html` in it.
+	Spans []string
 }
 
 // inlineScopes are the scopes an inline element carries on its own.
 var inlineScopes = map[string]bool{"link": true, "strong": true, "emphasis": true, "code": true, "quote": true}
+
+// rawInlineScopes are what a block as written holds that a block of prose
+// has no trace of, and a scope beside `raw` may leave out: a comment, where
+// a link goes, a tag.
+var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true}
 
 func NewSelector(value []string) Selector {
 	negated := false
@@ -101,8 +111,15 @@ func NewScope(value []string) Scope {
 		selectors := []Selector{}
 		parts := splitOutside(v, '&')
 		blocks := narrowsRaw(v)
+		span := rawSpan(v)
 		for _, part := range parts {
 			if blocks && strings.TrimSpace(part) == "raw" {
+				// A rule that names what a block holds reads each of
+				// those, and not the block.
+				if span != "" {
+					selectors = append(selectors, NewSelector([]string{RawSpan}))
+					continue
+				}
 				selectors = append(selectors, NewSelector([]string{RawBlock}))
 				continue
 			}
@@ -112,9 +129,13 @@ func NewScope(value []string) Scope {
 	}
 
 	built := Scope{Selectors: scope}
-	for _, selectors := range scope {
+	for v, selectors := range scope {
+		raw := narrowsRaw(v)
+		if span := rawSpan(v); span != "" && !slices.Contains(built.Spans, span) {
+			built.Spans = append(built.Spans, span)
+		}
 		for _, part := range selectors {
-			if part.Negated && len(part.Value) == 1 && inlineScopes[part.Value[0]] {
+			if part.Negated && len(part.Value) == 1 && (inlineScopes[part.Value[0]] || raw && rawInlineScopes[part.Value[0]]) {
 				built.Excluded = append(built.Excluded, part.Value[0])
 			}
 		}
@@ -130,7 +151,20 @@ func NewScope(value []string) Scope {
 // form goes by, so a rule on the whole file doesn't run on each block too.
 const RawBlock = "rawblock"
 
-// narrowsRaw reports whether a scope chains `raw` with a `doc(...)` term.
+// RawSpan is the scope of one thing a block as written holds: a code span,
+// a link, where a link goes, a comment, a tag. A rule writes it as `raw`
+// beside the thing's name, `raw & code` or `raw & doc(p) & link.inline`,
+// and reads each one from its first character to its last, as written.
+const RawSpan = "rawspan"
+
+// IsRaw reports whether a block's scope is one of a page as written: a
+// block of it, or something a block holds.
+func IsRaw(scope string) bool {
+	return strings.HasPrefix(scope, RawBlock) || strings.HasPrefix(scope, RawSpan)
+}
+
+// narrowsRaw reports whether a scope chains `raw` with a `doc(...)` term,
+// or with the name of something a block holds.
 func narrowsRaw(scope string) bool {
 	raw, doc := false, false
 	for _, part := range splitOutside(scope, '&') {
@@ -141,7 +175,32 @@ func narrowsRaw(scope string) bool {
 			raw = true
 		}
 	}
-	return raw && doc
+	return raw && (doc || rawSpanIn(scope) != "")
+}
+
+// rawSpan is what a scope beside `raw` reads in place of a block: the
+// first term that names something a block holds and doesn't negate it.
+func rawSpan(scope string) string {
+	raw := false
+	for _, part := range splitOutside(scope, '&') {
+		if strings.TrimSpace(part) == "raw" {
+			raw = true
+		}
+	}
+	if !raw {
+		return ""
+	}
+	return rawSpanIn(scope)
+}
+
+func rawSpanIn(scope string) string {
+	for _, part := range splitOutside(scope, '&') {
+		term := strings.TrimSpace(part)
+		if base, _, _ := strings.Cut(term, "."); base == "code" || base == "link" || rawInlineScopes[base] {
+			return base
+		}
+	}
+	return ""
 }
 
 // Macthes the scope `s` matches `s2`.
@@ -156,8 +215,15 @@ func (s Scope) Matches(blk nlp.Block) bool {
 	// `a.` as a whole heading (#1150).
 	fragment := strings.HasPrefix(blk.Scope, "sentence.")
 
+	// What a block as written holds is read only by a rule that asks for
+	// it beside `raw`: `code` alone is the code a reader sees, not this.
+	span := strings.HasPrefix(blk.Scope, RawSpan)
+
 	for _, sel := range s.Selectors {
 		if fragment && !asksForSentence(sel) {
+			continue
+		}
+		if span && !slices.ContainsFunc(sel, func(part Selector) bool { return !part.Negated && part.Has(RawSpan) }) {
 			continue
 		}
 		if s.partMatches(candidate, parent, sel) {
