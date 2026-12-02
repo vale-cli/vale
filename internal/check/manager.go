@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -528,6 +529,16 @@ func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) err
 			mgr.docs[id] = compiled
 			mgr.docTags[id] = SubjectTags(sel)
 			_, mgr.docFirst[id] = FirstLine(sel)
+		}
+	}
+
+	if s, ok := rule.(Script); ok && s.compiled != nil && slices.Contains(s.compiled.given, "blocks") {
+		// It reads the page's blocks, so they have to be placed.
+		for _, base := range []string{RawBlock, PageBlocks} {
+			mgr.scopes[base] = struct{}{}
+			if !core.StringInSlice(chkName, mgr.scopeRules[base]) {
+				mgr.scopeRules[base] = append(mgr.scopeRules[base], chkName)
+			}
 		}
 	}
 

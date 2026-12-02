@@ -29,6 +29,8 @@ type program struct {
 	initial []tengo.Object
 	// index is where each global is.
 	index map[string]int
+	// given is the names declared for the script because it reads them.
+	given []string
 	pool  sync.Pool
 }
 
@@ -50,9 +52,11 @@ var errProgramTimeout = errors.New("timed out")
 // that doesn't ask for one isn't given it, and one that has a variable of
 // its own by that name keeps it.
 func compileProgram(src []byte, modules []string, variables map[string]interface{}, offered ...string) (*program, error) {
+	var given []string
 	for {
 		p, err := compileProgramWith(src, modules, variables)
 		if err == nil {
+			p.given = given
 			return p, nil
 		}
 		m := reUnresolved.FindStringSubmatch(err.Error())
@@ -68,6 +72,7 @@ func compileProgram(src []byte, modules []string, variables map[string]interface
 		}
 		added[m[1]] = nil
 		variables = added
+		given = append(given, m[1])
 	}
 }
 

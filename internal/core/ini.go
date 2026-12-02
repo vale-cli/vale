@@ -185,7 +185,7 @@ func readWordList(fsys system.FS, path string) ([]string, error) {
 // ruleParam matches a php.ini-style parameter key: `Std.SentenceLength[max]`.
 // The name half must be a rule (contain a dot) and must not itself contain
 // brackets, which rule names are forbidden to hold.
-var ruleParam = regexp.MustCompile(`^([^\[\]]+\.[^\[\]]+)\[([A-Za-z][A-Za-z0-9]*)\]$`)
+var ruleParam = regexp.MustCompile(`^([^\[\]]+\.[^\[\]]+)\[([A-Za-z][A-Za-z0-9_]*)\]$`)
 
 // structuralKeys are the fields an ini value cannot express or should not
 // own: lists, mappings, identity, and the rule's own prose. Changing these is

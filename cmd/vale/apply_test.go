@@ -427,3 +427,41 @@ func TestApplyScriptFix(t *testing.T) {
 		t.Errorf("applied content:\n%q\nwant:\n%q", got, want)
 	}
 }
+
+// TestApplyRemoveLine pins `remove` of `line`: a rule that reads the page
+// as written takes out the whole of the lines its match is on, where a
+// plain `remove` would leave an empty line behind.
+func TestApplyRemoveLine(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "styles", "T", "Unused.yml")
+	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("extends: existence\nmessage: m\nlevel: warning\nnonword: true\n"+
+		"scope: 'raw & link.definition.unused'\ntokens:\n  - '\\A\\[[^\\]]+\\]'\n"+
+		"action:\n  name: remove\n  params:\n    - line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".vale.ini"),
+		[]byte("StylesPath = styles\nMinAlertLevel = suggestion\n\n[*.md]\nBasedOnStyles = T\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	doc := filepath.Join(root, "doc.md")
+	if err := os.WriteFile(doc, []byte("A [used] link.\n\n[unused]: a.md\n[used]: b.md\n[gone]: c.md\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	if err := applyFixes([]string{doc}, flags); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := os.ReadFile(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "A [used] link.\n\n[used]: b.md\n"; string(got) != want {
+		t.Errorf("applied content:\n%q\nwant:\n%q", got, want)
+	}
+}

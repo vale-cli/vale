@@ -37,6 +37,9 @@ type File struct {
 	// front matter, a code block or a heading -- none of which the summary
 	// holds -- takes the alert. See #1191.
 	SummaryRuns []nlp.Run
+	// Placed is the page's blocks as written, once its reader has placed
+	// them, for a rule on the whole page that asks for them.
+	Placed []nlp.Placed
 
 	Alerts     []Alert           // all alerts associated with this file
 	BaseStyles []string          // base style assigned in .vale

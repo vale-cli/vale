@@ -697,3 +697,23 @@ func TestIsIgnoredPath(t *testing.T) {
 		}
 	}
 }
+
+// A rule's setting may have an underscore in its name, as a script's
+// parameters do: `S.R[match_case] = true`.
+func TestRuleParamNames(t *testing.T) {
+	for key, want := range map[string]string{
+		"S.R[max]":        "max",
+		"S.R[match_case]": "match_case",
+		"S.R[br_spaces]":  "br_spaces",
+		"S.R[_x]":         "",
+		"S.R[a-b]":        "",
+	} {
+		got := ""
+		if m := ruleParam.FindStringSubmatch(key); m != nil {
+			got = m[2]
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", key, got, want)
+		}
+	}
+}

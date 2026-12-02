@@ -1360,6 +1360,103 @@ cases:
       test.md:8:1:M.Duplicate:'[ONE]' is already defined.
       test.md:10:1:M.Unused:Nothing links to '[unused]'.
 
+  - name: raw-scripts
+    about: "a script on a block as written reads the block's counts by
+      name, as a formula does, and `spans`, what the block holds. One on
+      the whole page reads `blocks`, the page's blocks in order, each with
+      its kind and its counts. A match may name a line in place of where
+      it begins and ends."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Row.yml: |
+        extends: script
+        message: "A row past the first with an undefined label."
+        scope: 'raw & doc(table)'
+        script: |
+          matches := []
+          for i, line in lines {
+            if i < 2 { continue }
+            for s in spans {
+              if s.kind == "link.shortcut.undefined" && s.begin >= line_starts[i] && s.begin < line_starts[i] + len(line) {
+                matches = append(matches, {line: i})
+              }
+            }
+          }
+      styles/M/Deep.yml: |
+        extends: script
+        message: "A heading below the second level, after a blank line."
+        scope: 'raw & doc(h1, h2, h3, h4, h5, h6)'
+        script: |
+          matches := []
+          if heading_level > 2 && blank_before > 0 { matches = append(matches, {line: 0, begin: 0, end: heading_level}) }
+      styles/M/Order.yml: |
+        extends: script
+        message: "A table before the page's first second-level heading."
+        scope: raw
+        script: |
+          matches := []
+          seen := false
+          for b in blocks {
+            if b.heading_level == 2 { seen = true }
+            if b.kind == "table" && !seen { matches = append(matches, {begin: b.begin, end: b.begin + 1}) }
+          }
+      test.md: "# Title\n\n| a | b |\n|---|---|\n| [x] | [one] |\n| [two] | 2 |\n\n## Part\n\n### Deep\n\n| c |\n|---|\n| 3 |\n\n[one]: a.md\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:1:M.Order:A table before the page's first second-level heading.
+      test.md:5:1:M.Row:A row past the first with an undefined label.
+      test.md:6:1:M.Row:A row past the first with an undefined label.
+      test.md:10:1:M.Deep:A heading below the second level, after a blank line.
+
+  - name: raw-spans-addresses
+    about: "an address written on its own, with no link around it, is
+      `url.bare`, and what a fence says of its code is `info`. A scope
+      reads either, or leaves it out: `~url` is where a link goes and an
+      address on its own, in text and in code."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Bare.yml: |
+        extends: existence
+        message: "Put '%s' in angle brackets."
+        nonword: true
+        scope: 'raw & url.bare'
+        tokens:
+          - '(?s)\A.+'
+      styles/M/Info.yml: |
+        extends: existence
+        message: "Give the language and nothing else, not '%s'."
+        nonword: true
+        scope: 'raw & info'
+        tokens:
+          - '\A\S+\s.*'
+      styles/M/Name.yml: |
+        extends: existence
+        message: "Write 'GitHub', not '%s'."
+        nonword: true
+        scope: 'raw & doc(body) & ~url & ~info'
+        tokens:
+          - 'github'
+      test.md: "See https://github.com/a and [github](https://github.com/b), or <https://github.com/c>.\n\n```github actions\ncurl https://github.com/d # github\n```\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:5:M.Bare:Put 'https://github.com/a' in angle brackets.
+      test.md:1:31:M.Name:Write 'GitHub', not 'github'.
+      test.md:3:4:M.Info:Give the language and nothing else, not 'github actions'.
+      test.md:4:6:M.Bare:Put 'https://github.com/d' in angle brackets.
+      test.md:4:29:M.Name:Write 'GitHub', not 'github'.
+
   - name: raw-spans-emphasis
     about: "an emphasis is something a block as written holds, in
       Markdown: `raw & emphasis` and `raw & strong` are each one from its

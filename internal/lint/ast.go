@@ -130,6 +130,9 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	var written *placed
 	if tree != nil && l.runsScoped(f, check.RawBlock) {
 		written = placeBlocks(f, tree)
+		if written != nil && l.Manager.HasScope(check.PageBlocks) {
+			f.Placed = written.summary()
+		}
 	}
 	meta := l.readMeta(f, raw, tree, written)
 

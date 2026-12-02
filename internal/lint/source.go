@@ -172,6 +172,15 @@ func (m *srcMarker) ends(n gast.Node) int {
 			}
 			return k
 		}
+	case *east.FootnoteLink:
+		// `[^label]`, after what comes before it.
+		if prev := n.PreviousSibling(); prev != nil {
+			if k := m.ends(prev); k >= 0 && k+1 < size && m.src[k] == '[' && m.src[k+1] == '^' {
+				if shut := bytes.IndexByte(m.src[k:min(size, k+1024)], ']'); shut > 0 {
+					return k + shut + 1
+				}
+			}
+		}
 	case *gast.Link, *gast.Image:
 		// After its text: where it goes, a label, or nothing.
 		if last < 0 || last >= size || m.src[last] != ']' {
@@ -336,6 +345,12 @@ func (m *srcMarker) block(n gast.Node) (int, int) {
 		}
 		if first > 0 && reFenceMark.Match(m.line(last+1)) {
 			last++
+		}
+	case *gast.HTMLBlock:
+		// The line that closes it is kept apart from its lines.
+		if t.HasClosure() {
+			l := m.lineOf(t.ClosureLine.Start)
+			grow(l, l)
 		}
 	case *gast.ThematicBreak:
 		// A rule holds no text, so nothing says where it is: the next line

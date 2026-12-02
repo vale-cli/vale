@@ -29,7 +29,7 @@ func outsideExcluded(blk nlp.Block, def Definition, matches [][]int) [][]int {
 		inside := false
 		if at, _, ok := blk.ByteSpan(m[0], m[1]); ok {
 			for _, in := range blk.Inline {
-				if at > in.Begin && at < in.End && slices.Contains(excluded, inlineKind(in.Scope)) {
+				if StartsInside(in, at) && slices.Contains(excluded, inlineKind(in.Scope)) {
 					inside = true
 					break
 				}
@@ -47,4 +47,15 @@ func outsideExcluded(blk nlp.Block, def Definition, matches [][]int) [][]int {
 func inlineKind(scope string) string {
 	kind, _, _ := strings.Cut(scope, ".")
 	return kind
+}
+
+// StartsInside reports whether a match at byte at starts inside an inline
+// element. One that starts where the element does matched what is written
+// outside it, its opening mark: unless the element has none, as an address
+// on its own and a fence's info string have none.
+func StartsInside(in nlp.Inline, at int) bool {
+	if at > in.Begin && at < in.End {
+		return true
+	}
+	return at == in.Begin && (in.Scope == "url.bare" || in.Scope == "info")
 }

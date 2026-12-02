@@ -73,7 +73,7 @@ var inlineScopes = map[string]bool{"link": true, "strong": true, "emphasis": tru
 // rawInlineScopes are what a block as written holds that a block of prose
 // has no trace of, and a scope beside `raw` may leave out: a comment, where
 // a link goes, a tag, math between dollar signs.
-var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true, "math": true}
+var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true, "math": true, "info": true}
 
 func NewSelector(value []string) Selector {
 	negated := false
@@ -150,6 +150,11 @@ func NewScope(value []string) Scope {
 // `raw & doc(ul)` or `raw & ~doc(pre)`; this is the name that narrowed
 // form goes by, so a rule on the whole file doesn't run on each block too.
 const RawBlock = "rawblock"
+
+// PageBlocks is what a rule on the whole page asks for when it reads the
+// page's blocks: a script scoped `raw` that reads `blocks`. It makes the
+// page's blocks be placed, as a rule on one of them does.
+const PageBlocks = "pageblocks"
 
 // RawSpan is the scope of one thing a block as written holds: a code span,
 // a link, where a link goes, a comment, a tag. A rule writes it as `raw`

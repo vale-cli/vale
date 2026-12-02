@@ -95,7 +95,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 
 	variables := map[string]interface{}{"scope": ""}
 	for name, value := range rule.Params {
-		if name == "scope" || name == "matches" || slices.Contains(scriptLineNames, name) {
+		if name == "scope" || name == "matches" || name == "spans" || name == "blocks" || slices.Contains(scriptLineNames, name) {
 			return rule, core.NewE201FromTarget(
 				fmt.Sprintf("'%s' is the script's own: a parameter needs another name", name), "params", path)
 		}
@@ -109,7 +109,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 	//
 	// `scope` is declared now so the compiled program has a slot for it; the
 	// value is replaced per block.
-	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, scriptLineNames...)
+	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, append(scriptBlockNames(), scriptLineNames...)...)
 	if err != nil {
 		return rule, core.NewE201FromTarget(err.Error(), "script", path)
 	}
@@ -124,13 +124,14 @@ func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert
 
 	set := map[string]tengo.Object{"scope": &tengo.String{Value: blk.Text}}
 	scriptLines(s.compiled, blk.Text, set)
+	scriptBlock(s.compiled, blk, set)
 	out, err := s.compiled.run(tengoTimeout, set, "matches")
 	if err != nil {
 		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout))
 	}
 	found, _ := out[0].([]interface{})
 
-	for _, match := range parseMatches(found) {
+	for _, match := range parseMatches(found, blk.Text) {
 		begin, end := match["begin"].(int), match["end"].(int)
 		matchText := blk.Text[begin:end]
 		// NOTE: We can't call `makeAlert` here because `script`-based rules
@@ -174,13 +175,19 @@ func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert
 	return alerts, nil
 }
 
-func parseMatches(a []interface{}) []map[string]interface{} {
+func parseMatches(a []interface{}, text string) []map[string]interface{} {
 	matches := []map[string]interface{}{}
 	for _, i := range a {
 		m, _ := i.(map[string]interface{})
-		match := map[string]interface{}{
-			"begin": int(m["begin"].(int64)),
-			"end":   int(m["end"].(int64)),
+		var match map[string]interface{}
+		if begin, end, ok := lineMatch(text, m); ok {
+			// A match may name a line, in place of where it is.
+			match = map[string]interface{}{"begin": begin, "end": end}
+		} else {
+			match = map[string]interface{}{
+				"begin": int(m["begin"].(int64)),
+				"end":   int(m["end"].(int64)),
+			}
 		}
 
 		if msg, ok := m["message"].(string); ok {

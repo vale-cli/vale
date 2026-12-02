@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -262,6 +263,15 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 		}
 		if got.suggestions[0] == "" && !a.Action.Exact {
 			begin, end = widenRemoval(raw, begin, end)
+		}
+		if a.Action.Exact && a.Action.Name == "remove" && len(a.Action.Params) == 1 && a.Action.Params[0] == "line" {
+			// `remove` of `line`: the lines the match is on, whole.
+			begin = bytes.LastIndexByte(raw[:begin], '\n') + 1
+			if eol := bytes.IndexByte(raw[end:], '\n'); eol >= 0 {
+				end += eol + 1
+			} else {
+				end = len(raw)
+			}
 		}
 
 		text := got.suggestions[0]

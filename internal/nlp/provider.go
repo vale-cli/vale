@@ -59,12 +59,24 @@ type Block struct {
 	// Inline is where the inline elements Text holds begin and end, by the
 	// scope each carries, such as `link`, so a rule can leave one out.
 	Inline []Inline
+	// Blocks is the page's blocks as written, on the block that is the
+	// whole page, when a rule asks for them.
+	Blocks []Placed
 
 	// runes converts positions in Text from runes to bytes; see ByteSpan.
 	runes *runeIndex
 
 	// summary is the block's document statistics, shared by its copies.
 	summary *summaryCache
+}
+
+// A Placed is a block of the page as written: what it is (`p`, `h2`, `li`,
+// `pre`, `table`; empty for lines no block claims), where it is in the
+// page, and its counts.
+type Placed struct {
+	Kind       string
+	Begin, End int
+	Counts     map[string]int
 }
 
 // An Inline is a run of a block's Text that an inline element holds.

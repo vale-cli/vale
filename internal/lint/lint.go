@@ -482,6 +482,7 @@ func (l *Linter) lintPrepared(file *core.File, built []byte) lintResult {
 		//
 		// See #248, #306.
 		raw := nlp.NewBlock("", strings.Join(file.Lines, ""), "raw"+file.RealExt)
+		raw.Blocks = file.Placed
 		err = l.lintBlock(file, raw, len(file.Lines), 0, true)
 	}
 

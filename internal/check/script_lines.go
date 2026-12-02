@@ -2,9 +2,12 @@ package check
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/d5/tengo/v2"
+
+	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
 // What a script is given besides `scope`, when it reads one of these names
@@ -103,4 +106,92 @@ var scriptLineKinds = [3]tengo.Object{&tengo.Int{Value: 0}, &tengo.Int{Value: 1}
 
 func byteRange(begin, end int) tengo.Object {
 	return &tengo.ImmutableArray{Value: []tengo.Object{&tengo.Int{Value: int64(begin)}, &tengo.Int{Value: int64(end)}}}
+}
+
+// What a script on a block as written is given besides, on the same terms:
+//
+//   - a count of the block's, by the name a `metric` formula reads it by:
+//     `indent`, `blank_before`, `heading_level`, `list_depth` and the rest.
+//
+//   - spans: what the block holds, each as {kind, begin, end}: its code
+//     spans, links, comments, tags, math and emphasis, as a scope beside
+//     `raw` names them.
+//
+//   - blocks: for a script on the whole page (`raw`), the page's blocks in
+//     order, each as {kind, begin, end} and its counts: `kind` is the
+//     element it is (`p`, `h2`, `li`, `pre`, `table`).
+//
+// `lines` is the script's own, the scope's lines, and not the count.
+func scriptBlockNames() []string {
+	names := []string{"spans", "blocks"}
+	for name := range layoutNames {
+		if !slices.Contains(scriptLineNames, name) && name != "row" && name != "cells" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// scriptBlock fills the names of scriptBlockNames a program was given.
+func scriptBlock(p *program, blk nlp.Block, set map[string]tengo.Object) {
+	for _, name := range p.given {
+		switch {
+		case name == "blocks":
+			blocks := make([]tengo.Object, len(blk.Blocks))
+			for i, b := range blk.Blocks {
+				// Every count, so that one a block hasn't reads as 0.
+				m := make(map[string]tengo.Object, len(layoutNames)+3)
+				for count := range layoutNames {
+					m[count] = &tengo.Int{Value: int64(b.Counts[count])}
+				}
+				m["kind"] = &tengo.String{Value: b.Kind}
+				m["begin"] = &tengo.Int{Value: int64(b.Begin)}
+				m["end"] = &tengo.Int{Value: int64(b.End)}
+				blocks[i] = &tengo.ImmutableMap{Value: m}
+			}
+			set[name] = &tengo.ImmutableArray{Value: blocks}
+		case name == "spans":
+			spans := make([]tengo.Object, len(blk.Inline))
+			for i, in := range blk.Inline {
+				spans[i] = &tengo.ImmutableMap{Value: map[string]tengo.Object{
+					"kind":  &tengo.String{Value: in.Scope},
+					"begin": &tengo.Int{Value: int64(in.Begin)},
+					"end":   &tengo.Int{Value: int64(in.End)},
+				}}
+			}
+			set[name] = &tengo.ImmutableArray{Value: spans}
+		case layoutNames[name] && !slices.Contains(scriptLineNames, name):
+			set[name] = &tengo.Int{Value: int64(blk.Metrics[name])}
+		}
+	}
+}
+
+// lineMatch is where a match that names a line is in the scope: the whole
+// of line n, from 0, or what `begin` and `end` say of it.
+func lineMatch(text string, m map[string]interface{}) (int, int, bool) {
+	n, ok := m["line"].(int64)
+	if !ok || n < 0 {
+		return 0, 0, false
+	}
+	start := 0
+	for ; n > 0; n-- {
+		next := strings.IndexByte(text[start:], '\n')
+		if next < 0 {
+			return 0, 0, false
+		}
+		start += next + 1
+	}
+	end := len(text)
+	if next := strings.IndexByte(text[start:], '\n'); next >= 0 {
+		end = start + next
+	}
+	begin := start
+	if b, given := m["begin"].(int64); given {
+		begin = start + int(b)
+	}
+	if e, given := m["end"].(int64); given {
+		end = start + int(e)
+	}
+	return begin, end, begin >= start && end >= begin && end <= len(text)
 }
