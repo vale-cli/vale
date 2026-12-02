@@ -87,3 +87,68 @@ func TestSyncReportsUnreachableLibrary(t *testing.T) {
 		t.Fatalf("the name was blamed for a network failure: %v", err)
 	}
 }
+
+func quickRetry(t *testing.T) {
+	t.Helper()
+	old := getBackoff
+	getBackoff = time.Millisecond
+	t.Cleanup(func() { getBackoff = old })
+}
+
+// A nonstandard status, like GitHub's 618 for an expired redirect, is
+// retried; the next answer is used.
+func TestDownloadRetriesNonstandardStatus(t *testing.T) {
+	quickRetry(t)
+
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		if hits == 1 {
+			w.WriteHeader(618)
+			_, _ = w.Write([]byte("jwt:expired"))
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	b, err := fetchJSON(srv.URL)
+	if err != nil || string(b) != "ok" || hits != 2 {
+		t.Fatalf("expected success on the second try, got %q (%v) after %d hits", b, err, hits)
+	}
+}
+
+func TestDownloadGivesUpOnRepeatedNonstandardStatus(t *testing.T) {
+	quickRetry(t)
+
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(618)
+	}))
+	defer srv.Close()
+
+	_, err := fetchPinned(srv.URL+"/Style.zip", t.TempDir(), "")
+	if err == nil || !strings.Contains(err.Error(), "618") {
+		t.Fatalf("expected a 618 error, got %v", err)
+	}
+	if hits != getAttempts {
+		t.Fatalf("expected %d attempts, got %d", getAttempts, hits)
+	}
+}
+
+// A standard error status is not retried.
+func TestDownloadDoesNotRetryServerError(t *testing.T) {
+	quickRetry(t)
+
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	if _, err := fetchJSON(srv.URL); err == nil || hits != 1 {
+		t.Fatalf("expected one attempt and an error, got %d (%v)", hits, err)
+	}
+}

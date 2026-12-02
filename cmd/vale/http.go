@@ -12,8 +12,28 @@ import (
 // whole transfer, so a large model on a slow line still finishes.
 var stallTimeout = 30 * time.Second
 
-// httpGet is http.Get that gives up on a server that stops answering.
+// getAttempts and getBackoff bound retries of a nonstandard status, such as
+// the 618 GitHub's CDN sends for an expired release redirect.
+var (
+	getAttempts = 3
+	getBackoff  = 500 * time.Millisecond
+)
+
+// httpGet is http.Get that gives up on a server that stops answering, and
+// retries a status outside 100-599.
 func httpGet(url string) (*http.Response, error) {
+	for attempt := 1; ; attempt++ {
+		resp, err := getOnce(url)
+		if err != nil || (resp.StatusCode >= 100 && resp.StatusCode <= 599) || attempt == getAttempts {
+			return resp, err
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		time.Sleep(time.Duration(attempt) * getBackoff)
+	}
+}
+
+func getOnce(url string) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	timer := time.AfterFunc(stallTimeout, cancel)
 
