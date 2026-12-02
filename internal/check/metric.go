@@ -684,7 +684,7 @@ var layoutNames = map[string]bool{
 	"cells": true, "row": true, "header_cells": true,
 	"list_item": true, "list_loose": true, "list_tight": true, "list_split": true,
 	"list_aligned": true, "number_width": true,
-	"list_single": true, "marker_space": true, "front_matter": true,
+	"list_single": true, "marker_space": true, "front_matter": true, "list_after_list": true,
 	"result": true, "math": true, "round": true, "abs": true, "sqrt": true,
 	"true": true, "false": true,
 }

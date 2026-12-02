@@ -24,8 +24,8 @@ import (
 var scriptLineNames = []string{"lines", "line_starts", "line_code", "fences"}
 
 // reScriptFence is a line that opens or closes fenced code: how far in it
-// is, the fence, and what follows it.
-var reScriptFence = regexp.MustCompile("^([ \t>]*)(`{3,}|~{3,})(.*)$")
+// is, after any list markers it opens with, the fence, and what follows it.
+var reScriptFence = regexp.MustCompile("^([ \t>]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*)(`{3,}|~{3,})(.*)$")
 
 // scriptLines fills the names of scriptLineNames a program reads.
 func scriptLines(p *program, scope string, set map[string]tengo.Object) {

@@ -186,8 +186,41 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			if err != nil {
 				return alerts, err
 			}
+			// folded is the same values whatever their case, each as the
+			// other scope writes it.
+			folded := func() map[string]bool {
+				return f.ScopedSet(c.Name+"\x00"+c.In+"\x00fold", func() map[string]bool {
+					set := map[string]bool{}
+					for value := range defined {
+						set[strings.ToLower(value)+"\x00"+value] = true
+					}
+					return set
+				})
+			}
+			as := ""
+			if !defined[s] && (c.Ignorecase || c.Action.Name == "replace") {
+				lower := strings.ToLower(s) + "\x00"
+				for key := range folded() {
+					if strings.HasPrefix(key, lower) {
+						as = key[len(lower):]
+						break
+					}
+				}
+			}
+			if c.Ignorecase && as != "" {
+				continue
+			}
 			if !defined[s] && !isMatch(c.exceptRe, s) && !withinPhrase(c.phraseRe, txt, loc) {
-				a, erra := makeAlert(c.Definition, loc, blk, cfg)
+				def := c.Definition
+				if len(def.Action.Params) == 1 && def.Action.Params[0] == "$defined" {
+					// The fix is the value as the other scope has it, when
+					// it has it in another case; without one there is none.
+					def.Action = core.Action{}
+					if as != "" {
+						def.Action = core.Action{Name: "replace", Params: []string{as}, Exact: c.Action.Exact}
+					}
+				}
+				a, erra := makeAlert(def, loc, blk, cfg)
 				if erra != nil {
 					return alerts, erra
 				}

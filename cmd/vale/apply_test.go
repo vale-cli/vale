@@ -465,3 +465,46 @@ func TestApplyRemoveLine(t *testing.T) {
 		t.Errorf("applied content:\n%q\nwant:\n%q", got, want)
 	}
 }
+
+// TestApplyDefined pins a `conditional` rule's fix across scopes: a value
+// the other scope has in another case is written as that scope has it,
+// read in the action as `$defined`, and one it doesn't have is left. With
+// `ignorecase` the first is not reported at all.
+func TestApplyDefined(t *testing.T) {
+	root := t.TempDir()
+	rule := func(name, body string) {
+		path := filepath.Join(root, "styles", "T", name+".yml")
+		if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const base = "extends: conditional\nmessage: \"No heading is '%s'.\"\nlevel: warning\nscope: meta.class.url\n" +
+		"first: '(?<=^#).+$'\nsecond: '^(.+)$'\nin: meta.class.anchor\n"
+	rule("Fragment", base+"action:\n  name: replace\n  params:\n    - '$defined'\n")
+	rule("Loose", base+"ignorecase: true\n")
+	if err := os.WriteFile(filepath.Join(root, ".vale.ini"),
+		[]byte("StylesPath = styles\nMinAlertLevel = suggestion\n\n[*.md]\nBasedOnStyles = T\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	doc := filepath.Join(root, "doc.md")
+	if err := os.WriteFile(doc, []byte("# Heading One\n\nSee [this](#Heading-One) and [that](#nowhere).\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	if err := applyFixes([]string{doc}, flags); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := os.ReadFile(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# Heading One\n\nSee [this](#heading-one) and [that](#nowhere).\n"; string(got) != want {
+		t.Errorf("applied content:\n%q\nwant:\n%q", got, want)
+	}
+}

@@ -90,6 +90,8 @@ type listShape struct {
 	aligned int
 	// first and last are the lines the list is written on.
 	first, last int
+	// nested is, for each item, whether the last thing it holds is a list.
+	nested []bool
 }
 
 type itemShape struct {
@@ -260,16 +262,19 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		// how many of the items after the first have a blank line above
 		// them, how many have none, and whether any item holds a block
 		// with a blank line above it.
-		listItem, listLoose, listTight, listSplit, listAligned, listSingle := 0, 0, 0, 0, 0, 0
+		listItem, listLoose, listTight, listSplit, listAligned, listSingle, listAfterList := 0, 0, 0, 0, 0, 0, 0
 		if at, ok := p.shapeAt[first]; ok {
 			shape := at.list
 			if shape.loose < 0 {
 				shape.loose = 0
-				for _, line := range shape.items[1:] {
-					if between(line - 1) {
-						shape.loose++
-					} else {
+				for i, line := range shape.items[1:] {
+					switch {
+					case !between(line - 1):
 						shape.tight++
+					case !shape.nested[i]:
+						// The blank line under a list an item ends with is
+						// the list's, and says nothing of this one.
+						shape.loose++
 					}
 				}
 				for _, line := range shape.parts {
@@ -285,6 +290,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 				}
 			}
 			listItem, listLoose, listTight, listSplit = at.nth+1, shape.loose, shape.tight, shape.split
+			listAfterList = btoi(at.nth > 0 && shape.nested[at.nth-1])
 			listAligned = shape.aligned
 			// Every item on a line of its own, and nothing between them.
 			// In a quotation, the `>` line under a list is the list's.
@@ -311,6 +317,8 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			// Whether each item of the list is one line, and how much
 			// space follows this one's marker.
 			"list_single": listSingle, "marker_space": markerSpace(head),
+			// Whether the item above this one ends with a list of its own.
+			"list_after_list": listAfterList,
 			// How many lines of front matter the page opens with.
 			"front_matter": frontMatterEnd,
 			"indent":       indentOf(head),
@@ -520,6 +528,14 @@ func ownedLines(tree *html.Node, n int) *placed {
 				}
 				p.shapeAt[at] = itemShape{list: shape, nth: len(shape.items)}
 				shape.items = append(shape.items, at)
+				ends := false
+				for part := item.LastChild; part != nil; part = part.PrevSibling {
+					if part.Type == html.ElementNode {
+						ends = part.Data == "ul" || part.Data == "ol"
+						break
+					}
+				}
+				shape.nested = append(shape.nested, ends)
 				for part := item.FirstChild; part != nil; part = part.NextSibling {
 					if from, _, placed := writtenOn(part, n); placed && from > at {
 						shape.parts = append(shape.parts, from)
