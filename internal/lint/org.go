@@ -149,8 +149,9 @@ func (l *Linter) lintOrg(f *core.File) error {
 
 	// The title and the footnotes are written where the source has them (see
 	// ExtendedHTMLWriter), not at the top and the end. The first setting of
-	// an option wins, so the file's own cannot turn these back on.
-	doc.BufferSettings["OPTIONS"] = "title:nil f:nil " + doc.BufferSettings["OPTIONS"]
+	// an option wins, so the file's own cannot turn these back on. `e:nil`
+	// keeps `---`, `--`, and `...` as typed, as Markdown does.
+	doc.BufferSettings["OPTIONS"] = "title:nil f:nil e:nil " + doc.BufferSettings["OPTIONS"]
 
 	html, err := doc.Write(writer)
 	if err != nil {

@@ -110,6 +110,36 @@ cases:
     want: |
       a.org:3:3:Test.Heading:Found 'Hello World'.
 
+  - name: org-special-strings
+    about: |
+      #1244: go-org turned `---`, `--`, and `...` into characters the source
+      doesn't have, so alerts landed at column 1 and placement slowed down.
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = Test
+      styles/Test/EmDash.yml: |
+        extends: existence
+        message: "Em dash: %s"
+        level: warning
+        nonword: true
+        tokens:
+          - "—"
+      test.org: |
+        * Notes
+
+        The first draft --- written in a hurry --- was fine.
+
+        The second draft — typed with the dash itself — was fine too.
+    args: test.org
+    exit: 0
+    want: |
+      test.org:5:18:Test.EmDash:Em dash: —
+      test.org:5:47:Test.EmDash:Em dash: —
+
   - name: dita
     args: test.dita
     requires: dita
