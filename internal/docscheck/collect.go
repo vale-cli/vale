@@ -410,6 +410,11 @@ type locator struct {
 	cursor int
 	// miss is, for a form not found, the earliest place it was looked for from.
 	miss map[string]int
+	// wasted is how much of the source was read for forms not in it, and
+	// grams, made once that is several times the source, every run of four
+	// bytes the source has: a form with a run it lacks is not in it.
+	wasted int
+	grams  []uint64
 	// lastPct and lastAmp are where the source last has a `%` and a `&`:
 	// past them, nothing percent-encoded or escaped is left to find.
 	lastPct, lastAmp int
@@ -480,8 +485,12 @@ func (l *locator) findWithin(forms []string, from, limit int) (int, int) {
 		if gone, ok := l.miss[form]; ok && from >= gone {
 			continue
 		}
+		if l.lacks(form) {
+			continue
+		}
 		i := strings.Index(l.src[from:], form)
 		if i < 0 {
+			l.wasted += len(l.src) - from
 			if l.miss == nil {
 				l.miss = map[string]int{}
 			}
@@ -495,6 +504,38 @@ func (l *locator) findWithin(forms []string, from, limit int) (int, int) {
 		}
 	}
 	return best, size
+}
+
+// gramBits is how many bits a run of four bytes is told apart by.
+const gramBits = 22
+
+// gram is where a run of four bytes is kept in grams.
+func gram(a, b, c, d byte) uint32 {
+	return ((uint32(a) | uint32(b)<<8 | uint32(c)<<16 | uint32(d)<<24) * 2654435761) >> (32 - gramBits)
+}
+
+// lacks reports whether the source is known not to hold form anywhere: it
+// has a run of four bytes the source has none of. A page of thousands of
+// links the converter wrote the targets of was read to its end for each,
+// a third of the time GitLab's largest page took.
+func (l *locator) lacks(form string) bool {
+	if l.grams == nil {
+		if l.wasted < 4*len(l.src) || len(l.src) < 4 {
+			return false
+		}
+		l.grams = make([]uint64, 1<<(gramBits-6))
+		for i := 0; i+4 <= len(l.src); i++ {
+			g := gram(l.src[i], l.src[i+1], l.src[i+2], l.src[i+3])
+			l.grams[g>>6] |= 1 << (g & 63)
+		}
+	}
+	for i := 0; i+4 <= len(form); i++ {
+		g := gram(form[i], form[i+1], form[i+2], form[i+3])
+		if l.grams[g>>6]&(1<<(g&63)) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // forms are the ways a value from the HTML can be written in the source: as
