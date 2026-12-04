@@ -1157,11 +1157,175 @@ func fenceInfo(text string) []nlp.Inline {
 // email address.
 var reBareURL = regexp.MustCompile(`https?://\w(?:[^\s<>()]|\([^\s<>()]*\))*|www\.\w[^\s<>]*|[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`)
 
+// addresses is where reBareURL matches in text. No match holds space, and
+// the pattern looks at nothing around one, so each is found in the word it
+// is in, and only a word written with what an address needs is searched:
+// the pattern has no literal to start from, and was tried at every
+// character of every block.
+func addresses(text string) [][2]int {
+	var found [][2]int
+	n := len(text)
+	for i := 0; i < n; {
+		for i < n && isSpaceByte(text[i]) {
+			i++
+		}
+		start := i
+		for i < n && !isSpaceByte(text[i]) {
+			i++
+		}
+		word := text[start:i]
+		if !strings.Contains(word, "://") && !strings.Contains(word, "www.") && strings.IndexByte(word, '@') < 0 {
+			continue
+		}
+		found = addressesIn(word, start, found)
+	}
+	return found
+}
+
+// addressesIn adds where reBareURL matches in word, which holds no space
+// and starts at the given offset. It is the pattern read by hand: each of
+// its three forms takes all it can and has nothing after it to give way
+// to, so each is one pass, and the leftmost wins as it does in the
+// pattern.
+func addressesIn(word string, offset int, found [][2]int) [][2]int {
+	n := len(word)
+	// The run of what an email's name is written with that i is in ends
+	// at runEnd, and reaches an address that ends at mailEnd, or none.
+	runEnd, mailEnd := 0, 0
+	for i := 0; i < n; {
+		c := word[i]
+		end := 0
+		switch {
+		case c == 'h':
+			end = urlEnd(word, i)
+		case c == 'w':
+			end = wwwEnd(word, i)
+		}
+		if end == 0 && isMailName(c) {
+			if i >= runEnd {
+				runEnd = i
+				for runEnd < n && isMailName(word[runEnd]) {
+					runEnd++
+				}
+				mailEnd = hostEnd(word, runEnd)
+			}
+			end = mailEnd
+		}
+		if end == 0 {
+			i++
+			continue
+		}
+		found = append(found, [2]int{offset + i, offset + end})
+		i = end
+	}
+	return found
+}
+
+// urlEnd is where `https?://\w(?:[^\s<>()]|\([^\s<>()]*\))*` ends when it
+// starts at i, or 0.
+func urlEnd(word string, i int) int {
+	rest := word[i:]
+	switch {
+	case strings.HasPrefix(rest, "https://"):
+		i += len("https://")
+	case strings.HasPrefix(rest, "http://"):
+		i += len("http://")
+	default:
+		return 0
+	}
+	n := len(word)
+	if i >= n || !isWordByte(word[i]) {
+		return 0
+	}
+	i++
+	for i < n {
+		switch word[i] {
+		case '<', '>', ')':
+			return i
+		case '(':
+			j := i + 1
+			for j < n && word[j] != '<' && word[j] != '>' && word[j] != '(' && word[j] != ')' {
+				j++
+			}
+			if j == n || word[j] != ')' {
+				return i
+			}
+			i = j + 1
+		default:
+			i++
+		}
+	}
+	return i
+}
+
+// wwwEnd is where `www\.\w[^\s<>]*` ends when it starts at i, or 0.
+func wwwEnd(word string, i int) int {
+	if !strings.HasPrefix(word[i:], "www.") {
+		return 0
+	}
+	i += len("www.")
+	n := len(word)
+	if i >= n || !isWordByte(word[i]) {
+		return 0
+	}
+	for i < n && word[i] != '<' && word[i] != '>' {
+		i++
+	}
+	return i
+}
+
+// hostEnd is where `@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+` ends when it
+// starts at i, or 0.
+func hostEnd(word string, i int) int {
+	n := len(word)
+	if i >= n || word[i] != '@' {
+		return 0
+	}
+	label := func(j int) int {
+		for j < n && isHostByte(word[j]) {
+			j++
+		}
+		return j
+	}
+	at := label(i + 1)
+	if at == i+1 {
+		return 0
+	}
+	end := 0
+	for at < n && word[at] == '.' {
+		next := label(at + 1)
+		if next == at+1 {
+			break
+		}
+		at, end = next, next
+	}
+	return end
+}
+
+// isHostByte is `[A-Za-z0-9-]`.
+func isHostByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-'
+}
+
+// isMailName is `[A-Za-z0-9._+-]`.
+func isMailName(c byte) bool {
+	return isHostByte(c) || c == '.' || c == '_' || c == '+'
+}
+
+// isSpaceByte is what `\s` matches.
+func isSpaceByte(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+}
+
 // bareURLs adds each address written on its own, outside what the block
 // already holds, as `url.bare`: where a link goes, with no link around it.
 func bareURLs(text string, spans []nlp.Inline) []nlp.Inline {
+	if !strings.Contains(text, "://") && !strings.Contains(text, "www.") && strings.IndexByte(text, '@') < 0 {
+		// Nothing an address is written with.
+		return spans
+	}
 	held := slices.Clone(spans)
-	for _, m := range reBareURL.FindAllStringIndex(text, -1) {
+	for _, m := range addresses(text) {
 		begin, end := m[0], m[1]
 		if begin > 0 && !strings.Contains(text[begin:end], "@") && strings.IndexByte(" \t\n*_~([`", text[begin-1]) < 0 {
 			// An address opens a line, or follows space or what opens an
@@ -1429,4 +1593,9 @@ func endIndentedTables(lines []string, owned []*owner) {
 			}
 		}
 	}
+}
+
+// isWordByte is `\w`.
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
 }
