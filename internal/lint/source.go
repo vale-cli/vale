@@ -39,6 +39,11 @@ const atAttr = "data-vale-at"
 // was behind the search and lost its place.
 const lineAttr = "data-vale-line"
 
+// posAttr is where in the source a block element starts, in bytes: what a
+// converter that reads the file as it is can say, and a line cannot when
+// two blocks are written on one.
+const posAttr = "data-vale-pos"
+
 // markedAttr says, on a document, that its blocks were given their lines.
 const markedAttr = "data-vale-marked"
 

@@ -228,6 +228,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// After the text before it is placed, which was written
 				// before it.
 				walker.anchor(getAttribute(tok, lineAttr))
+				walker.anchorAt(getAttribute(tok, posAttr))
 			}
 			if (txt == "em" || txt == "b") && walker.lastTag() == "code" {
 				// FIXME: See https://github.com/errata-ai/vale/issues/421

@@ -744,6 +744,19 @@ func (w *walker) anchor(line string) {
 	w.cursor, w.srcCursor = w.lineAt0[n-1], w.lineAt0[n-1]
 }
 
+// anchorAt is anchor for a converter that says where a block starts in
+// bytes.
+func (w *walker) anchorAt(pos string) {
+	if pos == "" {
+		return
+	}
+	n, err := strconv.Atoi(pos)
+	if err != nil || n < 0 || n > len(w.context) {
+		return
+	}
+	w.cursor, w.srcCursor = n, n
+}
+
 // locate returns where text begins in the context, advancing the cursor past
 // it, or -1 if it cannot be found from the cursor onwards.
 //

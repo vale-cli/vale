@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/net/html"
+
 	rx "github.com/vale-cli/vale/v3/internal/regex"
 
 	"github.com/vale-cli/vale/v3/internal/check"
@@ -30,11 +32,55 @@ func (l *Linter) lintHTML(f *core.File) error {
 		return err
 	}
 
-	if s == f.Content && l.Manager.HasScope(check.RawBlock) {
-		s = markHTMLLines(s)
+	if s == f.Content {
+		s = markHTMLBlocks(s)
+		if l.Manager.HasScope(check.RawBlock) {
+			s = markHTMLLines(s)
+		}
 	}
 
 	return l.lintHTMLTokens(f, []byte(s), 0)
+}
+
+// markHTMLBlocks has each block element say where it is written, so the
+// walker looks for its text from there and not from where the last search
+// stopped: a word in an attribute or a script can take that past it.
+func markHTMLBlocks(src string) string {
+	var out strings.Builder
+	out.Grow(len(src) + len(src)/8)
+
+	z := html.NewTokenizer(strings.NewReader(src))
+	at := 0
+	for {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			break
+		}
+		raw := z.Raw()
+		if tt == html.StartTagToken {
+			name, _ := z.TagName()
+			tag := string(name)
+			if proseRawText[tag] {
+				z.NextIsNotRawText()
+			}
+			// `<p` and then the rest, as it was written.
+			if n := 1 + len(name); !core.StringInSlice(tag, inlineTags) && len(raw) > n &&
+				strings.EqualFold(string(raw[1:n]), tag) {
+				out.Write(raw[:n])
+				out.WriteString(` ` + posAttr + `="` + strconv.Itoa(at) + `"`)
+				out.Write(raw[n:])
+				at += len(raw)
+				continue
+			}
+		}
+		out.Write(raw)
+		at += len(raw)
+	}
+	// What the tokenizer could not read is kept as it is.
+	if at < len(src) {
+		out.WriteString(src[at:])
+	}
+	return out.String()
 }
 
 // reTextless opens an element that holds no text of its own to find it by.
