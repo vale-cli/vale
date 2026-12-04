@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	rx "github.com/vale-cli/vale/v3/internal/regex"
 )
@@ -30,6 +31,11 @@ type tokenSplit struct {
 
 	once     []sync.Once
 	compiled []*rx.Regexp
+
+	// hints is where each token's match can start, for the ones that say,
+	// and held the token's pattern as it matches at one place alone.
+	hints []*startHint
+	held  []*rx.Regexp
 }
 
 // splitFloor is the fewest tokens worth splitting: below it the alternation
@@ -57,7 +63,13 @@ func anchored(token string) bool {
 // newTokenSplit returns the split form of a rule's tokens, or nil when the
 // tokens have to stay one pattern.
 func newTokenSplit(template string, tokens []string) *tokenSplit {
-	if len(tokens) < 2 || (len(tokens) < splitFloor && !slices.ContainsFunc(tokens, anchored)) {
+	hints := make([]*startHint, len(tokens))
+	hinted := false
+	for i, tok := range tokens {
+		hints[i] = hintFor(template, tok)
+		hinted = hinted || hints[i] != nil && !hints[i].plain
+	}
+	if !hinted && (len(tokens) < 2 || (len(tokens) < splitFloor && !slices.ContainsFunc(tokens, anchored))) {
 		return nil
 	}
 
@@ -75,6 +87,8 @@ func newTokenSplit(template string, tokens []string) *tokenSplit {
 		filters:  rx.NewFilterSet(filters),
 		once:     make([]sync.Once, len(tokens)),
 		compiled: make([]*rx.Regexp, len(tokens)),
+		hints:    hints,
+		held:     make([]*rx.Regexp, len(tokens)),
 	}
 }
 
@@ -112,6 +126,10 @@ func (s *tokenSplit) pattern(i int) *rx.Regexp {
 	s.once[i].Do(func() {
 		// The joined pattern compiled, and this is one branch of it.
 		s.compiled[i], _ = rx.Compile(fmt.Sprintf(s.template, s.tokens[i]))
+		if s.hints[i] != nil {
+			// `\G` is where the search starts: the token there or nowhere.
+			s.held[i], _ = rx.Compile(fmt.Sprintf(s.template, `\G(?:`+s.tokens[i]+`)`))
+		}
 	})
 	return s.compiled[i]
 }
@@ -132,16 +150,40 @@ func (s *tokenSplit) find(text string, active []int) ([][]int, []int, bool) {
 		found [][]int
 		by    []int
 	)
-	runes := []rune(text)
+	runes := rx.Runes(text)
 	next := make([]*rx.Match, len(active))
+	// starts is, for a token that says where its match can start, each
+	// place left to ask it at, as a rune's index.
+	starts := make([][]int, len(active))
 	seek := func(j, from int) {
+		if held := s.held[active[j]]; held != nil {
+			next[j] = nil
+			for len(starts[j]) > 0 && next[j] == nil {
+				at := starts[j][0]
+				starts[j] = starts[j][1:]
+				if at < from {
+					continue
+				}
+				m, err := held.FindRunesMatchStartingAt(runes, at)
+				if err != nil {
+					panic(&rx.MatchError{Err: err})
+				}
+				next[j] = m
+			}
+			return
+		}
 		m, err := res[j].FindRunesMatchStartingAt(runes, from)
 		if err != nil {
 			panic(&rx.MatchError{Err: err})
 		}
 		next[j] = m
 	}
-	for j := range active {
+	for j, i := range active {
+		if s.held[i] != nil {
+			starts[j] = runeIndexes(text, len(runes), s.hints[i].starts(text))
+			seek(j, 0)
+			continue
+		}
 		// The first search is of the whole text, so it may be ruled out
 		// for less than it costs to make.
 		m, err := res[j].FirstRunes(text, runes)
@@ -180,4 +222,19 @@ func (s *tokenSplit) find(text string, active []int) ([][]int, []int, bool) {
 			}
 		}
 	}
+}
+
+// runeIndexes turns byte offsets into text, in order, into the indexes of
+// the runes there. n is how many runes text has.
+func runeIndexes(text string, n int, offsets []int) []int {
+	if n == len(text) || len(offsets) == 0 {
+		return offsets
+	}
+	at, runes := 0, 0
+	for k, off := range offsets {
+		runes += utf8.RuneCountInString(text[at:off])
+		at = off
+		offsets[k] = runes
+	}
+	return offsets
 }

@@ -65,6 +65,72 @@ func TestTokenSplitMatchesAlternation(t *testing.T) {
 			"Cats, dogs or birds. We have cats, dogs and birds.",
 		},
 		{
+			"a literal to start from, two tokens",
+			"(?m)(?:%s)",
+			[]string{`h(?<![A-Za-z]h)ttps?://\w[^\s<>]*(?<![.,])`, `(?<![A-Za-z0-9._+/<:-])(?>[A-Za-z0-9._+-]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`},
+			"See http://a.b/c, ahttp://no and (https://d.e). Mail a.b@c.de, x@y, @z.io, q+r@s.tu.\nhttp://f.g café h@i.jk",
+		},
+		{
+			"a literal to start from, one token",
+			"(?m)(?:%s)",
+			[]string{`w(?<=(?:^|[\s*_~(])w)ww\.\w[^\s<>]*`},
+			"www.a.b and xwww.c.d and (www.e.f)\nwww.g.h wwww.i.j",
+		},
+		{
+			"a line to start from",
+			"(?m)(?:%s)",
+			[]string{`^[ \t>]*(?:[-*+]|\d+[.)])[ \t]{2,}\S`},
+			"-  a\n- b\n  *   c\ntext -  d\n1.  e\n",
+		},
+		{
+			"the start of the text alone",
+			"(?m)(?:%s)",
+			[]string{`\A#[^\n]*`, `b(?<=\nb)c+`},
+			"# one\n# two\nbcc abc\nbc",
+		},
+		{
+			"a run that a line ends with",
+			"(?m)(?:%s)",
+			[]string{`(?=[ \t\u00A0]+$)(?<![ \t\u00A0])(?!  $)[ \t\u00A0]+$`},
+			"a \nb  \nc   \n \n\t\nd\u00a0 \ne \u00a0\u00a0\n  f\ng é \n\nh ",
+		},
+		{
+			"a run that a line ends with, among others",
+			"(?m)(?:%s)",
+			[]string{`[ \t]+$`, `x(?<=\nx)y`, `[a-c]+$`},
+			"a \nxy  \nxy\nabc\n zabc \n\n  \nq a", //nolint:dupword // sample text
+		},
+		{
+			"a line of nothing",
+			"(?m)(?:%s)",
+			[]string{`(?<=\n)(?<!\S[ \t]*\n)[ \t]*\n`},
+			"a\n\n\nb\n \n\t \n\nc \n  d\n\n\n\n é\n \n",
+		},
+		{
+			"what the text ends with",
+			"(?m)(?:%s)",
+			[]string{`(?<=\n)\n\z(?<!\A---\n[\s\S]*)`, `b\z`},
+			"a\n\nb\n\n",
+		},
+		{
+			"what the text ends with, and does not",
+			"(?m)(?:%s)",
+			[]string{`ab\z`, `c(?<=ac)\z`},
+			"ab ac ab\nab ac", //nolint:dupword // sample text
+		},
+		{
+			"what a match follows",
+			"(?m)(?:%s)",
+			[]string{`(?<=\n)[ \t]*-`, `(?<=: )ab+`},
+			"-\n -\n\t - -\na -\n: ab : abb :ab\n: ab",
+		},
+		{
+			"a class that holds its literal",
+			"(?m)(?:%s)",
+			[]string{`[a-z.]+\.x`, `[0-9]+(?=,)`},
+			"a.b.x c.x .x x.x.x 12, 3 45,",
+		},
+		{
 			"beyond ASCII",
 			ignoreCase + wordTemplate,
 			[]string{"naïve", "café", "über", "résumé"},
@@ -137,7 +203,11 @@ func TestTokenSplitRefuses(t *testing.T) {
 	if newTokenSplit(nonwordTemplate, []string{`^alpha`, `beta`}) == nil {
 		t.Error("an anchored token was not split")
 	}
-	if newTokenSplit(nonwordTemplate, []string{`^alpha`}) != nil {
-		t.Error("a single token was split")
+	// So is one alone: it is asked where a line starts, and nowhere else.
+	if newTokenSplit(nonwordTemplate, []string{`^alpha`}) == nil {
+		t.Error("an anchored token alone was not split")
+	}
+	if newTokenSplit(nonwordTemplate, []string{`alpha`}) != nil {
+		t.Error("a single plain token was split")
 	}
 }
