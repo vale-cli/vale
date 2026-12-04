@@ -2427,3 +2427,67 @@ cases:
       plain.md:1:1:M.Opens:open with a title
       second.md:5:1:M.Opens:open with a title
       titled.md:9:1:M.Again:a second title
+
+  - name: a-rule-names-a-value-and-a-configuration-sets-it
+    about: "Any rule has `params`: values it names, written into it where
+      it says `${name}`, and set from a configuration. In a pattern a
+      value is what it spells, so a `.` is a full stop, and a list is any
+      one of its items. A project changes a rule's marks or its level
+      with a line, where it wrote the rule again with another pattern."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+        M.Ends[marks] = `.;`
+        M.Opens[title_level] = 2
+        M.Word[words] = here, read more
+      styles/M/Ends.yml: |
+        extends: existence
+        message: "a heading ends with '%s'"
+        level: warning
+        nonword: true
+        scope: 'raw & doc(:heading)'
+        params:
+          marks: '!?'
+        tokens:
+          - '[${marks}]$'
+      styles/M/Kept.yml: |
+        extends: existence
+        message: "'%s' is the rule's own"
+        level: warning
+        nonword: true
+        scope: 'raw & doc(:heading)'
+        params:
+          marks: '!?'
+        tokens:
+          - '[${marks}]$'
+      styles/M/Opens.yml: |
+        extends: existence
+        message: "open with a level ${title_level} heading"
+        level: warning
+        params:
+          title_level: 1
+        scope: 'raw & doc(:first-block:not(h${title_level})::first-line)'
+      styles/M/Word.yml: |
+        extends: existence
+        message: "say where '%s' goes"
+        level: warning
+        ignorecase: true
+        nonword: true
+        params:
+          words: []
+        scope: 'raw & doc(p)'
+        tokens:
+          - '\[(?:${words})\]'
+      test.md: "# One.\n\n## Two!\n\n## Three x\n\n[Read more](u) and [more](u), [here](u).\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:1:M.Opens:open with a level 2 heading
+      test.md:1:6:M.Ends:a heading ends with '.'
+      test.md:3:7:M.Kept:'!' is the rule's own
+      test.md:7:1:M.Word:say where '[Read more]' goes
+      test.md:7:31:M.Word:say where '[here]' goes
