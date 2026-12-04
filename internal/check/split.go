@@ -138,7 +138,12 @@ func (s *tokenSplit) pattern(i int) *rx.Regexp {
 // text, in the order their alternation finds them, and which token made each.
 // ok is false when a token has no pattern of its own and the alternation has
 // to run instead.
-func (s *tokenSplit) find(text string, active []int) ([][]int, []int, bool) {
+//
+// dead, when it is given, says of a byte of text that a match starting
+// there will be thrown away. Tokens that say where they start, and match
+// within a line, are then not asked on a line whose every start is dead:
+// what they would find there is all thrown away, and reaches no other line.
+func (s *tokenSplit) find(text string, active []int, dead func(int) bool) ([][]int, []int, bool) {
 	res := make([]*rx.Regexp, len(active))
 	for j, i := range active {
 		if res[j] = s.pattern(i); res[j] == nil {
@@ -178,9 +183,21 @@ func (s *tokenSplit) find(text string, active []int) ([][]int, []int, bool) {
 		}
 		next[j] = m
 	}
+	bound := dead != nil
 	for j, i := range active {
 		if s.held[i] != nil {
-			starts[j] = runeIndexes(text, len(runes), s.hints[i].starts(text))
+			starts[j] = s.hints[i].starts(text)
+			bound = bound && s.held[i].OneLine()
+		} else {
+			bound = false
+		}
+	}
+	if bound {
+		liveLines(text, starts, dead)
+	}
+	for j, i := range active {
+		if s.held[i] != nil {
+			starts[j] = runeIndexes(text, len(runes), starts[j])
 			seek(j, 0)
 			continue
 		}
@@ -237,4 +254,46 @@ func runeIndexes(text string, n int, offsets []int) []int {
 		offsets[k] = runes
 	}
 	return offsets
+}
+
+// liveLines takes out of starts, each a token's byte offsets into text in
+// order, those on a line where dead holds of every token's.
+func liveLines(text string, starts [][]int, dead func(int) bool) {
+	at := make([]int, len(starts))   // the next of each token's to read
+	kept := make([]int, len(starts)) // how many of each token's are kept
+	for {
+		// The line of the earliest start left, up to its newline.
+		first := -1
+		for j, offs := range starts {
+			if at[j] < len(offs) && (first < 0 || offs[at[j]] < first) {
+				first = offs[at[j]]
+			}
+		}
+		if first < 0 {
+			break
+		}
+		end := len(text)
+		if nl := strings.IndexByte(text[first:], '\n'); nl >= 0 {
+			end = first + nl
+		}
+		live := false
+		upTo := make([]int, len(starts))
+		for j, offs := range starts {
+			k := at[j]
+			for k < len(offs) && offs[k] <= end {
+				live = live || !dead(offs[k])
+				k++
+			}
+			upTo[j] = k
+		}
+		for j, offs := range starts {
+			if live {
+				kept[j] += copy(offs[kept[j]:], offs[at[j]:upTo[j]])
+			}
+			at[j] = upTo[j]
+		}
+	}
+	for j := range starts {
+		starts[j] = starts[j][:kept[j]]
+	}
 }

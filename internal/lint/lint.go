@@ -887,7 +887,8 @@ func blockFor(blk nlp.Block, chk check.Rule) nlp.Block {
 }
 
 func (l *Linter) inScopeFor(blk nlp.Block) []scopedRule {
-	key := blk.Scope + "\x00" + blk.Parent
+	// The two names as they are, not joined: a key is made for every block.
+	key := [2]string{blk.Scope, blk.Parent}
 	if l.inScope != nil {
 		if hit, ok := l.inScope.Load(key); ok {
 			return hit.([]scopedRule) //nolint:errcheck // only []scopedRule is stored

@@ -67,3 +67,18 @@ func StartsInside(in nlp.Inline, at int) bool {
 	}
 	return at == in.Begin && (in.Scope == "url.bare" || in.Scope == "info")
 }
+
+// deadStarts says of a byte of a block as written whether a match starting
+// there is one outsideExcluded takes out, or is nil when it takes none.
+func deadStarts(blk nlp.Block, def Definition) func(int) bool {
+	if len(blk.Inline) == 0 || !strings.HasPrefix(blk.Scope, RawBlock) {
+		return nil
+	}
+	excluded := NewScope(def.Scope).Excluded
+	if len(excluded) == 0 {
+		return nil
+	}
+	return func(at int) bool {
+		return startsInExcluded(blk, at, excluded)
+	}
+}

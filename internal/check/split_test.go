@@ -2,10 +2,12 @@ package check
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/vale-cli/vale/v3/internal/nlp"
 	rx "github.com/vale-cli/vale/v3/internal/regex"
 )
 
@@ -160,7 +162,7 @@ func TestTokenSplitMatchesAlternation(t *testing.T) {
 				all[i] = i
 			}
 			for _, active := range [][]int{all, split.active(strings.ToLower(c.text))} {
-				got, by, ok := split.find(c.text, active)
+				got, by, ok := split.find(c.text, active, nil)
 				if !ok {
 					t.Fatal("a token has no pattern of its own")
 				}
@@ -209,5 +211,71 @@ func TestTokenSplitRefuses(t *testing.T) {
 	}
 	if newTokenSplit(nonwordTemplate, []string{`alpha`}) != nil {
 		t.Error("a single plain token was split")
+	}
+}
+
+// Told where a match is thrown away, the split finds every match that is
+// kept, on a line with one or without.
+func TestTokenSplitPassesOverDeadLines(t *testing.T) {
+	tokens := []string{
+		`h(?<![A-Za-z]h)ttps?://\w[^\s<>]*(?<![.,])`,
+		`w(?<=(?:^|\s)w)ww\.\w[^\s<>]*`,
+		`(?>[A-Za-z0-9._+-]+)@[a-z]+\.[a-z]+`,
+	}
+	split := newTokenSplit(`(?m)(?:%s)`, tokens)
+	if split == nil {
+		t.Fatal("the tokens were not split")
+	}
+	words := []string{"see", "http://a.b/c", "https://d.e.", "www.f.g", "me@h.i", "(http://j.k)", "xhttp://l.m", "é", "http://n.o/www.p.q", "a@b.c/http://r.s"}
+	rnd := rand.New(rand.NewSource(7)) //nolint:gosec // a fixed seed, so a failure repeats
+	all := []int{0, 1, 2}
+	passed := 0
+	for range 3000 {
+		var b strings.Builder
+		for range 1 + rnd.Intn(30) {
+			b.WriteString(words[rnd.Intn(len(words))])
+			b.WriteString([]string{" ", " ", "\n", "\n\n"}[rnd.Intn(4)])
+		}
+		text := b.String()
+		// A third of the text's stretches are dead.
+		var spans [][2]int
+		for at := 0; at < len(text); {
+			n := 1 + rnd.Intn(40)
+			if rnd.Intn(3) == 0 {
+				spans = append(spans, [2]int{at, at + n})
+			}
+			at += n
+		}
+		dead := func(at int) bool {
+			for _, s := range spans {
+				if at >= s[0] && at < s[1] {
+					return true
+				}
+			}
+			return false
+		}
+		keep := func(found [][]int) [][]int {
+			var kept [][]int
+			for _, m := range found {
+				if lo, _, _ := nlp.RuneSpanToBytes(text, m[0], m[1]); !dead(lo) {
+					kept = append(kept, m)
+				}
+			}
+			return kept
+		}
+		whole, _, _ := split.find(text, all, nil)
+		got, _, ok := split.find(text, all, dead)
+		if !ok {
+			t.Fatal("a token has no pattern of its own")
+		}
+		if len(got) < len(whole) {
+			passed++
+		}
+		if want := keep(whole); !reflect.DeepEqual(keep(got), want) {
+			t.Fatalf("%q, dead %v:\n got  %v\n want %v", text, spans, keep(got), want)
+		}
+	}
+	if passed == 0 {
+		t.Error("no line was passed over, so this proves nothing")
 	}
 }

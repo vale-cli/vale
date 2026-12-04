@@ -204,7 +204,9 @@ func (e Existence) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Al
 		return alerts, nil
 	}
 
-	for _, sub := range e.matches(blk) {
+	// A match that starts in what the rule's scope negates is thrown away
+	// once it is an alert, so it is not made one.
+	for _, sub := range outsideExcluded(blk, e.Definition, e.matches(blk)) {
 		loc := sub[:2]
 		converted, err := re2Loc(blk, loc)
 		if err != nil {
@@ -237,7 +239,7 @@ func (e Existence) matches(blk nlp.Block) [][]int {
 			return nil
 		}
 		if len(active) <= splitCeiling {
-			if found, _, ok := e.split.find(blk.Text, active); ok {
+			if found, _, ok := e.split.find(blk.Text, active, deadStarts(blk, e.Definition)); ok {
 				return found
 			}
 		}

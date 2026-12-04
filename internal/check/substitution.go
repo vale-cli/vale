@@ -349,7 +349,7 @@ func (s Substitution) matches(blk nlp.Block) ([][]int, []int) {
 			return nil, nil
 		}
 		if len(active) <= splitCeiling {
-			if found, by, ok := s.split.find(blk.Text, active); ok {
+			if found, by, ok := s.split.find(blk.Text, active, nil); ok {
 				return found, by
 			}
 		}
