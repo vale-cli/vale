@@ -26,7 +26,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jdkato/regexp2/v2"
+	"github.com/vale-cli/vale/v3/internal/regex/regexp2"
 )
 
 // A Value is one named capture a template fills.

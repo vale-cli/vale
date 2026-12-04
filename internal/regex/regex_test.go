@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jdkato/regexp2/v2"
+	"github.com/vale-cli/vale/v3/internal/regex/regexp2"
 )
 
 // A group that did not take part is -1, -1; an empty match at the start of

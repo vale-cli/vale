@@ -98,6 +98,9 @@ linters:
       - third_party$
       - builtin$
       - examples$
+      # Other people's code, kept as its authors wrote it: see each
+      # tree's VALE.md.
+      - internal/regex/regexp2
 formatters:
   enable:
     - goimports
@@ -107,3 +110,6 @@ formatters:
       - third_party$
       - builtin$
       - examples$
+      # Other people's code, kept as its authors wrote it: see each
+      # tree's VALE.md.
+      - internal/regex/regexp2
