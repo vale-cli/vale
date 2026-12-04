@@ -265,6 +265,7 @@ func (l *Linter) Lint(input []string, pat string) ([]*core.File, error) {
 	var docErrs DocumentErrors
 	for _, src := range input {
 		filesChan, errChan := l.lintFiles(done, src)
+		first := len(linted)
 
 		for result := range filesChan {
 			switch {
@@ -282,6 +283,12 @@ func (l *Linter) Lint(input []string, pat string) ([]*core.File, error) {
 		if err = <-errChan; err != nil {
 			return linted, err
 		}
+		// A directory's files are linted side by side and arrive as they
+		// finish: by name, so two runs print the same thing.
+		found := linted[first:]
+		sort.SliceStable(found, func(i, j int) bool {
+			return found[i].Path < found[j].Path
+		})
 	}
 
 	if len(docErrs) > 0 {
@@ -369,17 +376,25 @@ func (l *Linter) lintFiles(done <-chan core.File, root string) (<-chan lintResul
 // lintFile creates a new `File` from the path `src` and selects a linter based
 // on its format.
 func (l *Linter) lintFile(src string) lintResult {
-	file, err := core.NewFile(src, l.Manager.Config)
-	if err != nil {
-		return lintResult{err: err, path: src}
-	}
-	if l.Cache == nil || !l.cacheable(file) {
+	cfg := l.Manager.Config
+	if l.Cache == nil || !cfg.FS.Exists(src) || !l.cacheable(core.SourceExt(src, cfg)) {
+		file, err := core.NewFile(src, cfg)
+		if err != nil {
+			return lintResult{err: err, path: src}
+		}
 		return l.lintPreparedFile(file)
 	}
-	// The key is taken now: linting rewrites the text it holds.
-	key := l.Cache.key(file)
-	if l.Cache.restore(key, file) {
-		return lintResult{file: file}
+	// A file found is not built at all: it is its path and its alerts,
+	// which is all that is printed. Building one, to learn which sections
+	// apply to it, was half of a run that linted nothing.
+	raw, _ := cfg.FS.ReadFile(src)
+	key := l.Cache.key(src, raw)
+	if found := (&core.File{Path: src}); l.Cache.restore(key, found) {
+		return lintResult{file: found}
+	}
+	file, err := core.NewFileRead(src, raw, cfg)
+	if err != nil {
+		return lintResult{err: err, path: src}
 	}
 	res := l.lintPreparedFile(file)
 	if res.err == nil && res.file != nil {

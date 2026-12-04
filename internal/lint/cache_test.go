@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 )
@@ -92,12 +93,37 @@ func TestCacheable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for ext, want := range map[string]bool{".md": true, ".dita": false, ".xml": false} {
-		if got := l.cacheable(&core.File{NormedExt: ext}); got != want {
+		if got := l.cacheable(ext); got != want {
 			t.Errorf("cacheable(%s) = %v, want %v", ext, got, want)
 		}
 	}
 	l.Manager.Config.Flags.Built = "page.html"
-	if l.cacheable(&core.File{NormedExt: ".md"}) {
+	if l.cacheable(".md") {
 		t.Error("a run with --built was cacheable")
+	}
+}
+
+func TestCachePrunesWhatNobodyReads(t *testing.T) {
+	dir := t.TempDir()
+	old, recent, mine := filepath.Join(dir, "a.gob.gz"), filepath.Join(dir, "b.gob.gz"), filepath.Join(dir, "c.gob.gz")
+	for _, name := range []string{old, recent, mine} {
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long := time.Now().Add(-2 * unused)
+	for _, name := range []string{old, mine} {
+		if err := os.Chtimes(name, long, long); err != nil {
+			t.Fatal(err)
+		}
+	}
+	OpenCache(dir, "c")
+	if _, err := os.Stat(old); err == nil {
+		t.Error("results unread for two months were kept")
+	}
+	for _, name := range []string{recent, mine} {
+		if _, err := os.Stat(name); err != nil {
+			t.Errorf("%s was removed", filepath.Base(name))
+		}
 	}
 }

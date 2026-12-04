@@ -3,8 +3,10 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 )
@@ -125,5 +127,29 @@ func TestSyncStampIgnoresItself(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(stylesPath, filepath.Dir(stampFile), ".gitignore"))
 	if err != nil || string(b) != "*\n" {
 		t.Fatalf("expected a .gitignore of '*' beside the stamp, got %q (%v)", b, err)
+	}
+}
+
+// The results --cache keeps are named by what the styles hold, not by
+// when they were written, and not by how alerts are printed.
+func TestCacheIsNamedByWhatStylesHold(t *testing.T) {
+	dir := t.TempDir()
+	rule := filepath.Join(dir, "R.yml")
+	if err := os.WriteFile(rule, []byte("extends: existence\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := tree(dir, held)
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(rule, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if after := tree(dir, held); !slices.Equal(before, after) {
+		t.Errorf("a file written again with the same text was named anew: %v, %v", before, after)
+	}
+	if err := os.WriteFile(rule, []byte("extends: substitution\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if after := tree(dir, held); slices.Equal(before, after) {
+		t.Error("a file with other text kept its name")
 	}
 }

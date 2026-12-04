@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,11 @@ func PrintLineAlerts(linted []*core.File, relative bool) bool {
 	var base string
 
 	exeDir, _ := filepath.Abs(filepath.Dir(os.Args[0]))
+
+	// Written through a buffer: a write for each alert was a system call
+	// for each, a third of a second for a hundred thousand.
+	out := bufio.NewWriterSize(os.Stdout, 1<<16)
+	defer out.Flush()
 
 	alertCount := 0
 	for _, f := range linted {
@@ -33,7 +39,7 @@ func PrintLineAlerts(linted []*core.File, relative bool) bool {
 			if a.Severity == "error" {
 				alertCount++
 			}
-			fmt.Printf("%s:%d:%d:%s:%s\n",
+			fmt.Fprintf(out, "%s:%d:%d:%s:%s\n",
 				base, a.Line, a.Span[0], a.Check, a.Message)
 		}
 	}

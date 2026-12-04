@@ -150,13 +150,35 @@ func (f *File) lineStarts(ctx string) []int {
 // NewFile initializes a File from a path, or from stdin's content when src
 // is not a file.
 func NewFile(src string, config *Config) (*File, error) {
+	if config.FS.Exists(src) {
+		fbytes, _ := config.FS.ReadFile(src)
+		return NewFileRead(src, fbytes, config)
+	}
+	return newFile(src, nil, false, config)
+}
+
+// NewFileRead is NewFile for a file on disk whose bytes the caller has
+// already read.
+func NewFileRead(src string, fbytes []byte, config *Config) (*File, error) {
+	return newFile(src, fbytes, true, config)
+}
+
+// SourceExt is the normalized extension NewFile gives a file on disk.
+func SourceExt(src string, config *Config) string {
+	if config.Flags.InExt != ".txt" {
+		ext, _ := FormatFromExt(config.Flags.InExt, config.Formats)
+		return ext
+	}
+	ext, _ := FormatFromExt(src, config.Formats)
+	return ext
+}
+
+func newFile(src string, fbytes []byte, exists bool, config *Config) (*File, error) {
 	var format, ext string
-	var fbytes []byte
 	var lookup bool
 	path := src
 
-	if config.FS.Exists(src) {
-		fbytes, _ = config.FS.ReadFile(src)
+	if exists {
 		if config.Flags.InExt != ".txt" {
 			ext, format = FormatFromExt(config.Flags.InExt, config.Formats)
 		} else {

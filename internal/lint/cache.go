@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 )
@@ -36,6 +37,7 @@ func OpenCache(dir, digest string) *ResultCache {
 		had:  map[[sha256.Size]byte][]kept{},
 		have: map[[sha256.Size]byte][]kept{},
 	}
+	prune(dir, c.path)
 	if f, err := os.Open(c.path); err == nil {
 		defer f.Close()
 		// Packed: an alert's rule, message and link are written out for
@@ -48,13 +50,30 @@ func OpenCache(dir, digest string) *ResultCache {
 	return c
 }
 
-// key names a file by its path and its text: the path because a section
-// of the configuration may apply to one file and not another.
-func (c *ResultCache) key(f *core.File) [sha256.Size]byte {
+// unused is how long results nobody has read are kept.
+const unused = 30 * 24 * time.Hour
+
+// prune marks the results at path as read now, and removes the others in
+// dir that have not been read in a month: each configuration, and each
+// change to one, has results of its own, and nothing else removes them.
+func prune(dir, path string) {
+	now := time.Now()
+	_ = os.Chtimes(path, now, now)
+	names, _ := filepath.Glob(filepath.Join(dir, "*.gob*"))
+	for _, name := range names {
+		if info, err := os.Stat(name); err == nil && name != path && now.Sub(info.ModTime()) > unused {
+			os.Remove(name) //nolint:errcheck // it is tried again next run
+		}
+	}
+}
+
+// key names a file by its path and its bytes as read: the path because a
+// section of the configuration may apply to one file and not another.
+func (c *ResultCache) key(path string, raw []byte) [sha256.Size]byte {
 	h := sha256.New()
-	h.Write([]byte(filepath.ToSlash(f.Path)))
+	h.Write([]byte(filepath.ToSlash(path)))
 	h.Write([]byte{0})
-	h.Write([]byte(f.Content))
+	h.Write(raw)
 	var sum [sha256.Size]byte
 	h.Sum(sum[:0])
 	return sum
@@ -181,14 +200,15 @@ func Digest(parts ...string) string {
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
-// cacheable reports whether f's alerts depend on nothing but its text and
-// what the digest covers. A DITA or XML file is converted by a tool that
-// reads other files, and `--built` names a page read in the file's place.
-func (l *Linter) cacheable(f *core.File) bool {
+// cacheable reports whether the alerts of a file with this extension
+// depend on nothing but its bytes and what the digest covers. A DITA or
+// XML file is converted by a tool that reads other files, and `--built`
+// names a page read in the file's place.
+func (l *Linter) cacheable(ext string) bool {
 	if l.BlockHook != nil || l.RuleHook != nil || l.Manager.Config.Flags.Built != "" {
 		return false
 	}
-	switch f.NormedExt {
+	switch ext {
 	case ".dita", ".xml":
 		return false
 	}
