@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/niklasfasching/go-org/org"
+	org "github.com/vale-cli/vale/v3/internal/goorg"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"

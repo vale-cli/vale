@@ -19,7 +19,6 @@ require (
 	github.com/jdkato/prose/v3 v3.3.7
 	github.com/mattn/go-isatty v0.0.20
 	github.com/mitchellh/mapstructure v1.5.0
-	github.com/niklasfasching/go-org v1.7.0
 	github.com/olekukonko/tablewriter v1.1.4
 	github.com/otiai10/copy v1.14.0
 	github.com/pelletier/go-toml/v2 v2.2.5-0.20250826075308-a0e846496753

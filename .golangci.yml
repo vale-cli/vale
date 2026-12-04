@@ -103,6 +103,7 @@ linters:
       - internal/regex/regexp2
       - internal/adocgo
       - internal/rstgo
+      - internal/goorg
 formatters:
   enable:
     - goimports
@@ -117,3 +118,4 @@ formatters:
       - internal/regex/regexp2
       - internal/adocgo
       - internal/rstgo
+      - internal/goorg
