@@ -71,7 +71,16 @@ func hintFor(template, token string) *startHint {
 		return &startHint{lines: many, first: !many}
 	}
 
-	i := skipLooks(token, 0)
+	// The lookarounds a token opens with match nothing, up to a lookahead
+	// that says what a match starts with.
+	i := 0
+	for aheadLiteral(token, i) == "" {
+		next := skipLook(token, i)
+		if next == i {
+			break
+		}
+		i = next
+	}
 	h := &startHint{plain: i == 0}
 	if strings.HasPrefix(token, "(?<=") {
 		// What a match follows, when that is written out.
@@ -108,8 +117,16 @@ func hintFor(template, token string) *startHint {
 	}
 
 	var lit strings.Builder
+	ahead := false
 	for i < len(token) {
-		if next := skipLooks(token, i); next != i {
+		if part := aheadLiteral(token, i); part != "" {
+			// What is looked ahead to is there, and what follows the
+			// lookahead is read over it: the literal ends with it.
+			lit.WriteString(part)
+			h.plain, ahead = false, true
+			break
+		}
+		if next := skipLook(token, i); next != i {
 			i = next
 			h.plain = false
 			continue
@@ -128,8 +145,9 @@ func hintFor(template, token string) *startHint {
 		h.ends, h.plain = true, false
 		return h
 	}
-	if h.class == nil && len(h.lit) < 2 {
-		// One character is what the engine looks for itself.
+	if h.class == nil && len(h.lit) < 2 && !ahead {
+		// One character is what the engine looks for itself, where it is
+		// not inside a lookahead.
 		return nil
 	}
 	return h
@@ -231,7 +249,7 @@ func literal(token string, i int) (string, int) {
 	for i < len(token) {
 		c, width := token[i], 1
 		switch {
-		case c == '\\' && i+1 < len(token) && isPunct(token[i+1]):
+		case c == '\\' && i+1 < len(token) && (isPunct(token[i+1]) || token[i+1] == '_'):
 			c, width = token[i+1], 2
 		case c == '\\' && i+1 < len(token) && (token[i+1] == 'n' || token[i+1] == 't'):
 			c, width = escaped(token[i+1]), 2
@@ -256,21 +274,33 @@ func escaped(c byte) byte {
 	return '\t'
 }
 
-// skipLooks is the place in token after any lookarounds at i, which match
-// nothing.
-func skipLooks(token string, i int) int {
-	for {
-		rest := token[i:]
-		if !(strings.HasPrefix(rest, "(?<!") || strings.HasPrefix(rest, "(?<=") ||
-			strings.HasPrefix(rest, "(?!") || strings.HasPrefix(rest, "(?=")) {
-			return i
-		}
-		end := groupEnd(token, i)
-		if end < 0 || quantified(token, end) {
-			return i
-		}
-		i = end
+// skipLook is the place in token after the one lookaround at i, which
+// matches nothing, or i.
+func skipLook(token string, i int) int {
+	rest := token[i:]
+	if !(strings.HasPrefix(rest, "(?<!") || strings.HasPrefix(rest, "(?<=") ||
+		strings.HasPrefix(rest, "(?!") || strings.HasPrefix(rest, "(?=")) {
+		return i
 	}
+	end := groupEnd(token, i)
+	if end < 0 || quantified(token, end) {
+		return i
+	}
+	return end
+}
+
+// aheadLiteral is the characters a lookahead at i opens with, each sure
+// to be at the place the lookahead is asked.
+func aheadLiteral(token string, i int) string {
+	if !strings.HasPrefix(token[i:], "(?=") {
+		return ""
+	}
+	end := groupEnd(token, i)
+	if end < 0 || quantified(token, end) || alternates(token[i+3:end-1]) {
+		return ""
+	}
+	lit, _ := literal(token[:end-1], i+3)
+	return lit
 }
 
 // groupEnd is the place after the group that opens at i, or -1.
@@ -330,11 +360,22 @@ func alternates(token string) bool {
 	return false
 }
 
+// blankClass is the class of space that is not a newline, as written.
+const blankClass = `[^\S\n]`
+
 // plainClass reads the class that opens at i when it lists ASCII
 // characters and ranges of them and nothing else, and says where it ends.
 func plainClass(token string, i int) (*[256]bool, []rune, int) {
 	if i >= len(token) || token[i] != '[' {
 		return nil, nil, 0
+	}
+	if strings.HasPrefix(token[i:], blankClass) {
+		// Space within a line: what `\s` is, less the newline.
+		var set [256]bool
+		for _, c := range " \t\f\r" {
+			set[c] = true
+		}
+		return &set, nil, i + len(blankClass)
 	}
 	i++
 	if i < len(token) && token[i] == '^' {

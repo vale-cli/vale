@@ -173,13 +173,15 @@ func (re *Regexp) checked(found bool) {
 }
 
 // FirstRunes is the pattern's first match in text, whose runes the caller
-// already holds, asked first as a search of the string is.
-func (re *Regexp) FirstRunes(text string, runes []rune) (*Match, error) {
+// has a way to: asked first as a search of the string is, and of the runes
+// only when that does not rule the text out.
+func (re *Regexp) FirstRunes(text string, spell func() []rune) (*Match, error) {
 	skip, verify := re.ruledOut(text)
 	if skip {
 		return nil, nil //nolint:nilnil // no match, as FindRunesMatchStartingAt reports it
 	}
 	first, said, timing := re.trying(text)
+	runes := spell()
 	var start time.Time
 	if timing {
 		start = time.Now()

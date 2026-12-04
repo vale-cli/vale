@@ -121,6 +121,12 @@ func TestTokenSplitMatchesAlternation(t *testing.T) {
 			"ab ac ab\nab ac", //nolint:dupword // sample text
 		},
 		{
+			"space before what is looked ahead to, and from it",
+			"(?m)(?:%s)",
+			[]string{"(?<=\\S)[^\\S\\n]+(?=\\_)(?<=a\\s+)", "(?=\\_[^\\S\\n]+\\S)\\_", "(?<!x)(?=ab)a"},
+			"a _b_ c\t _d\n _e a\r_ _ f a_b\n_ g  __ ab xab a\u00a0_",
+		},
+		{
 			"what a match follows",
 			"(?m)(?:%s)",
 			[]string{`(?<=\n)[ \t]*-`, `(?<=: )ab+`},

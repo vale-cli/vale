@@ -155,7 +155,15 @@ func (s *tokenSplit) find(text string, active []int, dead func(int) bool) ([][]i
 		found [][]int
 		by    []int
 	)
-	runes := rx.Runes(text)
+	// The text's runes are spelled out when a token is first asked: most
+	// blocks rule every token out before one is.
+	var spelled []rune
+	runes := func() []rune {
+		if spelled == nil {
+			spelled = rx.Runes(text)
+		}
+		return spelled
+	}
 	next := make([]*rx.Match, len(active))
 	// starts is, for a token that says where its match can start, each
 	// place left to ask it at, as a rune's index.
@@ -169,7 +177,7 @@ func (s *tokenSplit) find(text string, active []int, dead func(int) bool) ([][]i
 				if at < from {
 					continue
 				}
-				m, err := held.FindRunesMatchStartingAt(runes, at)
+				m, err := held.FindRunesMatchStartingAt(runes(), at)
 				if err != nil {
 					panic(&rx.MatchError{Err: err})
 				}
@@ -177,7 +185,7 @@ func (s *tokenSplit) find(text string, active []int, dead func(int) bool) ([][]i
 			}
 			return
 		}
-		m, err := res[j].FindRunesMatchStartingAt(runes, from)
+		m, err := res[j].FindRunesMatchStartingAt(runes(), from)
 		if err != nil {
 			panic(&rx.MatchError{Err: err})
 		}
@@ -197,8 +205,10 @@ func (s *tokenSplit) find(text string, active []int, dead func(int) bool) ([][]i
 	}
 	for j, i := range active {
 		if s.held[i] != nil {
-			starts[j] = runeIndexes(text, len(runes), starts[j])
-			seek(j, 0)
+			if len(starts[j]) > 0 {
+				starts[j] = runeIndexes(text, len(runes()), starts[j])
+				seek(j, 0)
+			}
 			continue
 		}
 		// The first search is of the whole text, so it may be ruled out
@@ -228,7 +238,7 @@ func (s *tokenSplit) find(text string, active []int, dead func(int) bool) ([][]i
 
 		// The engine resumes where a match ended, a rune on if it was empty.
 		if m.RuneLength == 0 {
-			if end == len(runes) {
+			if end == len(runes()) {
 				return found, by, true
 			}
 			end++
