@@ -2,6 +2,7 @@ package lint
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -394,6 +395,20 @@ type qdocConv struct {
 	// open: a `\fn` signature wrapped onto the next line goes on until they
 	// close, and its continuation is code too. See #1240.
 	open int
+
+	// lines has each block say which line of the source it starts on (see
+	// lineAttr); lineNo is the line being read and paraLine the one the
+	// open paragraph started on.
+	lines            bool
+	lineNo, paraLine int
+}
+
+// at is the attribute that says a block starts on line.
+func (c *qdocConv) at(line int) string {
+	if !c.lines || line <= 0 {
+		return ""
+	}
+	return ` ` + lineAttr + `="` + strconv.Itoa(line) + `"`
 }
 
 // parenDepth is how many more parentheses s opens than it closes.
@@ -407,12 +422,14 @@ func (c *qdocConv) flush() {
 	}
 	text := qdocInline(strings.Join(c.para, "\n"))
 	c.para = nil
+	line := c.paraLine
+	c.paraLine = 0
 
 	if n := len(c.stack); n > 0 && c.stack[n-1].inItem {
 		c.html.WriteString(text + "\n")
 		return
 	}
-	c.html.WriteString("<p>" + text + "</p>\n")
+	c.html.WriteString("<p" + c.at(line) + ">" + text + "</p>\n")
 }
 
 // closeDiv ends an open \note-style paragraph.
@@ -446,7 +463,7 @@ func (c *qdocConv) item(rest string) {
 			tag = "th"
 		}
 	}
-	c.html.WriteString("<" + tag + ">")
+	c.html.WriteString("<" + tag + c.at(c.lineNo) + ">")
 	if rest != "" {
 		c.para = append(c.para, rest)
 	}
@@ -524,6 +541,12 @@ func (c *qdocConv) line(raw string) {
 	if c.inComment || qdocOpensComment(raw) {
 		c.inComment = true
 		c.content(qdocBlankDelims(raw))
+	}
+	// A paragraph that this line opened starts on it.
+	if len(c.para) > 0 && c.paraLine == 0 {
+		c.paraLine = c.lineNo
+	} else if len(c.para) == 0 {
+		c.paraLine = 0
 	}
 
 	if closes {
@@ -610,10 +633,10 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		}
 	case name == "title":
 		c.flush()
-		c.html.WriteString("<h1>" + qdocInline(rest) + "</h1>\n")
+		c.html.WriteString("<h1" + c.at(c.lineNo) + ">" + qdocInline(rest) + "</h1>\n")
 	case name == "subtitle":
 		c.flush()
-		c.html.WriteString(`<h2 class="subtitle">` + qdocInline(rest) + "</h2>\n")
+		c.html.WriteString(`<h2 class="subtitle"` + c.at(c.lineNo) + `>` + qdocInline(rest) + "</h2>\n")
 	case name == "deprecated":
 		// `\deprecated [6.0] Use \l Foo instead.`: the version is markup,
 		// the replacement advice that may follow it is prose.
@@ -624,7 +647,7 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 	case strings.HasPrefix(name, "section") && len(name) == 8 && name[7] >= '1' && name[7] <= '4':
 		c.closeDiv()
 		level := string('1' + name[7] - '0')
-		c.html.WriteString("<h" + level + ">" + qdocInline(rest) + "</h" + level + ">\n")
+		c.html.WriteString("<h" + level + c.at(c.lineNo) + ">" + qdocInline(rest) + "</h" + level + ">\n")
 	case name == "list":
 		c.flush()
 		c.stack = append(c.stack, qdocContext{kind: "list"})
@@ -718,9 +741,10 @@ func qdocToHTML(content string) string { return qdocConvert(content, false) }
 // from a source file, so there is no `/*!` left to wait for.
 func qdocFragmentToHTML(content string) string { return qdocConvert(content, true) }
 
-func qdocConvert(content string, inComment bool) string {
-	conv := &qdocConv{inComment: inComment}
-	for _, line := range strings.Split(content, "\n") {
+func qdocConvert(content string, inComment bool, lines ...bool) string {
+	conv := &qdocConv{inComment: inComment, lines: len(lines) > 0 && lines[0]}
+	for i, line := range strings.Split(content, "\n") {
+		conv.lineNo = i + 1
 		conv.line(line)
 	}
 	conv.closeDiv()
@@ -737,17 +761,17 @@ func qdocConvert(content string, inComment bool) string {
 // shapes: a `/*!` still opens a comment where the file writes one. See #784.
 func (l *Linter) lintQDoc(f *core.File) error {
 	if f.RealExt == ".qdocinc" {
-		return l.lintQDocWith(f, qdocFragmentToHTML)
+		return l.lintQDocWith(f, true)
 	}
-	return l.lintQDocWith(f, qdocToHTML)
+	return l.lintQDocWith(f, false)
 }
 
 // lintQDocFragment lints one QDoc comment lifted out of a code file.
 func (l *Linter) lintQDocFragment(f *core.File) error {
-	return l.lintQDocWith(f, qdocFragmentToHTML)
+	return l.lintQDocWith(f, true)
 }
 
-func (l *Linter) lintQDocWith(f *core.File, convert func(string) string) error {
+func (l *Linter) lintQDocWith(f *core.File, inComment bool) error {
 	err := l.lintMetadata(f)
 	if err != nil {
 		return err
@@ -758,5 +782,7 @@ func (l *Linter) lintQDocWith(f *core.File, convert func(string) string) error {
 		return err
 	}
 
-	return l.lintHTMLTokens(f, []byte(convert(s)), 0)
+	// The lines are the file's only when nothing was rewritten before
+	// reading.
+	return l.lintHTMLTokens(f, []byte(qdocConvert(s, inComment, s == f.Content)), 0)
 }

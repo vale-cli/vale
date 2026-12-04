@@ -84,3 +84,30 @@ func TestTeXPlaces(t *testing.T) {
 		}
 	}
 }
+
+
+// A QDoc paragraph, heading and item say the line they start on.
+func TestQDocLines(t *testing.T) {
+	src := "/*!\n    \\page a.html\n    \\title One\n\n    A first paragraph\n    of two lines.\n\n" +
+		"    \\section1 Two\n    \\list\n    \\li An item\n    \\endlist\n\n    Last.\n*/\n"
+
+	if got := qdocToHTML(src); strings.Contains(got, lineAttr) {
+		t.Errorf("lines were written unasked:\n%s", got)
+	}
+
+	got := qdocConvert(src, false, true)
+	lines := strings.Split(src, "\n")
+	for _, text := range []string{"One", "A first", "Two", "An item", "Last."} {
+		line := 0
+		for i, l := range lines {
+			if strings.Contains(l, text) {
+				line = i + 1
+			}
+		}
+		i := strings.Index(got, text)
+		open := strings.LastIndex(got[:i], lineAttr)
+		if open < 0 || placesOf(t, got[open:i], lineAttr)[0] != line {
+			t.Errorf("%q is on line %d; the HTML:\n%s", text, line, got)
+		}
+	}
+}
