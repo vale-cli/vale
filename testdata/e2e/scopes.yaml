@@ -2491,3 +2491,67 @@ cases:
       test.md:3:7:M.Kept:'!' is the rule's own
       test.md:7:1:M.Word:say where '[Read more]' goes
       test.md:7:31:M.Word:say where '[here]' goes
+
+  - name: front-matter-and-footnotes-as-written
+    about: "`raw & frontmatter` is a page's front matter as written, with
+      the counts of a block: the empty lines under it, and whether it is
+      the last thing on the page. `raw & footnote.definition` is a
+      footnote's definition with the lines under it that are written
+      further in, and `raw & footnote.reference` each place one is
+      referred to: not in fenced code, and a definition with no text is
+      one all the same. A script on the whole page reads both as `spans`."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Under.yml: |
+        extends: metric
+        message: "a blank line after the front matter"
+        level: warning
+        scope: 'raw & frontmatter'
+        formula: blank_after
+        min: 1
+        condition: last == 0
+      styles/M/Empty.yml: |
+        extends: existence
+        message: "an empty footnote"
+        level: warning
+        nonword: true
+        scope: 'raw & footnote.definition'
+        tokens:
+          - '\A\[\^[^\]\s]+\]:[ \t]*\z'
+      styles/M/Ref.yml: |
+        extends: existence
+        message: "refers to '%s'"
+        level: warning
+        nonword: true
+        scope: 'raw & footnote.reference'
+        tokens:
+          - '\A[\s\S]+\z'
+      styles/M/Count.yml: |
+        extends: script
+        message: "counted"
+        level: warning
+        scope: raw
+        script: |
+          matches := []
+          d := 0
+          r := 0
+          for s in spans {
+            if s.kind == "footnote.definition" { d++ }
+            if s.kind == "footnote.reference" { r++ }
+          }
+          if d == 3 && r == 2 { matches = append(matches, {begin: 0, end: 1}) }
+      test.md: "---\ntitle: T\n---\nText[^a] and[^b].\n\n[^a]: one\n\n[^b]:\n    further in\n\n[^c]:\n\n```\n[^d]: code [^e]\n```\n"
+      alone.md: "---\ntitle: T\n---\n"
+    args: test.md alone.md
+    exit: 0
+    want: |
+      test.md:1:1:M.Count:counted
+      test.md:3:1:M.Under:a blank line after the front matter
+      test.md:4:5:M.Ref:refers to '[^a]'
+      test.md:4:13:M.Ref:refers to '[^b]'
+      test.md:11:1:M.Empty:an empty footnote

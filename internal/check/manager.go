@@ -580,6 +580,10 @@ func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) err
 		}
 	}
 
+	if s, ok := rule.(Script); ok && s.compiled != nil && slices.Contains(s.compiled.given, "spans") {
+		mgr.scopes[PageSpans] = struct{}{}
+	}
+
 	if rule.Fields().Extends == "sequence" || taggedPOS {
 		mgr.needsTagging = true
 	}

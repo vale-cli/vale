@@ -197,3 +197,30 @@ func lineMatch(text string, m map[string]interface{}) (int, int, bool) {
 	}
 	return begin, end, begin >= start && end >= begin && end <= len(text)
 }
+
+// FenceRanges is each block of fenced code in a page as written, from
+// where its opening fence starts to where its closing one ends, in bytes:
+// what a script reads as `fences`.
+func FenceRanges(scope string) [][2]int {
+	var out [][2]int
+	open, indent, opened := "", 0, 0
+	pos := 0
+	for line := range strings.SplitSeq(scope, "\n") {
+		if strings.Contains(line, "```") || strings.Contains(line, "~~~") {
+			if m := reScriptFence.FindStringSubmatch(line); m != nil {
+				switch {
+				case open == "":
+					open, indent, opened = m[2], len(m[1]), pos
+				case m[2][0] == open[0] && len(m[2]) >= len(open) && strings.TrimSpace(m[3]) == "" && len(m[1]) < indent+4:
+					open = ""
+					out = append(out, [2]int{opened, pos + len(line)})
+				}
+			}
+		}
+		pos += len(line) + 1
+	}
+	if open != "" {
+		out = append(out, [2]int{opened, len(scope)})
+	}
+	return out
+}

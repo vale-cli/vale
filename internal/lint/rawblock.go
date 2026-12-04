@@ -57,7 +57,10 @@ type placed struct {
 	src    string
 	starts []int
 	blocks []markupBlock
-	code   []codeSpan
+	// frontMatter is the page's front matter as written, where it has
+	// any: no block of the page, and read by `raw & frontmatter`.
+	frontMatter *markupBlock
+	code        []codeSpan
 	// marked is each emphasis the reader placed, by where it is in src.
 	marked []nlp.Inline
 	owned  []*owner
@@ -215,6 +218,26 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 					break
 				}
 			}
+		}
+	}
+
+	if frontMatterEnd > 0 {
+		// How it is laid out is what follows it: the empty lines under
+		// it, and whether anything is written after those.
+		after := 0
+		for n := frontMatterEnd + 1; n <= len(f.Lines) && strings.TrimRight(f.Lines[n-1], "\r\n") == ""; n++ {
+			after++
+		}
+		lay := &nlp.Layout{}
+		lay.Put(nlp.LayoutLine, 1)
+		lay.Put(nlp.LayoutLines, frontMatterEnd)
+		lay.Put(nlp.LayoutFirst, 1)
+		lay.Put(nlp.LayoutBlankAfter, after)
+		lay.Put(nlp.LayoutBlankAfterLine, frontMatterEnd)
+		lay.Put(nlp.LayoutLast, btoi(frontMatterEnd+after >= len(f.Lines)))
+		p.frontMatter = &markupBlock{
+			text:   strings.TrimRight(strings.Join(f.Lines[:frontMatterEnd], ""), "\r\n"),
+			layout: lay,
 		}
 	}
 
@@ -878,6 +901,23 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 		}
 	}
 	resolveLinks(p.blocks, inline)
+	if fm := p.frontMatter; fm != nil && l.readsSpan("frontmatter") {
+		blk := nlp.NewLinedBlock(src, fm.text, check.RawSpan+".frontmatter"+f.RealExt, -1)
+		blk.Offset = fm.offset
+		blk.Layout = fm.layout
+		if err := l.lintBlock(f, blk, len(f.Lines), 0, false); err != nil {
+			return err
+		}
+	}
+	if l.readsSpan("footnote") {
+		for _, in := range footnoteSpans(src) {
+			blk := nlp.NewLinedBlock(src, src[in.Begin:in.End], check.RawSpan+"."+in.Scope+f.RealExt, -1)
+			blk.Offset = in.Begin
+			if err := l.lintBlock(f, blk, len(f.Lines), 0, false); err != nil {
+				return err
+			}
+		}
+	}
 	for i, b := range p.blocks {
 		scope := check.RawBlock
 		for _, id := range strings.Fields(b.in) {
