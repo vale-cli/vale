@@ -185,6 +185,7 @@ func main() {
 	if err != nil {
 		handleError(err)
 	}
+	linter.SkipUnreadProse = true
 
 	if Flags.Cache && !config.Flags.Counts {
 		linter.Cache = openCache(config)

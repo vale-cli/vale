@@ -23,7 +23,9 @@ import (
 type Manager struct {
 	Config *core.Config
 
-	scopes       map[string]struct{}
+	scopes map[string]struct{}
+	// proseRules are the rules that read a file's prose: see ProseRules.
+	proseRules   []string
 	scopeRules   map[string][]string
 	docs         map[string]cascadia.Matcher
 	docTags      map[string][]string
@@ -169,6 +171,27 @@ func (mgr *Manager) Selections() []Selection {
 func (mgr *Manager) HasScope(scope string) bool {
 	_, found := mgr.scopes[scope]
 	return found
+}
+
+// ProseRules names the rules that read a file's prose: every rule but one
+// whose scopes all read the file as written (`raw`, alone or narrowed to
+// what its blocks hold) or its `meta` values.
+func (mgr *Manager) ProseRules() []string {
+	return mgr.proseRules
+}
+
+// readsProse reports whether a scope is of the prose a file is converted
+// to, and not of the file as written or of its `meta` values.
+func readsProse(s string) bool {
+	if narrowsRaw(s) {
+		return false
+	}
+	for _, base := range scopeBases(s) {
+		if base != "raw" && base != "meta" {
+			return true
+		}
+	}
+	return false
 }
 
 // RulesForScope names the rules whose scope asks for `scope` blocks.
@@ -508,7 +531,13 @@ func scopeBases(s string) []string {
 
 // registerCheck records a compiled rule and what it implies for the run.
 func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) error {
+	if len(rule.Fields().Scope) == 0 {
+		mgr.proseRules = append(mgr.proseRules, chkName)
+	}
 	for _, s := range rule.Fields().Scope {
+		if readsProse(s) && !core.StringInSlice(chkName, mgr.proseRules) {
+			mgr.proseRules = append(mgr.proseRules, chkName)
+		}
 		for _, base := range scopeBases(s) {
 			mgr.scopes[base] = struct{}{}
 			if !core.StringInSlice(chkName, mgr.scopeRules[base]) {

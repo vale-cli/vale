@@ -50,7 +50,9 @@ type walker struct {
 	// about, its occurrences in order and how many are already masked. A
 	// small context is cheaper to scan, and has no index.
 	index *suffixarray.Index
-	occ   map[string]*occurrences
+	// unindexed is the content the index is still to be built from.
+	unindexed string
+	occ       map[string]*occurrences
 
 	// nlOff and nlCount are where the last line count stopped and what it
 	// reached, so the next one counts from there rather than from the top.
@@ -141,6 +143,10 @@ type walker struct {
 	begin int
 	end   int
 
+	// lean is a walk nothing reads the prose of: the text is not looked
+	// for in the source, and so not masked out of it either.
+	lean bool
+
 	// ext holds the file extension of the current file.
 	ext string
 
@@ -179,7 +185,7 @@ func newWalker(f *core.File, raw []byte, offset int) *walker {
 		ext:     f.NormedExt,
 	}
 	if len(f.Content) >= indexMin {
-		w.index = suffixarray.New([]byte(f.Content))
+		w.unindexed = f.Content
 	}
 	return w
 }
@@ -192,6 +198,11 @@ func newWalker(f *core.File, raw []byte, offset int) *walker {
 // list.
 func (w *walker) first(needle string) int {
 	ctx := byteSlice2String(w.context)
+	if w.index == nil && w.unindexed != "" && needle != "" {
+		// Built when first searched: a lean walk never is.
+		w.index = suffixarray.New([]byte(w.unindexed))
+		w.unindexed = ""
+	}
 	if w.index == nil || needle == "" {
 		return strings.Index(ctx, needle)
 	}
@@ -277,9 +288,11 @@ func (w *walker) flush(text string) {
 }
 
 func (w *walker) reset() {
-	w.flush("")
-	for _, s := range w.queue {
-		w.update(s, html.TextToken)
+	if !w.lean {
+		w.flush("")
+		for _, s := range w.queue {
+			w.update(s, html.TextToken)
+		}
 	}
 	w.queue = []string{}
 	w.tagHistory = []string{}
@@ -717,6 +730,39 @@ func (w *walker) commentAt(txt string) int {
 	return off
 }
 
+// commentWritten is commentAt for a walk that masks nothing: the comment
+// is looked for as Markdown writes it, after `<!--`, and not in code,
+// where the same words are an example of one. A comment not found that
+// way is looked for as commentAt does.
+func (w *walker) commentWritten(txt string, p *placed) int {
+	if txt == "" {
+		return -1
+	}
+	ctx := w.getCtx()
+	for from := w.cmtCursor; from <= len(ctx); {
+		i := strings.Index(ctx[from:], txt)
+		if i < 0 {
+			break
+		}
+		off := from + i
+		from = off + 1
+		if !strings.HasSuffix(strings.TrimRight(ctx[:off], " \t\r\n"), "<!--") {
+			continue
+		}
+		open := strings.LastIndex(ctx[:off], "<!--")
+		line := sort.SearchInts(p.starts, open+1)
+		if line < len(p.owned) && p.owned[line] != nil && p.owned[line].code {
+			continue
+		}
+		if start := strings.LastIndexByte(ctx[:open], '\n') + 1; strings.Count(ctx[start:open], "`")%2 == 1 {
+			continue
+		}
+		w.cmtCursor = off + len(txt)
+		return off
+	}
+	return w.commentAt(txt)
+}
+
 // mapRun records that the run of text at `at` in the current block came from
 // `raw` in the source, if that can be found from where the last run ended.
 func (w *walker) mapRun(at int, raw string) {
@@ -978,6 +1024,9 @@ var proseRawText = map[string]bool{
 }
 
 func (w *walker) replaceToks(tok html.Token) {
+	if w.lean {
+		return
+	}
 	tags := core.StringInSlice(tok.Data, []string{
 		"img", "a", "p", "script", "h1", "h2", "h3", "h4", "h5", "h6", "span"})
 	// Anything still waiting belongs to an element that had no text of its own.

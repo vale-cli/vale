@@ -32,6 +32,13 @@ type Linter struct {
 	glob      *glob.Glob
 	nonGlobal bool
 
+	// SkipUnreadProse lets a Markdown file whose rules all read it as
+	// written (`raw`, a block of it, or `meta`) be linted without its
+	// prose being found in the source: nothing would read it. The file's
+	// summary and its prose blocks are then not built, so a caller that
+	// reads those after a lint (File.ComputeMetrics) leaves this off.
+	SkipUnreadProse bool
+
 	// BlockHook, when set, receives every block before its rules run.
 	BlockHook func(nlp.Block)
 
@@ -938,6 +945,21 @@ func (l *Linter) runsScoped(f *core.File, scope string) bool {
 		}
 	}
 	return false
+}
+
+// proseUnread reports whether no rule that runs on f reads its prose:
+// each reads the file, its blocks as written, or its `meta` values.
+func (l *Linter) proseUnread(f *core.File) bool {
+	if !l.SkipUnreadProse {
+		return false
+	}
+	rules := l.Manager.Rules()
+	for _, name := range l.Manager.ProseRules() {
+		if chk, ok := rules[name]; ok && l.shouldRun(name, f, chk) {
+			return false
+		}
+	}
+	return true
 }
 
 func (l *Linter) shouldRun(name string, f *core.File, chk check.Rule) bool {

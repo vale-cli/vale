@@ -143,6 +143,13 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 		walker = newWalker(f, raw, offset)
 	}
 	walker.ignore = skipClasses
+	// Nothing reads the prose: it is walked for its comments and its
+	// counts, and not found in the source. The content is the lines with
+	// some of them masked, a label or a fence's language, so a place in
+	// one is the same place in the other.
+	walker.lean = written != nil && markdownExts[f.NormedExt] && f.RealExt != ".mdx" &&
+		len(written.src) == len(f.Content) && l.proseUnread(f)
+	lean := walker.lean
 	for {
 		tokt, tok, txt := walker.walk()
 
@@ -284,8 +291,12 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				padComment = trailing
 			}
 			// Found before `update` masks it out of the context.
-			f.UpdateCommentsAt(txt, walker.commentAt(txt))
-			walker.update(txt, tokt)
+			if lean {
+				f.UpdateCommentsAt(txt, walker.commentWritten(txt, written))
+			} else {
+				f.UpdateCommentsAt(txt, walker.commentAt(txt))
+				walker.update(txt, tokt)
+			}
 		} else if tokt == html.TextToken {
 			skip = skip || shouldBeSkipped(walker.tagHistory, f.NormedExt)
 			// NOTE: We used to create a "temporary" context here to support
@@ -301,7 +312,9 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 			// Styles should still be able to support rules that require this
 			// (such as disallowing 'here' links) by using format-specific
 			// scopes (e.g., `text.md`).
-			walker.append(txt)
+			if !lean {
+				walker.append(txt)
+			}
 			// Text inside an active `vale off` region is excluded from the
 			// block entirely. The whole paragraph is linted at once (on the
 			// closing tag), by which point the `off` toggle has flipped back,
@@ -355,7 +368,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// Only a run that survived extraction unchanged can be mapped;
 				// `clean` may have prefixed a separator, which belongs to the
 				// block and not to the source.
-				if body := strings.TrimLeft(txt, " \n"); body == raw && authored {
+				if body := strings.TrimLeft(txt, " \n"); body == raw && authored && !lean {
 					walker.mapRun(buf.Len()+(len(txt)-len(body)), raw)
 				}
 				buf.WriteString(txt)
@@ -403,7 +416,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 
 		// An attribute's text belongs to the element that holds it: inside
 		// an ignored class, an image's alt text is skipped with the block.
-		if !skipClass && !walker.inIgnored() {
+		if !lean && !skipClass && !walker.inIgnored() {
 			if err := l.lintTags(f, walker, tok); err != nil {
 				return err
 			}
@@ -461,6 +474,9 @@ func (l *Linter) lintScope(f *core.File, state *walker, txt string) error {
 			}
 			metric := strings.TrimPrefix(scope, "text.")
 			f.Metrics[metric]++
+			if state.lean {
+				return nil
+			}
 
 			shift := len(txt)
 			txt = strings.TrimLeft(txt, " ")
@@ -502,6 +518,9 @@ func (l *Linter) lintScope(f *core.File, state *walker, txt string) error {
 	// summary so that readability metrics see all of a document's prose, but
 	// `paragraphs` means what the `paragraph` scope reaches -- this branch.
 	f.Metrics["paragraphs"]++
+	if state.lean {
+		return nil
+	}
 
 	// The space `clean` puts before inline content that opens the paragraph
 	// is not in the source; left on, it places the block wherever the text

@@ -2196,6 +2196,36 @@ cases:
       test.md:3:1:M.After:Put a blank line after this table.
       test.md:10:1:M.Indent:Indent a nested item by two spaces.
 
+  - name: raw-alone-still-hears-comments
+    about: "Where every rule reads the page as written, its prose is not
+      looked for in the source, and a comment's place is found as it is
+      written: after `<!--`, and not in a code block or a code span that
+      shows the same words."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Name.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: warning
+        ignorecase: true
+        scope: 'raw & ~code'
+        swap:
+          github: GitHub
+      test.md: "# On github\n\nWrite `<!-- vale off -->` to stop: github.\n\n```html\n<!-- vale off -->\n```\n\nStill on: github.\n\n<!-- vale off -->\n\nOff: github.\n\n<!-- vale on -->\n\nOn again: github.\n\n<!-- vale M.Name = NO -->\n\nNot this: github.\n\n<!-- vale M.Name = YES -->\n\nAnd this: github.\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:6:M.Name:Use 'GitHub' instead of 'github'.
+      test.md:3:36:M.Name:Use 'GitHub' instead of 'github'.
+      test.md:9:11:M.Name:Use 'GitHub' instead of 'github'.
+      test.md:17:11:M.Name:Use 'GitHub' instead of 'github'.
+      test.md:25:11:M.Name:Use 'GitHub' instead of 'github'.
+
   - name: raw-leaves-out-addresses-and-labels
     about: "`raw` beside nothing but what it leaves out reads the page's
       blocks too: `raw & ~url` matched nothing. `~label` leaves out the
