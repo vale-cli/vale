@@ -42,6 +42,13 @@ func isPunctOnly(s string) bool {
 // word character and something else. `_` is accepted explicitly on either side
 // because the pattern spells it out, and the ends of the string count.
 func literalNth(ctx, sub string, skip int) int {
+	return literalNthAfter(ctx, sub, skip, false)
+}
+
+// literalNthAfter is literalNth for a ctx that is the tail of a longer text
+// when cut is set, the text before it masked: a match at its start has a
+// mask before it, not the start of the text.
+func literalNthAfter(ctx, sub string, skip int, cut bool) int {
 	if sub == "" {
 		return -1
 	}
@@ -56,8 +63,12 @@ func literalNth(ctx, sub string, skip int) int {
 		}
 		at := i + j
 
-		if boundaryBefore(ctx, at, first) && boundaryAfter(ctx, at+len(sub), last) &&
-			!insideInlineMarkup(ctx, []int{at, at + len(sub)}) {
+		before := boundaryBefore(ctx, at, first)
+		if cut && at == 0 {
+			before = joinsWord(first)
+		}
+		if before && boundaryAfter(ctx, at+len(sub), last) &&
+			!insideInlineMarkupAfter(ctx, []int{at, at + len(sub)}, cut) {
 			if skip == 0 {
 				return at
 			}
@@ -148,9 +159,16 @@ func quoteTolerantPattern(s string) string {
 // NOTE: This is a workaround for #673. Ideally we'd handle it at the AST level
 // by ignoring inline code spans.
 func insideInlineMarkup(ctx string, fs []int) bool {
+	return insideInlineMarkupAfter(ctx, fs, false)
+}
+
+// insideInlineMarkupAfter is insideInlineMarkup for a ctx that is the tail
+// of a longer text when cut is set: its first character then has something
+// before it, as every character but a text's first does.
+func insideInlineMarkupAfter(ctx string, fs []int, cut bool) bool {
 	start := fs[0] - 1
 	end := fs[1] + 1
-	if start > 0 && (ctx[start] == '`' || ctx[start] == '-') {
+	if (start > 0 || cut && start == 0) && (ctx[start] == '`' || ctx[start] == '-') {
 		return true
 	} else if end < len(ctx) && (ctx[end] == '`' || ctx[end] == '-') &&
 		!unicode.IsSpace(rune(ctx[fs[1]])) {
@@ -282,14 +300,6 @@ func maskedOffset(ctx, masked string, at int) int {
 	return len(masked)
 }
 
-// located is positionOf with the match's byte index in the unmasked context.
-func located(ctx string, idx int, sub string, shift int) (int, string, int) {
-	if strings.HasPrefix(ctx[idx:], "_") {
-		idx++
-	}
-	return nlp.StrLen(ctx[:idx]) + 1, sub, idx + shift
-}
-
 // maskMatch masks the match at hit in ctx, rune for rune, or its first
 // occurrence when hit is not where it was found.
 func maskMatch(ctx, match string, hit int) string {
@@ -329,6 +339,12 @@ func initialPosition(ctx, txt string, a Alert) (int, string) {
 // locateMatch is initialPosition with the byte index of the match in ctx,
 // or -1 when the position was guessed rather than found.
 func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
+	return locateMatchIn(ctx, txt, a, at, nil)
+}
+
+// locateMatchIn is locateMatch with a count of the runes before a byte of
+// ctx, for a caller that keeps one; nil counts them from ctx's start.
+func locateMatchIn(ctx, txt string, a Alert, at int, runes func(int) int) (int, string, int) {
 	var idx int
 	var pat *regexp.Regexp
 
@@ -338,7 +354,20 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 		return 1, "", -1
 	}
 
-	offset := strings.Index(ctx, txt)
+	// The walker placed the block; trust that over an earlier copy of its
+	// text, which is what a repeated table header or heading is. Earlier
+	// alerts have masked their matches in the block, so the text is read
+	// through the mask. A `doc()` block joins several blocks with blank lines,
+	// so only its first needs to be found there. A block that is where the
+	// walker put it is not looked for: that search starts at the document's
+	// start, for every alert.
+	lead, _, _ := strings.Cut(txt, "\n\n")
+	placed := at >= 0 && at <= len(ctx) && throughMask(ctx[at:], lead)
+
+	offset := at
+	if !placed {
+		offset = strings.Index(ctx, txt)
+	}
 	if offset < 0 && isPunctOnly(a.Match) {
 		// `txt` may not appear verbatim in `ctx` when inline markup (e.g. a
 		// code span) was stripped during extraction. For a punctuation-only
@@ -350,29 +379,42 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 			offset = strings.Index(ctx, fields[0])
 		}
 	}
-	// The walker placed the block; trust that over an earlier copy of its
-	// text, which is what a repeated table header or heading is. Earlier
-	// alerts have masked their matches in the block, so the text is read
-	// through the mask. A `doc()` block joins several blocks with blank lines,
-	// so only its first needs to be found there.
-	lead, _, _ := strings.Cut(txt, "\n\n")
-	if at >= 0 && at <= len(ctx) && throughMask(ctx[at:], lead) {
-		offset = at
-	}
+	sub := strings.ToValidUTF8(a.Match, "")
 
-	// The prefix mask below maps rune to rune, so a prefix holding anything
-	// multi-byte comes back shorter; shift maps an index in the masked text
-	// back to ctx as given.
-	shift := 0
-	if offset >= 0 {
+	// Everything before the block is masked, so that the search starts at
+	// the block. A mask holds no match and joins no word, so the search
+	// runs over the text from the block on and says what it would have said
+	// of the masked whole: copying a document and reading the copy from its
+	// start, for every alert, is quadratic in a page's length. A match that
+	// could begin with a mask's own character is left to the copy.
+	given := ctx
+	cutAt, shift, cut := 0, 0, false
+	if first, _ := utf8.DecodeRuneInString(sub); offset > 0 && sub != "" && first != '@' && first != '\n' {
+		cutAt, cut = offset, true
+		ctx, offset = ctx[offset:], 0
+	} else if offset >= 0 {
+		// The prefix mask maps rune to rune, so a prefix holding anything
+		// multi-byte comes back shorter; shift maps an index in the masked
+		// text back to ctx as given.
 		masked, _ := Substitute(ctx, ctx[:offset], '@')
 		// The tail it leaves alone is what gives the block its new position.
 		offset = len(masked) - (len(ctx) - offset)
 		shift = len(ctx) - len(masked)
 		ctx = masked
 	}
-
-	sub := strings.ToValidUTF8(a.Match, "")
+	// found is located for a match at idx of the text searched.
+	found := func(idx int) (int, string, int) {
+		if strings.HasPrefix(ctx[idx:], "_") {
+			idx++
+		}
+		// A mask keeps the rune count, so the runes before the match are
+		// those before the same byte of the text as given.
+		hit := idx + shift + cutAt
+		if runes != nil {
+			return runes(hit) + 1, sub, hit
+		}
+		return nlp.StrLen(given[:hit]) + 1, sub, hit
+	}
 
 	// Where the block starts in `ctx`, and how far the pattern is already known
 	// to have nothing to match. The search above answers both at once. When it
@@ -397,13 +439,11 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 			if fs[1] < len(ctx) && ctx[fs[1]] == '_' {
 				fs[1]++
 			}
-			if !insideInlineMarkup(ctx, fs) {
-				return located(ctx, pos, sub, shift)
+			if !insideInlineMarkupAfter(ctx, fs, cut) {
+				return found(pos)
 			}
 		}
 	}
-
-	pat = regexp.MustCompile(`(?:^|\b|_)` + quoteTolerantPattern(sub) + `(?:_|\b|$)`)
 
 	// The match may be preceded, within its own block, by copies of its text;
 	// the search skips exactly that many acceptable candidates so a repeated
@@ -418,23 +458,46 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 	// A quote-free match is a plain literal, so the first candidate can be
 	// found without running the engine over the whole context.
 	if !strings.ContainsAny(sub, `'"`) {
-		if lit := literalNth(ctx, sub, skip); lit >= 0 {
-			return located(ctx, lit, sub, shift)
+		if lit := literalNthAfter(ctx, sub, skip, cut); lit >= 0 {
+			return found(lit)
 		}
 	}
 
-	fsi := pat.FindAllStringIndex(ctx, 1)
-	if len(fsi) > 0 && skip == 0 && !insideInlineMarkup(ctx, fsi[0]) {
-		return located(ctx, fsi[0][0], sub, shift)
+	// After a mask the text's start is no boundary of its own: only a word
+	// character there makes one, which is what `\b` asks at the start.
+	open := `(?:^|\b|_)`
+	if cut {
+		open = `(?:\b|_)`
 	}
-	if len(fsi) > 0 {
-		fsi = pat.FindAllStringIndex(ctx, -1)
+	var fsi [][]int
+	if tolerable(sub) {
+		// The same matches, found by sub's own text and not by trying the
+		// pattern at every byte.
+		search := newTolerant(ctx, sub, cut)
+		if first := search.next(0); first != nil {
+			if skip == 0 && !insideInlineMarkupAfter(ctx, first, cut) {
+				return found(first[0])
+			}
+			fsi = search.all()
+		}
+	} else {
+		pat = regexp.MustCompile(open + quoteTolerantPattern(sub) + `(?:_|\b|$)`)
+		fsi = pat.FindAllStringIndex(ctx, 1)
+		if len(fsi) > 0 && skip == 0 && !insideInlineMarkupAfter(ctx, fsi[0], cut) {
+			return found(fsi[0][0])
+		}
+		if len(fsi) > 0 {
+			fsi = pat.FindAllStringIndex(ctx, -1)
+		}
 	}
 	if len(fsi) == 0 {
 		idx = strings.Index(ctx, sub)
 		if idx < 0 {
 			// This should only happen if we're in a scope that contains inline
 			// markup (e.g., a sentence with code spans).
+			if cut {
+				ctx, _ = Substitute(given, given[:cutAt], '@')
+			}
 			p, g := guessLocation(ctx, txt, sub)
 			return p, g, -1
 		}
@@ -450,7 +513,7 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 		//
 		// TODO: What about `scope: raw`?
 		for _, fs := range fsi {
-			if insideInlineMarkup(ctx, fs) {
+			if insideInlineMarkupAfter(ctx, fs, cut) {
 				continue
 			}
 			if skip > 0 {
@@ -462,7 +525,7 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 		}
 	}
 
-	return located(ctx, idx, sub, shift)
+	return found(idx)
 }
 
 func guessLocation(ctx, sub, match string) (int, string) {

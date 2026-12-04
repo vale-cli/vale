@@ -67,7 +67,8 @@ type File struct {
 	// masked into ChkToCtx this block. An occurrence a prior alert consumed
 	// is gone from the context, so it must not widen a later alert's
 	// occurrence skip. Reset with ChkToCtx, in StartBlock.
-	chkMasked map[string]int
+	chkMasked  map[string]int
+	chkPending map[string]pendingMask
 
 	// sanShifts records, per line, where the sanitizer's apostrophe rewrites
 	// shortened the text, so spans can be mapped back to the file's bytes.
@@ -81,6 +82,8 @@ type File struct {
 	tags       map[string]*nlp.TokenCache // tagging shared by every rule, per model
 	lineIdx    []int                      // byte offset of each line start in lineIdxCtx
 	lineIdxCtx string                     // the context lineIdx was built from
+	ctxSums    []int                      // the runes of lineIdxCtx before each line
+	lineSums   []int                      // the runes of Lines before each line
 	simple     bool                       // -
 	Lookup     bool                       // -
 	MetaScope  string                     // extra scope context, e.g. a YAML key or comment
@@ -103,6 +106,13 @@ type File struct {
 	scopedSets map[string]map[string]bool
 }
 
+// pendingMask is a match to mask in a check's context: maskMatch's
+// arguments, kept until the mask is read.
+type pendingMask struct {
+	ctx, match string
+	hit        int
+}
+
 // lineStarts returns the byte offset at which each line of ctx begins.
 //
 // Locating an alert needs the number of newlines before it. Counting them per
@@ -122,7 +132,7 @@ func (f *File) lineStarts(ctx string) []int {
 		}
 	}
 
-	f.lineIdx, f.lineIdxCtx = starts, ctx
+	f.lineIdx, f.lineIdxCtx, f.ctxSums = starts, ctx, nil
 
 	return starts
 }
@@ -317,6 +327,7 @@ func (f *File) TokensWith(model, text string) ([]tag.Token, error) {
 func (f *File) StartBlock() {
 	f.ChkToCtx = make(map[string]string)
 	f.chkMasked = make(map[string]int)
+	clear(f.chkPending)
 }
 
 // MapAlertsToSource shifts and widens alert spans to account for the
@@ -419,6 +430,11 @@ func addTextMetrics(params map[string]interface{}, doc *summarize.Document) {
 // `at` is where `s` begins in `ctx`, or -1 when that is not known; it lets the
 // match be placed without searching for it.
 func (f *File) FindLoc(ctx, s string, pad, count int, a Alert, at int) (int, []int, int) {
+	return f.findLoc("", ctx, s, pad, count, a, at)
+}
+
+// findLoc is FindLoc for a ctx that is orig with matches masked, or orig.
+func (f *File) findLoc(orig, ctx, s string, pad, count int, a Alert, at int) (int, []int, int) {
 	var length int
 	var lines []string
 
@@ -428,7 +444,10 @@ func (f *File) FindLoc(ctx, s string, pad, count int, a Alert, at int) (int, []i
 	}
 	at = maskedOffset(given, ctx, at)
 
-	pos, substring, hit := locateMatch(ctx, s, a, at)
+	searched := ctx
+	pos, substring, hit := locateMatchIn(ctx, s, a, at, func(b int) int {
+		return f.runesBefore(orig, searched, b)
+	})
 	if pos < 0 {
 		// Shouldn't happen ...
 		return pos, []int{0, 0}, -1
@@ -440,7 +459,24 @@ func (f *File) FindLoc(ctx, s string, pad, count int, a Alert, at int) (int, []i
 
 	loc := a.Span
 	if f.Format == "markup" && !f.simple || f.Format == "fragment" {
+		// The file's own lines, whose lengths are counted once: walking
+		// them from the first for every alert is quadratic in the page.
 		lines = f.Lines
+		sums := f.lineRuneSums()
+		idx := sort.Search(len(lines), func(i int) bool { return sums[i+1] >= pos })
+		if idx == len(lines) {
+			return count, loc, hit
+		}
+		counter, length := sums[idx], sums[idx+1]-sums[idx]
+		loc[0] = (pos - counter) + pad
+		loc[1] = loc[0] + nlp.StrLen(substring) - 1
+		extent := length + pad
+		if loc[1] > extent {
+			loc[1] = extent
+		} else if loc[1] <= 0 {
+			loc[1] = 1
+		}
+		return count - (len(lines) - (idx + 1)), loc, hit
 	} else {
 		lines = strings.SplitAfter(ctx, "\n")
 	}
@@ -467,9 +503,17 @@ func (f *File) FindLoc(ctx, s string, pad, count int, a Alert, at int) (int, []i
 
 func (f *File) assignLoc(ctx string, blk nlp.Block, pad int, a Alert) (int, []int) {
 	loc := a.Span
-	for idx, l := range strings.SplitAfter(ctx, "\n") {
-		if loc[0] < 0 || loc[1] < 0 {
-			continue
+	if loc[0] < 0 || loc[1] < 0 {
+		return blk.Line + 1, a.Span
+	}
+	// Line by line as strings.SplitAfter would give them, without making
+	// the lines: this runs for every alert.
+	for idx, rest, last := 0, ctx, false; !last; idx++ {
+		l := rest
+		if i := strings.IndexByte(rest, '\n'); i >= 0 {
+			l, rest = rest[:i+1], rest[i+1:]
+		} else {
+			last = true
 		}
 		// NOTE: This fixes #473, but the real issue is that `blk.Line` is
 		// wrong. This seems related to `location.go#41`, but I'm not sure.
@@ -559,9 +603,45 @@ func spanAt(ctx string, col, begin, end int) []int {
 	return span
 }
 
+// lineRuneSums is the runes in the file's lines before each one, and after
+// the last.
+func (f *File) lineRuneSums() []int {
+	if len(f.lineSums) != len(f.Lines)+1 {
+		f.lineSums = make([]int, len(f.Lines)+1)
+		for i, l := range f.Lines {
+			f.lineSums[i+1] = f.lineSums[i] + nlp.StrLen(l)
+		}
+	}
+	return f.lineSums
+}
+
+// runesBefore counts the runes of ctx[:b], where ctx is orig or orig with
+// matches masked. A mask writes one byte for each rune, so a masked copy as
+// long as orig has orig's lines where orig has them, and the count is read
+// from orig's line index and the one line. Counting from the context's
+// start for every alert is quadratic in the page.
+func (f *File) runesBefore(orig, ctx string, b int) int {
+	if b > len(ctx) {
+		b = len(ctx)
+	}
+	if orig == "" || len(orig) != len(ctx) || b < 0 {
+		return nlp.StrLen(ctx[:b])
+	}
+	starts := f.lineStarts(orig)
+	if len(f.ctxSums) != len(starts) {
+		f.ctxSums = make([]int, len(starts))
+		for i := 1; i < len(starts); i++ {
+			f.ctxSums[i] = f.ctxSums[i-1] + nlp.StrLen(orig[starts[i-1]:starts[i]])
+		}
+	}
+	line := sort.Search(len(starts), func(i int) bool { return starts[i] > b }) - 1
+	return f.ctxSums[line] + nlp.StrLen(ctx[starts[line]:b])
+}
+
 // SetText updates the file's content, lines, and history.
 func (f *File) SetText(s string) {
 	f.Content = s
+	f.lineSums = nil
 	f.Lines = strings.SplitAfter(s, "\n")
 	f.history = map[string]int{}
 }
@@ -588,6 +668,11 @@ func (f *File) SetNormedExt(ext string) {
 // AddAlert calculates the in-text location of an Alert and adds it to a File.
 func (f *File) AddAlert(a Alert, blk nlp.Block, lines, pad int, lookup bool) {
 	ctx := blk.Context
+	if m, ok := f.chkPending[a.Check]; ok {
+		// The mask the check's last alert left to be made.
+		f.ChkToCtx[a.Check] = maskMatch(m.ctx, m.match, m.hit)
+		delete(f.chkPending, a.Check)
+	}
 	if old, ok := f.ChkToCtx[a.Check]; ok {
 		ctx = old
 	}
@@ -655,7 +740,7 @@ func (f *File) AddAlert(a Alert, blk nlp.Block, lines, pad int, lookup bool) {
 			if at < 0 && blk.Anchor > 0 {
 				at = maskedOffset(blk.Context, ctx, blk.Anchor)
 			}
-			a.Line, a.Span, hit = f.FindLoc(ctx, blk.Text, pad, lines, a, at)
+			a.Line, a.Span, hit = f.findLoc(blk.Context, ctx, blk.Text, pad, lines, a, at)
 		}
 	}
 
@@ -674,7 +759,13 @@ func (f *File) AddAlert(a Alert, blk nlp.Block, lines, pad int, lookup bool) {
 		// and skipping it avoids copying the whole context per alert, which
 		// dominated Vale's allocations.
 		if !a.HasByteOffsets {
-			f.ChkToCtx[a.Check] = maskMatch(ctx, a.Match, hit)
+			// The mask is a copy of the whole context, and only the check's
+			// next alert in this block reads it: it is made when that alert
+			// comes, which for most alerts is never.
+			if f.chkPending == nil {
+				f.chkPending = map[string]pendingMask{}
+			}
+			f.chkPending[a.Check] = pendingMask{ctx, a.Match, hit}
 			if f.chkMasked != nil {
 				f.chkMasked[a.Check+"\x00"+a.Match]++
 			}
