@@ -995,7 +995,22 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 	}
 	spans := codeSpans(text, table)
 	code := slices.Clone(spans)
-	spans = append(spans, mathSpans(text, code, table)...)
+	math := mathSpans(text, code, table)
+	if len(math) > 0 {
+		// Math holds nothing but itself: a backtick, a bracket or a tag
+		// between its dollar signs is part of it, as it is to a reader.
+		inMath := func(at int) bool {
+			for _, m := range math {
+				if at > m.Begin && at < m.End {
+					return true
+				}
+			}
+			return false
+		}
+		spans = slices.DeleteFunc(spans, func(in nlp.Inline) bool { return inMath(in.Begin) })
+		code = slices.Clone(spans)
+		spans = append(spans, math...)
+	}
 	if !strings.ContainsAny(text, "[<") {
 		if bare {
 			return bareURLs(text, spans)
@@ -1010,8 +1025,11 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 	for _, c := range code {
 		ends[c.Begin] = c.End
 	}
+	for _, m := range math {
+		ends[m.Begin] = m.End
+	}
 	past := func(i int) int {
-		if text[i] != '`' {
+		if text[i] != '`' && text[i] != '$' {
 			return i
 		}
 		if end, ok := ends[i]; ok {

@@ -151,6 +151,7 @@ func TestInlineSpans(t *testing.T) {
 		"a `[b](c)` [d](e)":             "code 2-10, url 14-17, link.inline 11-17",
 		"[![a](b)](c)":                  "url 9-12, link.inline 0-12, url 5-8, link.inline 2-8",
 		"a \\[b](c) and [d\n\ne](f)":    "",
+		"$a `b` [c](d) <e>$ and `f`":    "code 23-26, math 0-18",
 		"a $x_1$ and $$y$$ b":           "math 2-7, math 12-17",
 		"a \\$5 and $6":                 "",
 		"a `$x` and $y$ and `$`":        "code 2-6, code 19-22, math 11-14",
