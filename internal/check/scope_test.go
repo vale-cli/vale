@@ -199,6 +199,9 @@ func TestStandardSelector(t *testing.T) {
 		{`h2:contains(':is(')`, `h2:contains(':is(')`},
 		{`:is(:is(h1, h2), h3)`, `:not(:not(:not(:not(h1, h2)), h3))`},
 		{`section:has(> h2, > h3)`, `section:has(> h2, > h3)`},
+		{`:heading`, `:not(:not(h1, h2, h3, h4, h5, h6))`},
+		{`section > :heading:has(em)`, `section > :not(:not(h1, h2, h3, h4, h5, h6)):has(em)`},
+		{`h2:contains(":heading")`, `h2:contains(":heading")`},
 	} {
 		if got := standardSelector(tt.in); got != tt.want {
 			t.Errorf("standardSelector(%q) = %q, want %q", tt.in, got, tt.want)
@@ -233,6 +236,8 @@ func TestCompileSelectorLevel4(t *testing.T) {
 		{`section:is(:has(> h3), :has(> p + h2))`, []string{"b", "c"}},
 		{`section:where(:has(> h3), :has(> p + h2))`, []string{"b", "c"}},
 		{`section:has(> :is(h2, h3) + p)`, []string{"a", "b"}},
+		{`section:has(> :heading + p)`, []string{"a", "b"}},
+		{`section:has(> p + :heading)`, []string{"c"}},
 	} {
 		m, cErr := compileSelector(tt.sel)
 		if cErr != nil {

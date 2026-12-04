@@ -415,7 +415,16 @@ func SubjectTags(sel string) []string {
 			}
 			break
 		}
-		if end == start || end < len(part) && part[end] == '|' {
+		if end == start {
+			// No name: a group it must be one of says as much.
+			within := groupSubjects(part[start:])
+			if within == nil {
+				return nil
+			}
+			tags = append(tags, within...)
+			continue
+		}
+		if end < len(part) && part[end] == '|' {
 			return nil
 		}
 		tags = append(tags, strings.ToLower(part[start:end]))
@@ -423,9 +432,59 @@ func SubjectTags(sel string) []string {
 	return tags
 }
 
+// headingTags is what `:heading` matches, as a group.
+const headingTags = "h1, h2, h3, h4, h5, h6"
+
+// pseudoAt reports whether the pseudo-class name, `:heading`, is written at
+// i in sel, and not a longer name that starts with it.
+func pseudoAt(sel string, i int, name string) bool {
+	if len(sel)-i < len(name) || !strings.EqualFold(sel[i:i+len(name)], name) {
+		return false
+	}
+	if end := i + len(name); end < len(sel) {
+		c := sel[end]
+		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '(')
+	}
+	return true
+}
+
+// groupSubjects is the elements a compound with no name can match, by
+// name, when it opens with a group it must be one of: `:heading`, or
+// `:is(h2, section > h3)`. nil is any element.
+func groupSubjects(compound string) []string {
+	if pseudoAt(compound, 0, ":heading") {
+		return strings.Split(headingTags, ", ")
+	}
+	for _, name := range []string{":is(", ":where("} {
+		if len(compound) < len(name) || !strings.EqualFold(compound[:len(name)], name) {
+			continue
+		}
+		depth := 0
+		var quote rune
+		for i, r := range compound {
+			switch {
+			case quote != 0:
+				if r == quote {
+					quote = 0
+				}
+			case r == '"' || r == '\'':
+				quote = r
+			case r == '(' || r == '[':
+				depth++
+			case r == ')' || r == ']':
+				if depth--; depth == 0 {
+					return SubjectTags(compound[len(name):i])
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // standardSelector spells the parts of Selectors Level 4 that cascadia does
 // not parse in the parts it does.
 //
+// `:heading` is `:is(h1, h2, h3, h4, h5, h6)`, as Selectors Level 5 has it.
 // `:is(a, b)` and `:where(a, b)` match an element that matches any of the
 // group, which is `:not(:not(a, b))` exactly; they differ only in
 // specificity, which nothing here reads. The rewrite walks the selector
@@ -448,6 +507,12 @@ func standardSelector(sel string) string {
 		case r == '"' || r == '\'':
 			quote = r
 		case r == ':':
+			if pseudoAt(sel, i, ":heading") {
+				// Selectors Level 5: a heading of any level.
+				out.WriteString(":not(:not(" + headingTags + "))")
+				i += len(":heading")
+				goto next
+			}
 			for _, name := range []string{":is(", ":where("} {
 				if len(sel)-i >= len(name) && strings.EqualFold(sel[i:i+len(name)], name) {
 					out.WriteString(":not(:not(")
