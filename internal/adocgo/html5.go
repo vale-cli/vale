@@ -953,7 +953,13 @@ func (c *html5Converter) admonition(w *bytes.Buffer, node *Block) {
 	} else {
 		label = `<div class="title">` + node.Attributes["textlabel"] + "</div>"
 	}
-	w.WriteString("<div" + idAttr(node.ID) + ` class="admonitionblock ` + name + roleSuffix(node) + "\">\n<table>\n<tr>\n<td class=\"icon\">\n" + label + "\n</td>\n<td class=\"content\">\n" + titleElement)
+	// Vale: the label is text the page does not hold, so the content says
+	// the block's line again and is looked for from there.
+	content := "<td"
+	if node.Lineno > 0 && node.Document.sourceLines {
+		content += ` data-vale-line="` + strconv.Itoa(node.Lineno) + `"`
+	}
+	w.WriteString("<div" + idAttr(node.ID) + ` class="admonitionblock ` + name + roleSuffix(node) + "\">\n<table>\n<tr>\n<td class=\"icon\">\n" + label + "\n</td>\n" + content + " class=\"content\">\n" + titleElement)
 	node.writeContent(w)
 	w.WriteString("\n</td>\n</tr>\n</table>\n</div>")
 	return

@@ -20,9 +20,18 @@ type Reader struct {
 	// Vale: base is the lines of the file before this reader's first, for
 	// a reader whose lines are the file's in order, and untracked says the
 	// reader's are not. mark is the file's line at the last Mark, or 0.
-	base         int
-	untracked    bool
-	mark         int
+	base      int
+	untracked bool
+	mark      int
+	// Vale: titled is the file's line a block's title was read on, until
+	// the block it is written above takes it.
+	titled int
+	// Vale: peeked is the line each line put back by PeekLines was read
+	// on, by its place in lines, and shifted the line the last one read
+	// was on. A directive read on the way is not put back, so lineno runs
+	// ahead of those lines by it.
+	peeked       map[int]int
+	shifted      int
 	lookAhead    int
 	processLines bool
 	unescapeNext bool
@@ -111,6 +120,9 @@ func newReaderAt(lines []string, first int) *Reader {
 func (r *Reader) fileLine() int {
 	if r.untracked || len(r.includeStack) > 0 {
 		return 0
+	}
+	if at, ok := r.peeked[len(r.lines)-1]; ok {
+		return r.base + at
 	}
 	return r.base + r.lineno
 }
@@ -253,6 +265,7 @@ func (r *Reader) peek(direct bool) (string, bool) {
 func (r *Reader) PeekLines(num int, direct bool) []string {
 	oldLookAhead := r.lookAhead
 	var result []string
+	var at []int // Vale: the line each was read on
 	for i := 0; i < num; i++ {
 		var line string
 		var ok bool
@@ -263,6 +276,7 @@ func (r *Reader) PeekLines(num int, direct bool) []string {
 		}
 		if ok {
 			result = append(result, line)
+			at = append(at, r.shifted) // Vale
 		} else {
 			if direct {
 				r.lineno--
@@ -272,6 +286,15 @@ func (r *Reader) PeekLines(num int, direct bool) []string {
 	}
 	if len(result) > 0 {
 		r.UnshiftLines(result)
+		// Vale: a directive between them was read and is gone.
+		if !direct {
+			if r.peeked == nil {
+				r.peeked = map[int]int{}
+			}
+			for i, n := range at {
+				r.peeked[len(r.lines)-1-i] = n
+			}
+		}
 		if direct {
 			r.lookAhead = oldLookAhead
 		}
@@ -297,6 +320,12 @@ func (r *Reader) Advance() bool {
 func (r *Reader) Shift() { r.shift() }
 
 func (r *Reader) shift() (string, bool) {
+	// Vale: the line this one was read on, for PeekLines.
+	r.shifted = r.lineno
+	if at, ok := r.peeked[len(r.lines)-1]; ok {
+		r.shifted = at
+		delete(r.peeked, len(r.lines)-1)
+	}
 	r.lineno++
 	if r.lookAhead != 0 {
 		r.lookAhead--

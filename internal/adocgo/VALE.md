@@ -17,3 +17,10 @@ A change made here is marked `Vale:` where it is made, and listed below.
 - `document.go`, `html5.go`: `Options.SourceLines` puts that line on the
   block's element as `data-vale-line`. Off, the output is as it was.
   `vale_test.go` holds the lines.
+- `reader.go`, `parser.go`: a block with a title says the title's line
+  (`Reader.titled`), since the title is written above it and read first.
+- `html5.go`: an admonition's content cell says the block's line again:
+  the label before it is text the page does not hold.
+- `reader.go`: `PeekLines` remembers the line each line it puts back was
+  read on (`Reader.peeked`). A conditional directive read on the way is
+  not put back, and the count ran a line ahead of the paragraph before it.

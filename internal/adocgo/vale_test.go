@@ -31,3 +31,36 @@ func TestSourceLines(t *testing.T) {
 		t.Error("lines given without being asked for")
 	}
 }
+
+// A block says the line of the title written above it, an admonition's
+// content says its block's line after the label the page does not hold,
+// and a paragraph a conditional directive opens or closes keeps its line.
+func TestSourceLinesOfWhatIsWrittenAround(t *testing.T) {
+	for src, want := range map[string][]string{
+		"Before.\n\n.A title\nimage::x.png[alt]\n": {
+			`<div data-vale-line="3" class="imageblock">`,
+		},
+		"Before.\n\nNOTE: Said aside.\n": {
+			`<div data-vale-line="3" class="admonitionblock note">`,
+			`<td data-vale-line="3" class="content">`,
+		},
+		"A.\n\nifndef::x[]\nB.\nendif::x[]\n\nC.\n": {
+			`<div data-vale-line="4" class="paragraph">`,
+			`<div data-vale-line="7" class="paragraph">`,
+		},
+		"A.\n\n[#b]\n== B\n\nC.\n": {
+			`<div data-vale-line="4" class="sect1">`,
+			`<div data-vale-line="6" class="paragraph">`,
+		},
+	} {
+		out, err := Convert([]byte(src), Options{SourceLines: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range want {
+			if !strings.Contains(string(out), line) {
+				t.Errorf("%q: no %s in\n%s", src, line, out)
+			}
+		}
+	}
+}

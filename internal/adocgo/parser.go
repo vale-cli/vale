@@ -1009,6 +1009,11 @@ func nextBlock(reader *Reader, parent *Block, attributes map[string]string, opti
 		}
 	}
 	block.Lineno = markedAt // Vale
+	// Vale: a title is written above its block and read before it.
+	if t := reader.titled; t > 0 && t < markedAt && block.HasTitle() {
+		block.Lineno = t
+	}
+	reader.titled = 0
 	return block
 }
 
@@ -1256,6 +1261,7 @@ func initializeSection(reader *Reader, parent *Block, attributes map[string]stri
 	}
 	section := newSection(parent, sectLevel, true)
 	section.Lineno = titleAt // Vale
+	reader.titled = 0
 	section.ID = sectID
 	section.setTitle(sectTitle)
 	section.Sectname = sectName
@@ -1707,6 +1713,7 @@ func parseBlockMetadataLine(reader *Reader, document *Document, attributes map[s
 	} else if normal && c == '.' {
 		if m := blockTitleRx.Find(nextLine); m != nil {
 			attributes["title"] = m.Group(1)
+			reader.titled = reader.fileLine() // Vale
 			return true
 		}
 	} else if !normal || c == '/' {
