@@ -259,3 +259,22 @@ func TestCompileSelectorLevel4(t *testing.T) {
 		}
 	}
 }
+
+// `raw` is read a block at a time beside a `doc(...)` term, a span's
+// name, or a span it only leaves out.
+func TestNarrowsRaw(t *testing.T) {
+	for scope, want := range map[string]bool{
+		"raw":              false,
+		"raw & doc(h1)":    true,
+		"raw & code":       true,
+		"raw & ~url":       true,
+		"raw & ~link":      true,
+		"raw & ~heading":   false,
+		"heading & ~url":   false,
+		"raw & ~url & ~hr": true,
+	} {
+		if got := narrowsRaw(scope); got != want {
+			t.Errorf("narrowsRaw(%q) = %v, want %v", scope, got, want)
+		}
+	}
+}

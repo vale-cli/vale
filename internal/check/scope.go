@@ -176,6 +176,10 @@ func narrowsRaw(scope string) bool {
 		term := strings.TrimPrefix(strings.TrimSpace(part), "~")
 		if _, ok := docSelection(term); ok {
 			doc = true
+		} else if base, _, _ := strings.Cut(term, "."); term != strings.TrimSpace(part) && (inlineScopes[base] || rawInlineScopes[base]) {
+			// Leaving out what a block holds reads the blocks too:
+			// `raw & ~url` matched nothing as a scope over the file.
+			doc = true
 		} else if strings.TrimSpace(part) == "raw" {
 			raw = true
 		}
