@@ -2395,3 +2395,35 @@ cases:
       test.md:1:1:M.Named:named
       test.md:1:1:M.Outline:outlined
       test.md:5:1:M.Styled:a heading with code in it
+
+  - name: what-a-page-opens-with
+    about: "`:first-block` in `doc(...)` is the block a page opens with:
+      its first, after any front matter, and the heading itself where that
+      is a heading. A rule about how a page starts says so once, whether
+      or not the page has front matter."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Opens.yml: |
+        extends: existence
+        message: "open with a title"
+        level: warning
+        scope: 'raw & doc(:first-block:not(h1)::first-line)'
+      styles/M/Again.yml: |
+        extends: existence
+        message: "a second title"
+        level: warning
+        scope: 'raw & doc(section:has(> h1:first-block) ~ section > h1)'
+      titled.md: "---\ntitle: T\n---\n\n# One\n\nText.\n\n# Two\n"
+      plain.md: "Text first.\n\n# One\n\n# Two\n"
+      second.md: "---\ntitle: T\n---\n\n## Sub\n\nText.\n"
+    args: titled.md plain.md second.md
+    exit: 0
+    want: |
+      plain.md:1:1:M.Opens:open with a title
+      second.md:5:1:M.Opens:open with a title
+      titled.md:9:1:M.Again:a second title

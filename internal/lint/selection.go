@@ -2,6 +2,7 @@ package lint
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -55,6 +56,9 @@ func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool, inherit
 	}
 
 	wrapSections(doc)
+	if slices.ContainsFunc(sels, func(s check.Selection) bool { return s.Opens }) {
+		markFirstBlock(doc)
+	}
 	if quotes {
 		wrapQuotes(doc)
 	}
@@ -108,6 +112,55 @@ func markSelectionsTree(raw []byte, sels []check.Selection, quotes bool, inherit
 	}
 
 	return doc, nil
+}
+
+// markFirstBlock marks the block the page opens with, which `:first-block`
+// selects: the first element of the body that is not its front matter, or
+// the heading of the section that is.
+func markFirstBlock(doc *html.Node) {
+	element := func(n *html.Node) *html.Node {
+		for n != nil && n.Type != html.ElementNode {
+			n = n.NextSibling
+		}
+		return n
+	}
+	var body *html.Node
+	var find func(n *html.Node)
+	find = func(n *html.Node) {
+		for c := n.FirstChild; c != nil && body == nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && c.DataAtom == atom.Body {
+				body = c
+				return
+			}
+			if c.Type == html.ElementNode && c.DataAtom == atom.Html {
+				find(c)
+			}
+		}
+	}
+	find(doc)
+	if body == nil {
+		return
+	}
+	first := element(body.FirstChild)
+	if first != nil && slices.Contains(strings.Fields(attrOf(first, "class")), frontMatterClass) {
+		first = element(first.NextSibling)
+	}
+	if first != nil && first.DataAtom == atom.Section && first.Data == "section" {
+		first = element(first.FirstChild)
+	}
+	if first != nil {
+		first.Attr = append(first.Attr, html.Attribute{Key: check.FirstBlockAttr})
+	}
+}
+
+// attrOf is an element's attribute, or "".
+func attrOf(n *html.Node, key string) string {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val
+		}
+	}
+	return ""
 }
 
 // inAttr names every selection an element is in: its own and those of the

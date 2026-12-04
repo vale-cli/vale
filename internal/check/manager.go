@@ -30,6 +30,7 @@ type Manager struct {
 	docs         map[string]cascadia.Matcher
 	docTags      map[string][]string
 	docFirst     map[string]bool
+	docOpens     map[string]bool
 	rules        map[string]Rule
 	styles       []string
 	synced       map[string]bool // read on the first rule that fails to compile
@@ -48,6 +49,7 @@ func NewManager(config *core.Config) (*Manager, error) {
 		docs:       make(map[string]cascadia.Matcher),
 		docTags:    make(map[string][]string),
 		docFirst:   make(map[string]bool),
+		docOpens:   make(map[string]bool),
 	}
 
 	// Named scopes come before the rules that use them.
@@ -152,6 +154,9 @@ type Selection struct {
 	Sel cascadia.Matcher
 	// First is a `::first-line` selection: where the element opens.
 	First bool
+	// Opens is a selection that reads `:first-block`, which the tree
+	// has to have marked.
+	Opens bool
 	// Tags are the elements it can match, by name; nil is any.
 	Tags []string
 }
@@ -161,7 +166,7 @@ type Selection struct {
 func (mgr *Manager) Selections() []Selection {
 	found := make([]Selection, 0, len(mgr.docs))
 	for id, sel := range mgr.docs {
-		found = append(found, Selection{ID: id, Sel: sel, First: mgr.docFirst[id], Tags: mgr.docTags[id]})
+		found = append(found, Selection{ID: id, Sel: sel, First: mgr.docFirst[id], Opens: mgr.docOpens[id], Tags: mgr.docTags[id]})
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].ID < found[j].ID })
 	return found
@@ -558,6 +563,7 @@ func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) err
 			mgr.docs[id] = compiled
 			mgr.docTags[id] = SubjectTags(sel)
 			_, mgr.docFirst[id] = FirstLine(sel)
+			mgr.docOpens[id] = strings.Contains(standardSelector(sel), "["+FirstBlockAttr+"]")
 		}
 	}
 

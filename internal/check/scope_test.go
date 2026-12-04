@@ -200,6 +200,9 @@ func TestStandardSelector(t *testing.T) {
 		{`:is(:is(h1, h2), h3)`, `:not(:not(:not(:not(h1, h2)), h3))`},
 		{`section:has(> h2, > h3)`, `section:has(> h2, > h3)`},
 		{`:heading`, `:not(:not(h1, h2, h3, h4, h5, h6))`},
+		{`:first-block:not(h1)`, `[data-vale-first-block]:not(h1)`},
+		{`h1:first-block ~ p`, `h1[data-vale-first-block] ~ p`},
+		{`:first-blocks`, `:first-blocks`},
 		{`section > :heading:has(em)`, `section > :not(:not(h1, h2, h3, h4, h5, h6)):has(em)`},
 		{`h2:contains(":heading")`, `h2:contains(":heading")`},
 	} {

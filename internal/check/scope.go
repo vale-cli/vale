@@ -482,10 +482,17 @@ func groupSubjects(compound string) []string {
 	return nil
 }
 
+// FirstBlockAttr marks the block a page opens with, for `:first-block`.
+const FirstBlockAttr = "data-vale-first-block"
+
 // standardSelector spells the parts of Selectors Level 4 that cascadia does
 // not parse in the parts it does.
 //
 // `:heading` is `:is(h1, h2, h3, h4, h5, h6)`, as Selectors Level 5 has it.
+// `:first-block` is Vale's own: the block a page opens with, after any
+// front matter. A heading is wrapped with what follows it into a section,
+// and front matter is an element before the first block, so that the
+// selectors it stands for are four.
 // `:is(a, b)` and `:where(a, b)` match an element that matches any of the
 // group, which is `:not(:not(a, b))` exactly; they differ only in
 // specificity, which nothing here reads. The rewrite walks the selector
@@ -512,6 +519,13 @@ func standardSelector(sel string) string {
 				// Selectors Level 5: a heading of any level.
 				out.WriteString(":not(:not(" + headingTags + "))")
 				i += len(":heading")
+				goto next
+			}
+			if pseudoAt(sel, i, ":first-block") {
+				// What the page opens with: marked in the tree, which is
+				// where front matter and sections are known.
+				out.WriteString("[" + FirstBlockAttr + "]")
+				i += len(":first-block")
 				goto next
 			}
 			for _, name := range []string{":is(", ":where("} {
