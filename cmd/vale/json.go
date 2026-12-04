@@ -1,7 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"runtime"
+	"sort"
+	gosync "sync"
 
 	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -9,18 +14,95 @@ import (
 
 // PrintJSONAlerts prints Alerts in map[file.path][]Alert form.
 func PrintJSONAlerts(linted []*core.File) bool {
-	alertCount := 0
-	formatted := map[string][]core.Alert{}
+	out, failed := alertsJSON(linted)
+	os.Stdout.Write(append(out, '\n')) //nolint:errcheck // as fmt.Println was
+	return failed
+}
+
+// alertsJSON is each file's alerts under its path, as
+// json.MarshalIndent(map[string][]core.Alert, "", "  ") writes them, and
+// whether any is an error. Each file is written on its own, several at a
+// time: a large run's alerts took as long to write, one after another, as
+// a tenth of its linting.
+func alertsJSON(linted []*core.File) ([]byte, bool) {
+	type entry struct {
+		path  string
+		key   []byte
+		body  []byte
+		err   error
+		fails bool
+	}
+	// A path linted twice has its alerts joined, in the order given.
+	at := map[string]int{}
+	var alerts [][]core.Alert
+	var entries []*entry
 	for _, f := range linted {
-		for _, a := range f.SortedAlerts() {
-			if a.Severity == "error" {
-				alertCount++
-			}
-			formatted[f.Path] = append(formatted[f.Path], a)
+		sorted := f.SortedAlerts()
+		if len(sorted) == 0 {
+			continue
+		}
+		i, ok := at[f.Path]
+		if !ok {
+			i = len(entries)
+			at[f.Path] = i
+			entries = append(entries, &entry{path: f.Path})
+			alerts = append(alerts, nil)
+		}
+		if alerts[i] == nil {
+			alerts[i] = sorted
+		} else {
+			alerts[i] = append(alerts[i][:len(alerts[i]):len(alerts[i])], sorted...)
 		}
 	}
-	fmt.Println(getJSON(formatted))
-	return alertCount != 0
+
+	var wg gosync.WaitGroup
+	next := make(chan int)
+	for range min(runtime.GOMAXPROCS(0), len(entries)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				e := entries[i]
+				for _, a := range alerts[i] {
+					e.fails = e.fails || a.Severity == "error"
+				}
+				if e.key, e.err = json.Marshal(e.path); e.err == nil {
+					e.body, e.err = json.MarshalIndent(alerts[i], "  ", "  ")
+				}
+			}
+		}()
+	}
+	for i := range entries {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+
+	sort.Slice(entries, func(i, j int) bool { return entries[i].path < entries[j].path })
+	failed := false
+	size := 4
+	for _, e := range entries {
+		if e.err != nil {
+			return []byte(e.err.Error()), failed
+		}
+		failed = failed || e.fails
+		size += len(e.key) + len(e.body) + 6
+	}
+	if len(entries) == 0 {
+		return []byte("{}"), false
+	}
+	out := make([]byte, 0, size)
+	out = append(out, '{', '\n')
+	for i, e := range entries {
+		if i > 0 {
+			out = append(out, ',', '\n')
+		}
+		out = append(out, ' ', ' ')
+		out = append(out, e.key...)
+		out = append(out, ':', ' ')
+		out = append(out, e.body...)
+	}
+	return append(out, '\n', '}'), failed
 }
 
 // countAlerts tallies this run's alerts per enabled check, seeding every
