@@ -2306,3 +2306,44 @@ cases:
       test.adoc:5:7:M.Word:word 'functions'
       test.adoc:5:7:M.Em:emphasis 'functions'
       test.adoc:10:7:M.Word:word 'named'
+
+  - name: a-pair-of-markers-that-made-no-emphasis
+    about: "`raw & delimiter` is each pair of emphasis markers the parser left
+      as text, from the first to the second of a kind: `* like this *`. A
+      rule reads the pair and needs no pattern to find it. A marker in code,
+      in a link, in emphasis that was made, or that opens a list item is not
+      one of a pair, and in a table a pair is two markers in one cell.
+      `:heading` in `doc(...)` is a heading of any level."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Pair.yml: |
+        extends: existence
+        message: "pair '%s'"
+        level: warning
+        nonword: true
+        scope: 'raw & doc(p, li, table, :heading) & delimiter'
+        tokens:
+          - '\A[\s\S]+\z'
+      styles/M/Level.yml: |
+        extends: existence
+        message: "a heading"
+        level: warning
+        nonword: true
+        scope: 'raw & doc(:heading:has(code))'
+        tokens:
+          - '\A#+'
+      test.md: "# One `a` ** b **\n\nReal *emphasis* and * spaced * here, 2 * 3.\n\n- * an item, with * a star\n\nA [link * text](u), `a * b`, a **strong _ one _ here**, \\* and __ c __.\n\n| a | b |\n|---|---|\n| _ x | y _ |\n| _ z _ | 2 |\n\n### Three\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:1:M.Level:a heading
+      test.md:1:11:M.Pair:pair '** b **'
+      test.md:3:21:M.Pair:pair '* spaced *'
+      test.md:7:64:M.Pair:pair '__ c __'
+      test.md:12:3:M.Pair:pair '_ z _'
+

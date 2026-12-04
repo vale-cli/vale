@@ -131,6 +131,52 @@ func TestCodeSpans(t *testing.T) {
 	}
 }
 
+// A block as written says where its emphasis markers made no emphasis, in
+// pairs of a kind. What the block holds besides is given as the page's
+// reader gives it.
+func TestDelimiterSpans(t *testing.T) {
+	for _, tt := range []struct {
+		text  string
+		table bool
+		want  string
+	}{
+		{"a * b * c", false, "single 2-7"},
+		{"a * b", false, ""},
+		{"** a ** and __ b __", false, "double 0-7, double 12-19"},
+		{"*** a ***", false, "triple 0-9"},
+		{"_ a * b _ c *", false, "single 0-9, single 4-13"},
+		{"a * b * c * d * e", false, "single 2-7, single 10-15"},
+		{"* item * a * b", false, "single 7-12"},
+		{"> - * item * a * b", false, "single 11-16"},
+		{"1. * item * a", false, ""},
+		{"a \\* b * c * d", false, "single 7-12"},
+		{"`a * b` * c * d `*`", false, "single 8-13"},
+		{"$a * b$ * c", false, ""},
+		{"[a * b](c_d) * e_f", false, ""},
+		{"<b title=\"*\"> * c <!-- * --> d *", false, "single 14-32"},
+		{"a **** b ****", false, ""},
+		{"| _ a | b _ |\n| * c * | d |", true, "single 16-21"},
+		{"_ a | b _\n", false, "single 0-9"},
+	} {
+		held := inlineSpans(tt.text, tt.table)
+		var got []string
+		for _, in := range delimiterSpans(tt.text, held, tt.table) {
+			got = append(got, strings.TrimPrefix(in.Scope, "delimiter.")+" "+strconv.Itoa(in.Begin)+"-"+strconv.Itoa(in.End))
+		}
+		if strings.Join(got, ", ") != tt.want {
+			t.Errorf("%q: got %v, want %s", tt.text, got, tt.want)
+		}
+	}
+
+	// Emphasis that was made is the parser's to say.
+	text := "*a* * b * **c * d * e**"
+	held := []nlp.Inline{{Scope: "emphasis", Begin: 0, End: 3}, {Scope: "strong", Begin: 10, End: 23}}
+	got := delimiterSpans(text, held, false)
+	if len(got) != 1 || got[0].Begin != 4 || got[0].End != 9 {
+		t.Errorf("%q: got %v", text, got)
+	}
+}
+
 // A block as written says where its comments, links and tags are, and
 // where each link goes. What is written like a link and can't be one, an
 // address with a space in it, is text.

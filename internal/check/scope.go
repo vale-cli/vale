@@ -158,7 +158,8 @@ const RawBlock = "rawblock"
 const PageBlocks = "pageblocks"
 
 // RawSpan is the scope of one thing a block as written holds: a code span,
-// a link, where a link goes, a comment, a tag. A rule writes it as `raw`
+// a link, where a link goes, a comment, a tag, a pair of emphasis markers
+// that made no emphasis. A rule writes it as `raw`
 // beside the thing's name, `raw & code` or `raw & doc(p) & link.inline`,
 // and reads each one from its first character to its last, as written.
 const RawSpan = "rawspan"
@@ -206,7 +207,7 @@ func rawSpan(scope string) string {
 // rawSpanKind reports whether base names something a block as written
 // holds, which a rule beside `raw` reads on its own.
 func rawSpanKind(base string) bool {
-	return base == "code" || base == "link" || base == "emphasis" || base == "strong" || rawInlineScopes[base]
+	return base == "code" || base == "link" || base == "emphasis" || base == "strong" || base == "delimiter" || rawInlineScopes[base]
 }
 
 func rawSpanIn(scope string) string {

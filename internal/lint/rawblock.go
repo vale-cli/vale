@@ -854,6 +854,9 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 					inline[i] = append(inline[i], nlp.Inline{Scope: scope, Begin: in.Begin - b.offset, End: in.End - b.offset})
 				}
 			}
+			if l.readsSpan("delimiter") {
+				inline[i] = append(inline[i], delimiterSpans(b.text, inline[i], b.table)...)
+			}
 		}
 	}
 	resolveLinks(p.blocks, inline)
@@ -937,6 +940,113 @@ func codeSpans(text string, table bool) []nlp.Inline {
 		}
 	}
 	return spans
+}
+
+// delimiterSpans is where a block as written has emphasis markers that
+// made no emphasis, in pairs: each from a marker to the next of its kind,
+// as `delimiter.single` for `*` and `_`, `delimiter.double` for `**` and
+// `__`, and `delimiter.triple` for three. They are not named for what they
+// would have made: a rule that reads `emphasis` reads emphasis.
+//
+// A marker with space inside it opens and closes nothing, and stays in the
+// text: `* like this *`. Told apart from a star that multiplies only by
+// there being two, which is how a reader tells too. A rule reads the pair
+// with `raw & delimiter`, and sees both ends and what is between them.
+//
+// held is what else the block holds. A marker is none in code, math, a
+// tag, a comment, a link or an emphasis, the markers that made that one
+// among them; and neither is one a backslash escapes, nor the star that
+// opens a list item. In a table a pair is two markers in one cell.
+func delimiterSpans(text string, held []nlp.Inline, table bool) []nlp.Inline {
+	if !strings.ContainsAny(text, "*_") {
+		return nil
+	}
+	// skips is where what is held at a place ends.
+	var skips map[int]int
+	for _, in := range held {
+		switch kind, _, _ := strings.Cut(in.Scope, "."); kind {
+		case "code", "math", "url", "html", "comment", "label", "link", "emphasis", "strong":
+			if skips == nil {
+				skips = make(map[int]int, len(held))
+			}
+			if in.End > skips[in.Begin] {
+				skips[in.Begin] = in.End
+			}
+		}
+	}
+
+	var spans []nlp.Inline
+	// open is where the first marker of a pair is, by its character and
+	// how many of it there are; -1 is none.
+	none := [2][3]int{{-1, -1, -1}, {-1, -1, -1}}
+	open := none
+	names := [3]string{"delimiter.single", "delimiter.double", "delimiter.triple"}
+
+	n := len(text)
+	for i := 0; i < n; {
+		if end, ok := skips[i]; ok && end > i {
+			i = end
+			continue
+		}
+		switch c := text[i]; {
+		case c == '\\':
+			i += 2
+		case table && (c == '\n' || c == '|'):
+			// A cell ends what is open in it.
+			open = none
+			i++
+		case c == '*' || c == '_':
+			j := i
+			for j < n && text[j] == c {
+				j++
+			}
+			if run := j - i; run <= 3 && !(c == '*' && run == 1 && opensItem(text, i)) {
+				kind := 0
+				if c == '_' {
+					kind = 1
+				}
+				if first := open[kind][run-1]; first >= 0 {
+					spans = append(spans, nlp.Inline{Scope: names[run-1], Begin: first, End: j})
+					open[kind][run-1] = -1
+				} else {
+					open[kind][run-1] = i
+				}
+			}
+			i = j
+		default:
+			i++
+		}
+	}
+	return spans
+}
+
+// opensItem reports whether the star at i is a list item's: followed by
+// space, with nothing before it on its line but indentation, quote marks
+// and the markers of the items it is in, `- * item`.
+func opensItem(text string, i int) bool {
+	if i+1 >= len(text) || (text[i+1] != ' ' && text[i+1] != '\t') {
+		return false
+	}
+	start := strings.LastIndexByte(text[:i], '\n') + 1
+	for k := start; k < i; {
+		switch c := text[k]; {
+		case c == ' ' || c == '\t' || c == '>':
+			k++
+		case (c == '-' || c == '+' || c == '*') && (text[k+1] == ' ' || text[k+1] == '\t'):
+			k++
+		case c >= '0' && c <= '9':
+			for k < i && text[k] >= '0' && text[k] <= '9' {
+				k++
+			}
+			if k+1 > i || (text[k] != '.' && text[k] != ')') || (text[k+1] != ' ' && text[k+1] != '\t') {
+				return false
+			}
+			k++
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // outsideInline is the alerts a rule found in a block as written, without
