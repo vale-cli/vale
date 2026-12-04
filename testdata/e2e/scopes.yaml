@@ -2195,3 +2195,42 @@ cases:
     want: |
       test.md:3:1:M.After:Put a blank line after this table.
       test.md:10:1:M.Indent:Indent a nested item by two spaces.
+
+  - name: raw-leaves-out-addresses-and-labels
+    about: "`raw` beside nothing but what it leaves out reads the page's
+      blocks too: `raw & ~url` matched nothing. `~label` leaves out the
+      label a link refers to and the one it is defined under, `~info` a
+      fence's info string, and an address that is a link's text ends
+      where the text does. `after_front_matter` is 1 for the block the
+      front matter is written right above."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Name.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: warning
+        ignorecase: true
+        scope: 'raw & ~url & ~label & ~info'
+        swap:
+          github: GitHub
+      styles/M/Above.yml: |
+        extends: metric
+        message: "Put a blank line before a heading."
+        level: warning
+        scope: 'raw & doc(h1, h2)'
+        formula: blank_before
+        min: 1
+        condition: first == 0 || after_front_matter == 1
+      test.md: "---\nlayout: x\n---\n# On github\n\nSee [github][github] and [https://github.com/x](y) and <https://github.com>.\n\n```github\ngithub\n```\n\n[github]: https://github.com \"github\"\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:4:1:M.Above:Put a blank line before a heading.
+      test.md:4:6:M.Name:Use 'GitHub' instead of 'github'.
+      test.md:6:6:M.Name:Use 'GitHub' instead of 'github'.
+      test.md:9:1:M.Name:Use 'GitHub' instead of 'github'.

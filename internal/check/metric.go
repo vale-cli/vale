@@ -673,7 +673,7 @@ var reIdent = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 // formula may hold besides: none of them needs the block's prose read.
 var layoutNames = map[string]bool{
 	"line": true, "lines": true, "width": true, "indent": true,
-	"blank_before": true, "blank_after": true, "first": true, "last": true,
+	"blank_before": true, "blank_after": true, "first": true, "last": true, "after_front_matter": true,
 	"comment_before": true, "wrap": true, "width_line": true, "wrap_line": true,
 	"blank_after_line": true,
 	"item":             true, "number": true,

@@ -335,6 +335,8 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			// Front matter is not written on the page: what follows it is first.
 			"first": btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
 			"last":  btoi(last+after >= len(f.Lines)),
+			// For a rule that counts the front matter as written above it.
+			"after_front_matter": btoi(frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
 		}
 		return mb
 	}
