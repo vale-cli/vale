@@ -44,6 +44,8 @@ type Document struct {
 	Outline        Outline           // Outline is a Table Of Contents for the document and contains all sections (headline + content).
 	BufferSettings map[string]string // Settings contains all settings that were parsed from keywords.
 	Error          error
+	// Vale: whether a paragraph and a headline keep the line they start on.
+	lines bool
 }
 
 // Node represents a parsed node of the document.
@@ -124,6 +126,17 @@ func (d *Document) Write(w Writer) (out string, err error) {
 // Parse parses the input into an AST (and some other helpful fields like Outline).
 // To allow method chaining, errors are stored in document.Error rather than being returned.
 func (c *Configuration) Parse(input io.Reader, path string) (d *Document) {
+	return c.parse(input, path, false)
+}
+
+// ParseLines is Parse with each paragraph and headline keeping the line of
+// the input it starts on, 1-based (Vale). A document parsed on the way, a
+// macro's or a setup file's, keeps none: its lines are not the input's.
+func (c *Configuration) ParseLines(input io.Reader, path string) (d *Document) {
+	return c.parse(input, path, true)
+}
+
+func (c *Configuration) parse(input io.Reader, path string, lines bool) (d *Document) {
 	outlineSection := &Section{}
 	d = &Document{
 		Configuration:  c,
@@ -133,6 +146,7 @@ func (c *Configuration) Parse(input io.Reader, path string) (d *Document) {
 		Links:          map[string]string{},
 		Macros:         map[string]string{},
 		Path:           path,
+		lines:          lines,
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {

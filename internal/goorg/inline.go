@@ -267,7 +267,7 @@ func (d *Document) parseFootnoteReference(input string, start int) (int, Node) {
 		}
 		link := FootnoteLink{name, nil}
 		if definition != "" {
-			link.Definition = &FootnoteDefinition{name, []Node{Paragraph{d.parseInline(definition)}}, true}
+			link.Definition = &FootnoteDefinition{name, []Node{Paragraph{d.parseInline(definition), 0}}, true}
 		}
 		return len(m[0]), link
 	}

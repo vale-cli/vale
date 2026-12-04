@@ -6,7 +6,12 @@ import (
 	"strings"
 )
 
-type Paragraph struct{ Children []Node }
+type Paragraph struct {
+	Children []Node
+	// Vale: the line of the input it starts on, where that is kept; see
+	// ParseLines.
+	Line int
+}
 type HorizontalRule struct{}
 
 var horizontalRuleRegexp = regexp.MustCompile(`^(\s*)-{5,}\s*$`)
@@ -36,7 +41,15 @@ func (d *Document) parseParagraph(i int, parentStop stopFn) (int, Node) {
 		lines = append(lines, strings.Repeat(" ", int(lvl))+d.tokens[i].content)
 	}
 	consumed := i - start
-	return consumed, Paragraph{d.parseInline(strings.Join(lines, "\n"))}
+	// Vale: the tokens are the input's lines, in order.
+	line := 0
+	if d.lines {
+		// An empty line can open it; its text starts after.
+		for line = start; line < i-1 && d.tokens[line].content == ""; line++ {
+		}
+		line++
+	}
+	return consumed, Paragraph{d.parseInline(strings.Join(lines, "\n")), line}
 }
 
 func (d *Document) parseHorizontalRule(i int, parentStop stopFn) (int, Node) {

@@ -17,6 +17,8 @@ type ListItem struct {
 	Status   string
 	Value    string
 	Children []Node
+	// Vale: the line of the input it starts on; see ParseLines.
+	Line int
 }
 
 type DescriptiveListItem struct {
@@ -115,7 +117,12 @@ func (d *Document) parseListItem(l List, i int, parentStop stopFn) (int, Node) {
 	if l.Kind == "descriptive" {
 		return i - start, DescriptiveListItem{bullet, status, d.parseInline(dterm), nodes}
 	}
-	return i - start, ListItem{bullet, status, value, nodes}
+	// Vale: the line its bullet is on.
+	line := 0
+	if d.lines {
+		line = start + 1
+	}
+	return i - start, ListItem{bullet, status, value, nodes, line}
 }
 
 func (n List) String() string                { return String(n) }

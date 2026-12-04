@@ -5,6 +5,7 @@ package lint
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 
 	org "github.com/vale-cli/vale/v3/internal/goorg"
@@ -142,7 +143,17 @@ func (l *Linter) lintOrg(f *core.File) error {
 		return strings.Repeat("*", nlp.StrLen(m))
 	})
 
-	doc := orgConverter.Parse(strings.NewReader(s), f.Path)
+	// What is parsed has lines the file does not, a keyword set apart as
+	// verbatim text; each block says the file's line, where it has one.
+	to := lineMap(strings.Split(s, "\n"), strings.Split(old, "\n"))
+	writer.LineAttr = func(line int) string {
+		if line >= len(to) || to[line] <= 0 {
+			return ""
+		}
+		return ` ` + lineAttr + `="` + strconv.Itoa(to[line]) + `"`
+	}
+
+	doc := orgConverter.ParseLines(strings.NewReader(s), f.Path)
 	// We don't want to introduce any *new* content into our HTML,
 	// so we clear the outline.
 	doc.Outline.Children = nil

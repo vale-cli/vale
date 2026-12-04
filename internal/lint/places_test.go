@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	org "github.com/vale-cli/vale/v3/internal/goorg"
 )
 
 // placesOf reads, from converted HTML, where each element of the given tags
@@ -85,6 +87,40 @@ func TestTeXPlaces(t *testing.T) {
 	}
 }
 
+// An Org paragraph, headline and list item keep the line they start on.
+func TestOrgLines(t *testing.T) {
+	src := "* One\n\nA first paragraph\nof two lines.\n\n- an item\n\n  with a second paragraph\n\n** Two\nLast.\n"
+	writer := org.NewHTMLWriter()
+	writer.LineAttr = func(line int) string { return ` ` + lineAttr + `="` + strconv.Itoa(line) + `"` }
+	doc := org.New().ParseLines(strings.NewReader(src), "")
+	doc.Outline.Children = nil // no table of contents, as when linting
+	got, err := doc.Write(writer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(src, "\n")
+	for _, text := range []string{"One", "A first", "an item", "Two", "Last."} {
+		line := 0
+		for i, l := range lines {
+			if strings.Contains(l, text) {
+				line = i + 1
+			}
+		}
+		i := strings.Index(got, text)
+		open := strings.LastIndex(got[:i], lineAttr)
+		if open < 0 || len(placesOf(t, got[open:i], lineAttr)) == 0 || placesOf(t, got[open:i], lineAttr)[0] != line {
+			t.Errorf("%q is on line %d; the HTML before it:\n%s", text, line, got[:i])
+		}
+	}
+
+	plain, err := org.New().Parse(strings.NewReader(src), "").Write(org.NewHTMLWriter())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain, lineAttr) {
+		t.Errorf("lines were written unasked:\n%s", plain)
+	}
+}
 
 // A QDoc paragraph, heading and item say the line they start on.
 func TestQDocLines(t *testing.T) {

@@ -28,6 +28,8 @@ type Headline struct {
 	Title      []Node
 	Tags       []string
 	Children   []Node
+	// Vale: the line of the input it is written on; see ParseLines.
+	Line int
 }
 
 var headlineRegexp = regexp.MustCompile(`^([*]+)\s+(.*)`)
@@ -43,6 +45,9 @@ func lexHeadline(line string) (token, bool) {
 func (d *Document) parseHeadline(i int, parentStop stopFn) (int, Node) {
 	t, headline := d.tokens[i], Headline{}
 	headline.Lvl = len(t.matches[1])
+	if d.lines {
+		headline.Line = i + 1
+	}
 
 	headline.Index = d.addHeadline(&headline)
 

@@ -18,6 +18,9 @@ import (
 // HTMLWriter exports an org document into a html document.
 type HTMLWriter struct {
 	ExtendingWriter     Writer
+	// Vale: LineAttr, when set, is asked for an attribute to write on a
+	// paragraph or a headline that kept its line; see ParseLines.
+	LineAttr func(line int) string
 	HighlightCodeBlock  func(source, lang string, inline bool, params map[string]string) string
 	PrettyRelativeLinks bool
 	// TopLevelHLevel determines what HTML heading to use for a
@@ -290,7 +293,7 @@ func (w *HTMLWriter) WriteHeadline(h Headline) {
 	level := (h.Lvl - 1) + w.TopLevelHLevel
 
 	w.WriteString(fmt.Sprintf(`<div id="outline-container-%s" class="outline-%d">`, h.ID(), level) + "\n")
-	w.WriteString(fmt.Sprintf(`<h%d id="%s">`, level, h.ID()) + "\n")
+	w.WriteString(fmt.Sprintf(`<h%d id="%s"%s>`, level, h.ID(), w.lineAttr(h.Line)) + "\n")
 	if w.document.GetOption("todo") != "nil" && h.Status != "" {
 		w.WriteString(fmt.Sprintf(`<span class="todo status-%s">%s</span>`, strings.ToLower(h.Status), h.Status) + "\n")
 	}
@@ -458,7 +461,7 @@ func (w *HTMLWriter) WriteListItem(li ListItem) {
 	if li.Status != "" {
 		attributes += fmt.Sprintf(` class="%s"`, listItemStatuses[li.Status])
 	}
-	w.WriteString(fmt.Sprintf("<li%s>", attributes))
+	w.WriteString(fmt.Sprintf("<li%s%s>", attributes, w.lineAttr(li.Line)))
 	w.writeListItemContent(li.Children)
 	w.WriteString("</li>\n")
 }
@@ -500,9 +503,17 @@ func (w *HTMLWriter) WriteParagraph(p Paragraph) {
 	if len(p.Children) == 0 {
 		return
 	}
-	w.WriteString("<p>")
+	w.WriteString("<p" + w.lineAttr(p.Line) + ">")
 	WriteNodes(w, p.Children...)
 	w.WriteString("</p>\n")
+}
+
+// lineAttr is what LineAttr gives for a line that was kept (Vale).
+func (w *HTMLWriter) lineAttr(line int) string {
+	if w.LineAttr == nil || line <= 0 {
+		return ""
+	}
+	return w.LineAttr(line)
 }
 
 func (w *HTMLWriter) WriteExample(e Example) {
