@@ -13,6 +13,7 @@ type settings struct {
 	sourceURL       string
 	tocBacklinks    string // "entry", "top", "" (none)
 	footnoteBackl   bool
+	sourceLines     bool // Vale: see Options.SourceLines
 	sectnumXform    bool
 	stripComments   bool
 	stripClasses    []string

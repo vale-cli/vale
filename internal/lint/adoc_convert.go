@@ -14,10 +14,17 @@ import (
 // as an empty link: Asciidoctor otherwise invents text for it, the target's
 // title or `[refid]`, and none of that is prose to lint.
 func convertADoc(text string, attrs map[string]string) (string, error) {
+	return convertADocLines(text, attrs, false)
+}
+
+// convertADocLines is convertADoc with each block's line on it, when lines
+// is set: for a text whose lines are the file's.
+func convertADocLines(text string, attrs map[string]string, lines bool) (string, error) {
 	html, err := adocgo.Convert([]byte(text), adocgo.Options{
-		Attributes: adocOptions(attrs),
-		Safe:       adocgo.SafeSecure,
-		NoXrefText: true,
+		Attributes:  adocOptions(attrs),
+		Safe:        adocgo.SafeSecure,
+		NoXrefText:  true,
+		SourceLines: lines,
 	})
 	if err != nil {
 		return "", err

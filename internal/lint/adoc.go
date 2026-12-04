@@ -71,7 +71,9 @@ func (l *Linter) lintADoc(f *core.File) error {
 	}
 	s = adocSanitizer.Replace(s)
 
-	html, err := convertADoc(s, l.Manager.Config.Asciidoctor)
+	// What was converted is the file but for what ignore patterns and the
+	// like rewrote: its lines are the file's when it has as many.
+	html, err := convertADocLines(s, l.Manager.Config.Asciidoctor, strings.Count(s, "\n") == strings.Count(f.Content, "\n"))
 	if err != nil {
 		return core.NewE100(f.Path, err)
 	}

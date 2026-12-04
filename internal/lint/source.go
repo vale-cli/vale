@@ -31,6 +31,14 @@ const (
 // file, its markers included: `raw & emphasis` reads each one as written.
 const atAttr = "data-vale-at"
 
+// lineAttr is the line of the source a block element starts on, 1-based,
+// where the converter says: AsciiDoc's and reStructuredText's do. The
+// walker finds a block's text from where the last block's ended, and text
+// the converter made up, a table of contents or an admonition's title, is
+// found far ahead or not at all: without the line, every block after it
+// was behind the search and lost its place.
+const lineAttr = "data-vale-line"
+
 // markedAttr says, on a document, that its blocks were given their lines.
 const markedAttr = "data-vale-marked"
 

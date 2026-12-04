@@ -211,7 +211,33 @@ var quoteTags = map[string]quoteTag{
 // convertTo converts a block node into w (Ruby: node.convert).
 func (b *Block) convertTo(w *bytes.Buffer) {
 	b.Document.playbackAttributes(b.Attributes)
+	at := w.Len()
 	b.Document.conv.writeBlock(w, b)
+	if b.Lineno > 0 && b.Document.sourceLines {
+		markLine(w, at, b.Lineno)
+	}
+}
+
+// Vale: markLine puts the line a block starts on into the tag its output,
+// which begins at at, opens with.
+func markLine(w *bytes.Buffer, at, line int) {
+	out := w.Bytes()[at:]
+	if len(out) < 2 || out[0] != '<' {
+		return
+	}
+	end := 1
+	for end < len(out) && (out[end] >= 'a' && out[end] <= 'z' || out[end] >= '0' && out[end] <= '9') {
+		end++
+	}
+	if end == 1 || end == len(out) || out[end] != ' ' && out[end] != '>' {
+		return
+	}
+	rest := append([]byte(nil), out[end:]...)
+	w.Truncate(at + end)
+	w.WriteString(` data-vale-line="`)
+	w.WriteString(strconv.Itoa(line))
+	w.WriteByte('"')
+	w.Write(rest)
 }
 
 // convert converts a block node to a string.

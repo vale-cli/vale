@@ -38,6 +38,9 @@ type Block struct {
 	Numeral string
 	// Level is the section nesting level.
 	Level int
+	// Vale: Lineno is the line of the file the block starts on, 1-based,
+	// or 0 where the parser cannot say.
+	Lineno int
 	// ContentModel is one of "compound", "simple", "verbatim", "raw", "empty".
 	ContentModel string
 	// Lines holds the source lines of a leaf block.

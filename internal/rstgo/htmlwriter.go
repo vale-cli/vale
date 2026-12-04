@@ -441,6 +441,15 @@ func (t *htmlTranslator) appendTagCore(dst []byte, node *Node, tagname, suffix s
 	if len(classes) > 0 {
 		atts = append(atts, tagAttr{"class", ""})
 	}
+	// Vale: the line of the source the node was read from, when asked for.
+	if t.settings.sourceLines && node.hasLine && node.Line > 0 {
+		line := node.Line
+		if (node.Tag == "title" || node.Tag == "subtitle") && line > 1 {
+			// A title's line is its underline's.
+			line--
+		}
+		atts = append(atts, tagAttr{"data-vale-line", strconv.Itoa(line)})
+	}
 	// sort by attribute name
 	for i := 1; i < len(atts); i++ {
 		for j := i; j > 0 && atts[j].name < atts[j-1].name; j-- {

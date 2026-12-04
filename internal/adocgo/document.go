@@ -85,6 +85,7 @@ type Document struct {
 	attributesModified map[string]bool
 	headerAttributes   map[string]string
 	noXrefText         bool
+	sourceLines        bool // Vale: see Options.SourceLines
 	counters           map[string]string
 	maxAttrValueSize   int
 	parsed             bool
@@ -145,6 +146,10 @@ type Options struct {
 	// author wrote, and a reader of the output linting the author's words
 	// wants neither.
 	NoXrefText bool
+
+	// Vale: SourceLines puts on each block's element the line of the file
+	// the block starts on, as `data-vale-line`, where the parser knows it.
+	SourceLines bool
 }
 
 // Version is the version of Asciidoctor whose behaviour this package
@@ -168,6 +173,7 @@ func newDocument(opts Options) *Document {
 	doc.standalone = opts.Standalone
 	doc.Safe = opts.Safe
 	doc.noXrefText = opts.NoXrefText
+	doc.sourceLines = opts.SourceLines
 	ov := map[string]override{}
 	doc.attributeOverrides = ov
 	userAttrs := map[string]string{}

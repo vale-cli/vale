@@ -352,7 +352,7 @@ func newCell(column *Column, cellText string, spec *cellSpec) *Cell {
 		innerLines := strings.Split(cellText, "\n")
 		if len(innerLines) > 0 && strings.Contains(innerLines[0], "::") {
 			line1 := innerLines[0]
-			pr := &Reader{dir: ".", path: "<stdin>", lineno: 1, processLines: true, doc: doc}
+			pr := &Reader{dir: ".", path: "<stdin>", lineno: 1, processLines: true, doc: doc, untracked: true}
 			if doc.reader != nil {
 				pr.dir, pr.file, pr.path = doc.reader.dir, doc.reader.file, doc.reader.path
 			}

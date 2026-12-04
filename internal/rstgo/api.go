@@ -96,6 +96,9 @@ type Options struct {
 	NoFootnoteBacklinks bool
 	// NoSectionNumbering disables the "sectnum" directive.
 	NoSectionNumbering bool
+	// Vale: SourceLines puts on each element the line of the source its
+	// node was read from, as `data-vale-line`, where the node has one.
+	SourceLines bool
 	// StripComments removes comments from the document tree.
 	StripComments bool
 	// StripClasses / StripElementsWithClasses mirror --strip-class and
@@ -158,6 +161,7 @@ func (o *Options) settings() *settings {
 		sourceURL: o.SourceURL, title: o.Title,
 		tocBacklinks: "entry", footnoteBackl: !o.NoFootnoteBacklinks,
 		sectnumXform: !o.NoSectionNumbering, stripComments: o.StripComments,
+		sourceLines:  o.SourceLines,
 		stripClasses: o.StripClasses, stripElemsClass: o.StripElementsWithClasses,
 		reportLevel: 2, haltLevel: 4, languageCode: "en", autoIDPrefix: "%",
 		legacyIDs: true, fileInsertionEnabled: !o.NoFileInsertion,

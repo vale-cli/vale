@@ -15,7 +15,13 @@ import (
 var ErrNoConverter = errors.New("this build has no converter for the format")
 
 func (l *Linter) convertRST(_ string) (string, error) { return "", ErrNoConverter }
+func (l *Linter) convertRSTLines(_ string, _ bool) (string, error) {
+	return "", ErrNoConverter
+}
 
 func convertADoc(_ string, _ map[string]string) (string, error) { return "", ErrNoConverter }
+func convertADocLines(_ string, _ map[string]string, _ bool) (string, error) {
+	return "", ErrNoConverter
+}
 
 func (l *Linter) lintOrg(f *core.File) error { return core.NewE100(f.Path, ErrNoConverter) }

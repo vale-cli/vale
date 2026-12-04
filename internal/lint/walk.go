@@ -5,6 +5,7 @@ import (
 	"index/suffixarray"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -113,6 +114,9 @@ type walker struct {
 	// which places whole blocks and must not be moved by this.
 	spans     []nlp.Run
 	srcCursor int
+
+	// lineAt0 is where each line of the context begins, once anchor asks.
+	lineAt0 []int
 
 	// cmtCursor is how far the search for the next comment directive has
 	// gone. Comments arrive in document order but ahead of the block holding
@@ -653,6 +657,31 @@ func (w *walker) runs(shift, n int) []nlp.Run {
 		out = append(out, nlp.Run{At: lo - shift, Src: r.Src + (lo - r.At), N: hi - lo})
 	}
 	return out
+}
+
+// anchor moves the search for the next block's text to the start of the
+// line the converter read the block from. Text already read is masked, so
+// what is found from there is the block's own.
+func (w *walker) anchor(line string) {
+	if line == "" {
+		return
+	}
+	n, err := strconv.Atoi(line)
+	if err != nil || n < 1 {
+		return
+	}
+	if w.lineAt0 == nil {
+		w.lineAt0 = []int{0}
+		for i, b := range w.context {
+			if b == '\n' {
+				w.lineAt0 = append(w.lineAt0, i+1)
+			}
+		}
+	}
+	if n > len(w.lineAt0) {
+		return
+	}
+	w.cursor, w.srcCursor = w.lineAt0[n-1], w.lineAt0[n-1]
 }
 
 // locate returns where text begins in the context, advancing the cursor past

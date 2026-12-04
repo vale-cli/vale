@@ -57,7 +57,15 @@ func (l *Linter) rstOptions() rstgo.Options {
 
 // convertRST converts one document to the body of its HTML.
 func (l *Linter) convertRST(text string) (string, error) {
-	html, err := rstgo.Convert([]byte(text), l.rstOptions())
+	return l.convertRSTLines(text, false)
+}
+
+// convertRSTLines is convertRST with each block's line on it, when lines
+// is set: for a text whose lines are the file's.
+func (l *Linter) convertRSTLines(text string, lines bool) (string, error) {
+	opts := l.rstOptions()
+	opts.SourceLines = lines
+	html, err := rstgo.Convert([]byte(text), opts)
 	if err != nil {
 		return "", err
 	}

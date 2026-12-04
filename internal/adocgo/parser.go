@@ -560,6 +560,7 @@ func nextBlock(reader *Reader, parent *Block, attributes map[string]string, opti
 		}
 	}
 	reader.Mark()
+	markedAt := reader.mark // Vale
 	thisLine, _ := reader.ReadLine()
 	docAttrs := document.Attributes
 	style, hasStyle := attributes["$1"]
@@ -1007,6 +1008,7 @@ func nextBlock(reader *Reader, parent *Block, attributes map[string]string, opti
 			block.removeSub("callouts")
 		}
 	}
+	block.Lineno = markedAt // Vale
 	return block
 }
 
@@ -1101,7 +1103,8 @@ func buildBlock(blockContext, contentModel, terminator string, hasTerminator, in
 	} else if parseAs != "compound" {
 		lines = reader.ReadLinesUntil(readOpts{terminator: terminator, hasTerminator: true, skipProcessing: skipProcessing, context: blockContext}, nil)
 	} else {
-		blockReader = newReader(reader.ReadLinesUntil(readOpts{terminator: terminator, hasTerminator: true, skipProcessing: skipProcessing, context: blockContext}, nil))
+		first := reader.fileLine() // Vale
+		blockReader = newReaderAt(reader.ReadLinesUntil(readOpts{terminator: terminator, hasTerminator: true, skipProcessing: skipProcessing, context: blockContext}, nil), first)
 	}
 	switch contentModel {
 	case "verbatim":
@@ -1218,6 +1221,7 @@ func initializeSection(reader *Reader, parent *Block, attributes map[string]stri
 	if sectStyle == "" {
 		hasSectStyle = false
 	}
+	titleAt := reader.fileLine() // Vale
 	sectID, sectReftext, sectTitle, sectLevel, _ := parseSectionTitle(reader, document, attributes["id"])
 	var sectName string
 	sectSpecial, sectNumbered := false, false
@@ -1251,6 +1255,7 @@ func initializeSection(reader *Reader, parent *Block, attributes map[string]stri
 		attributes["reftext"] = sectReftext
 	}
 	section := newSection(parent, sectLevel, true)
+	section.Lineno = titleAt // Vale
 	section.ID = sectID
 	section.setTitle(sectTitle)
 	section.Sectname = sectName

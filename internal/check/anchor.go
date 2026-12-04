@@ -20,6 +20,9 @@ import (
 // Blocks carved out of markup hold text that has been stripped of its markup,
 // so their offsets do not address the original document; checking that the
 // text really sits where the offset claims is what keeps those out.
+// maxMarkup is the most markup, in bytes, a match is taken to span.
+const maxMarkup = 512
+
 func anchor(a *core.Alert, blk nlp.Block) {
 	if len(a.Span) != 2 {
 		return
@@ -57,6 +60,12 @@ func anchor(a *core.Alert, blk nlp.Block) {
 
 		from, to := blk.SourceOffset(lo), blk.SourceOffset(hi-1)
 		if from < 0 || to < from {
+			return
+		}
+		// Markup between a match's ends is a link's address or a role's
+		// name; ends this far apart are two runs of which one was mapped
+		// to another copy of its text, and the match is searched for.
+		if to-from > (hi-lo)+maxMarkup {
 			return
 		}
 		a.Span = []int{from, to + 1}

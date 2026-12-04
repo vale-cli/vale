@@ -9,4 +9,7 @@ that read it (they run in the module's own repository).
 
 A change made here is marked `Vale:` where it is made, and listed below.
 
-None yet.
+- `api.go`, `settings.go`, `htmlwriter.go`: `Options.SourceLines` puts the
+  line a node was read from on its element as `data-vale-line`; a title's
+  is its text's line, where Docutils keeps its underline's. Off, the output
+  is as it was. `vale_test.go` holds the lines.

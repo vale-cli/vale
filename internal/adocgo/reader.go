@@ -12,11 +12,17 @@ import (
 // Asciidoctor's Reader. When doc is set it also acts as the
 // PreprocessorReader, handling conditional and include directives.
 type Reader struct {
-	lines        []string // reversed: next line is last element
-	file         string
-	dir          string
-	path         string
-	lineno       int
+	lines  []string // reversed: next line is last element
+	file   string
+	dir    string
+	path   string
+	lineno int
+	// Vale: base is the lines of the file before this reader's first, for
+	// a reader whose lines are the file's in order, and untracked says the
+	// reader's are not. mark is the file's line at the last Mark, or 0.
+	base         int
+	untracked    bool
+	mark         int
 	lookAhead    int
 	processLines bool
 	unescapeNext bool
@@ -86,14 +92,34 @@ func reverseInPlace(lines []string) []string {
 }
 
 func newReader(lines []string) *Reader {
-	return &Reader{lines: reverseLines(lines), dir: ".", path: "<stdin>", lineno: 1, processLines: true}
+	return &Reader{lines: reverseLines(lines), dir: ".", path: "<stdin>", lineno: 1, processLines: true, untracked: true}
+}
+
+// Vale: newReaderAt is newReader for lines the file holds in order from
+// its line first, or from no known line when first is 0.
+func newReaderAt(lines []string, first int) *Reader {
+	r := newReader(lines)
+	if first > 0 {
+		r.base, r.untracked = first-1, false
+	}
+	return r
+}
+
+// Vale: fileLine is the line of the file the reader is at, 1-based, or 0
+// where that is not known: in an include, or in lines put together from
+// the file's.
+func (r *Reader) fileLine() int {
+	if r.untracked || len(r.includeStack) > 0 {
+		return 0
+	}
+	return r.base + r.lineno
 }
 
 // newListItemReader creates a reader over the lines collected for a list
 // item, preserving list continuation placeholders.
 func newListItemReader(lines []listLine) *Reader {
 	strs := make([]string, len(lines))
-	r := &Reader{dir: ".", path: "<stdin>", lineno: 1, processLines: true}
+	r := &Reader{dir: ".", path: "<stdin>", lineno: 1, processLines: true, untracked: true}
 	for i, l := range lines {
 		strs[len(lines)-1-i] = l.s
 		if l.marker && l.s == "" {
@@ -391,7 +417,7 @@ func (r *Reader) SkipLineComments() []string {
 }
 
 // Mark records the current position (used only for diagnostics upstream).
-func (r *Reader) Mark() {}
+func (r *Reader) Mark() { r.mark = r.fileLine() } // Vale: was a no-op
 
 // ReadLinesUntil reads lines until a terminating condition is met.
 func (r *Reader) ReadLinesUntil(o readOpts, breakFn func(string) bool) []string {

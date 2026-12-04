@@ -61,7 +61,9 @@ func (l *Linter) lintRST(f *core.File) error {
 		return err
 	}
 
-	html, err := l.convertRST(s)
+	// What was converted is the file but for what ignore patterns and the
+	// like rewrote: its lines are the file's when it has as many.
+	html, err := l.convertRSTLines(s, strings.Count(s, "\n") == strings.Count(f.Content, "\n"))
 	if err != nil {
 		return core.NewE100(f.Path, err)
 	}
