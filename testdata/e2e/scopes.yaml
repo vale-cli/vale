@@ -2264,3 +2264,35 @@ cases:
       test.md:4:6:M.Name:Use 'GitHub' instead of 'github'.
       test.md:6:6:M.Name:Use 'GitHub' instead of 'github'.
       test.md:9:1:M.Name:Use 'GitHub' instead of 'github'.
+
+  - name: a-made-up-id-and-an-earlier-copy-take-no-word
+    about: "A heading given no id gets one made of its words, `_parameters`
+      in AsciiDoc, and that is no text of the page's: masked as one, it took
+      the emphasised `_parameters_` out of the paragraph, and each word after
+      it was placed on a later copy of itself. An id the page writes is
+      still passed over."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.adoc]
+        BasedOnStyles = M
+      styles/M/Word.yml: |
+        extends: existence
+        message: "word '%s'"
+        level: warning
+        tokens:
+          - parameters
+          - functions?
+          - named
+      test.adoc: "=== Parameters\n\nWe define functions to have _parameters_, which\nare part of a function. It has parameters, and\nyour _functions_ do.\n\n[[named]]\n=== Other\n\nIt is named so.\n"
+    args: test.adoc
+    exit: 0
+    want: |
+      test.adoc:3:11:M.Word:word 'functions'
+      test.adoc:3:30:M.Word:word 'parameters'
+      test.adoc:4:15:M.Word:word 'function'
+      test.adoc:4:32:M.Word:word 'parameters'
+      test.adoc:5:7:M.Word:word 'functions'
+      test.adoc:10:7:M.Word:word 'named'

@@ -143,6 +143,8 @@ type walker struct {
 	// there must not be masked word by word, since its words land on prose
 	// elsewhere in the document. See #1218.
 	pending [][]string
+	// pendingID says which of them is an element's id; see subID.
+	pendingID []bool
 
 	begin int
 	end   int
@@ -274,8 +276,12 @@ func (w *walker) update(txt string, tokt html.TokenType) {
 // is dropped rather than masked, because the two are one run of source and
 // masking it twice consumes an occurrence that belongs to something else.
 func (w *walker) flush(text string) {
-	for _, forms := range w.pending {
+	for i, forms := range w.pending {
 		if core.StringInSlice(text, forms) {
+			continue
+		}
+		if i < len(w.pendingID) && w.pendingID[i] {
+			w.subID(forms[0])
 			continue
 		}
 		found := false
@@ -289,7 +295,61 @@ func (w *walker) flush(text string) {
 			w.update(forms[0], html.TextToken)
 		}
 	}
-	w.pending = nil
+	w.pending, w.pendingID = nil, nil
+}
+
+// subID masks an element's id where the source writes it as one: after the
+// `#`, bracket, quote or other mark that says so in its format.
+//
+// A converter makes up an id for a heading that was given none, out of the
+// heading's words: `_parameters` in AsciiDoc, `parameters` in
+// reStructuredText. Masked like any other attribute, at its first
+// occurrence, that took the same word out of the prose -- an emphasised
+// `_parameters_`, or the first plain `parameters` on the page -- and every
+// run after it in the paragraph was then looked for past where it is.
+func (w *walker) subID(id string) {
+	if id == "" {
+		return
+	}
+	ctx := byteSlice2String(w.context)
+	if w.first(id) < 0 {
+		return
+	}
+	if o := w.occ[id]; o != nil {
+		// A long page: the places it is written are already listed.
+		for _, at := range o.at[o.next:] {
+			if at > 0 && ctx[at:at+len(id)] == id && w.opensID(ctx, at) {
+				maskAt(w.context, at, id, '@')
+				return
+			}
+		}
+		return
+	}
+	for at := 0; at < len(ctx); at++ {
+		i := strings.Index(ctx[at:], id)
+		if i < 0 {
+			return
+		}
+		at += i
+		if at > 0 && w.opensID(ctx, at) {
+			maskAt(w.context, at, id, '@')
+			return
+		}
+	}
+}
+
+// opensID reports whether what is written before at introduces an id.
+func (w *walker) opensID(ctx string, at int) bool {
+	switch ctx[at-1] {
+	case '#', '[', '"', '\'', '=', '{', '<', ':':
+		return true
+	case '_':
+		// `.. _name:` and `_`name``; elsewhere it opens emphasis.
+		return w.ext == ".rst"
+	case ' ':
+		return w.ext == ".org" && strings.HasSuffix(ctx[:at], "CUSTOM_ID: ")
+	}
+	return false
 }
 
 func (w *walker) reset() {
@@ -1082,6 +1142,7 @@ func (w *walker) replaceToks(tok html.Token) {
 					}
 				}
 				w.pending = append(w.pending, forms)
+				w.pendingID = append(w.pendingID, a.Key == "id")
 			}
 		}
 	}
