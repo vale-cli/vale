@@ -200,3 +200,11 @@ func TestTeXNeverPanics(_ *testing.T) {
 		texToHTML(src[i:])
 	}
 }
+
+// What pandoc writes a code block as is code: none of it is prose.
+func TestTeXHighlightingIsCode(t *testing.T) {
+	got := texToHTML("Before.\n\n\\begin{Highlighting}[]\n\\KeywordTok{hidden}\n\\end{Highlighting}\n\nAfter.\n")
+	if strings.Contains(got, "hidden") || !strings.Contains(got, "<p>After.</p>") {
+		t.Errorf("Highlighting was read as prose:\n%s", got)
+	}
+}

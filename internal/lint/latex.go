@@ -115,7 +115,9 @@ var texRaw = map[string]bool{
 	"verbatim": true, "Verbatim": true, "BVerbatim": true, "LVerbatim": true,
 	"lstlisting": true, "minted": true, "alltt": true, "algorithmic": true,
 	"pycode": true, "luacode": true,
-	"comment": false, "filecontents": false, "tikzpicture": false,
+	// What pandoc writes a code block as.
+	"Highlighting": true,
+	"comment":      false, "filecontents": false, "tikzpicture": false,
 	"pgfpicture": false, "tikzcd": false, "forest": false,
 	"thebibliography": false, "axis": false,
 }
