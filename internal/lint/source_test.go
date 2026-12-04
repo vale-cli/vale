@@ -196,3 +196,14 @@ func TestResolveLinks(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
 	}
 }
+
+// A heading written right under front matter, with no empty line between,
+// is paired with its own line, and so is every line after it.
+func TestLineMapHeadingUnderFrontMatter(t *testing.T) {
+	written := strings.Split("---\ntitle: T\n---\n# T\n\nText.\n\nMore.", "\n")
+	parsed := strings.Split("\n```\ntitle: T\n```\n\n# T\n\nText.\n\nMore.", "\n")
+	to := lineMap(parsed, written)
+	if to[6] != 4 || to[8] != 6 || to[10] != 8 {
+		t.Fatalf("under front matter: %v", to)
+	}
+}

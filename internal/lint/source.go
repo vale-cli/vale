@@ -222,7 +222,10 @@ func lineMap(parsed, written []string) []int {
 	agree := func(i, j int) int {
 		n := 0
 		for k := 0; k < ahead && i+k < len(parsed) && j+k < len(written); k++ {
-			if parsed[i+k] == written[j+k] {
+			// An empty line pairs with any other, and says nothing: a
+			// heading written right under front matter had the lines
+			// after it placed two lines down.
+			if parsed[i+k] == written[j+k] && strings.TrimSpace(parsed[i+k]) != "" {
 				n++
 			}
 		}
