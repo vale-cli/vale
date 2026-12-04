@@ -2158,3 +2158,40 @@ cases:
       test.md:11:1:M.Indent:Indent a nested item by two spaces.
       test.md:14:1:M.Long:Break this line.
       test.md:16:1:M.Open:Close this fence.
+
+  - name: raw-blocks-table-ends-at-indented-row
+    about: "a table ends at the first row written four columns or more in
+      from where it starts: that line is no row, and nor is what follows
+      it. An item written after another's marker, as in `- - x`, is as far
+      in as its own marker, so `indent` is 2 for the one at depth 1."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Cells.yml: |
+        extends: metric
+        message: "This row has the wrong number of cells."
+        level: warning
+        scope: 'raw & doc(table)'
+        formula: row > 2 && cells != header_cells
+      styles/M/After.yml: |
+        extends: metric
+        message: "Put a blank line after this table."
+        level: warning
+        scope: 'raw & doc(table)'
+        formula: blank_after < 1 && last == 0
+      styles/M/Indent.yml: |
+        extends: metric
+        message: "Indent a nested item by two spaces."
+        level: warning
+        scope: 'raw & doc(ul > li::first-line)'
+        formula: indent != list_depth * 2
+      test.md: "| a | b |\n| - | - |\n| c | d |\n    | e |\ntext | f | g | h |\n\n- - one\n- two\n\n-  - three\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:3:1:M.After:Put a blank line after this table.
+      test.md:10:1:M.Indent:Indent a nested item by two spaces.

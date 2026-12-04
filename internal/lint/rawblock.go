@@ -65,6 +65,9 @@ type placed struct {
 	// itemAt is, for a line an ordered list's item opens on, which item of
 	// its list it is, from 1.
 	itemAt map[int]int
+	// inlineAt is, for a line an item opens on, how many items open on it
+	// before that one; listInlineAt the same for the line its list opens on.
+	inlineAt, listInlineAt map[int]int
 	// listAt is, for a line a list's item opens on, the lines its list's
 	// first and second items open on; the second is 0 in a list of one.
 	listAt map[int][2]int
@@ -138,6 +141,9 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		}
 	}
 	owned := p.owned
+	if markdownExts[f.NormedExt] {
+		endIndentedTables(f.Lines, owned)
+	}
 
 	starts := make([]int, len(f.Lines)+1)
 	for i, line := range f.Lines {
@@ -252,7 +258,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		listIndent, listStart, listSecond := 0, -1, -1
 		if at, ok := p.listAt[first]; ok {
 			opener := f.Lines[at[0]-1]
-			listIndent = indentOf(opener)
+			listIndent = indentAfter(opener, p.listInlineAt[first])
 			listStart = leadingNumber(opener)
 			if at[1] > 0 {
 				listSecond = leadingNumber(f.Lines[at[1]-1])
@@ -321,7 +327,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			"list_after_list": listAfterList,
 			// How many lines of front matter the page opens with.
 			"front_matter": frontMatterEnd,
-			"indent":       indentOf(head),
+			"indent":       indentAfter(head, p.inlineAt[first]),
 			"blank_before": before, "blank_after": after,
 			// What follows a block is reported where the block ends.
 			"blank_after_line": last,
@@ -425,7 +431,7 @@ func btoi(b bool) int {
 // ownedLines returns, for each line (1-based), the innermost element
 // written on it, or nil when no element says where it is.
 func ownedLines(tree *html.Node, n int) *placed {
-	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}, listAt: map[int][2]int{}, lists: map[int][3]int{}, shapeAt: map[int]itemShape{}}
+	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}, inlineAt: map[int]int{}, listInlineAt: map[int]int{}, listAt: map[int][2]int{}, lists: map[int][3]int{}, shapeAt: map[int]itemShape{}}
 	found := false
 
 	// Elements are visited outermost first, so the last to claim a line is
@@ -498,6 +504,16 @@ func ownedLines(tree *html.Node, n int) *placed {
 							opens[seen] = line
 						}
 						seen++
+					}
+					// An item written after another's marker, as in `- - x`,
+					// is as far in as its own marker.
+					if k := opensBefore(node, a); k > 0 {
+						p.inlineAt[a] = k
+					}
+					if first := firstItem(node.Parent); opens[0] > 0 && first != nil {
+						if k := opensBefore(first, opens[0]); k > 0 {
+							p.listInlineAt[a] = k
+						}
 					}
 					if opens[0] > 0 {
 						p.listAt[a] = opens
@@ -700,6 +716,53 @@ func indentOf(line string) int {
 		}
 	}
 	return len(rest) - len(strings.TrimLeft(rest, " \t"))
+}
+
+// reMarker is a list marker a line opens with, and the space after it.
+var reMarker = regexp.MustCompile(`^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+`)
+
+// indentAfter is how far in a line's text is once k list markers have
+// been read off it: where an item written after another's marker starts.
+func indentAfter(line string, k int) int {
+	at := 0
+	for ; k > 0; k-- {
+		m := reMarker.FindString(line[at:])
+		if m == "" {
+			return indentOf(line)
+		}
+		at += len(m)
+	}
+	if at == 0 {
+		return indentOf(line)
+	}
+	return at
+}
+
+// opensBefore is how many items open on a line before this one does: the
+// items it is inside that start on the line it starts on.
+func opensBefore(item *html.Node, line int) int {
+	k := 0
+	for up := item.Parent; up != nil; up = up.Parent {
+		if up.Type != html.ElementNode || up.Data != "li" {
+			continue
+		}
+		from, _, _ := strings.Cut(getAttribute(html.Token{Attr: up.Attr}, srcAttr), "-")
+		if at, err := strconv.Atoi(from); err != nil || at != line {
+			break
+		}
+		k++
+	}
+	return k
+}
+
+// firstItem is a list's first item.
+func firstItem(list *html.Node) *html.Node {
+	for c := list.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.Data == "li" {
+			return c
+		}
+	}
+	return nil
 }
 
 // reLeadingNumber is the number a line opens with, after its indentation
@@ -1305,4 +1368,37 @@ func linkTo(s string) int {
 		}
 	}
 	return after
+}
+
+// endIndentedTables ends a table at the first of its rows written four
+// columns or more in from where the table starts: that is no row, and a
+// reader that takes it for one goes on taking what follows it.
+func endIndentedTables(lines []string, owned []*owner) {
+	indent := func(line string) int {
+		n := 0
+		for _, c := range line {
+			switch c {
+			case ' ':
+				n++
+			case '\t':
+				n += 4 - n%4
+			default:
+				return n
+			}
+		}
+		return n
+	}
+	for i := 1; i <= len(lines); i++ {
+		o := owned[i]
+		if o == nil || !o.table || owned[i-1] == o {
+			continue
+		}
+		first := indent(lines[i-1])
+		cut := false
+		for j := i + 2; j <= len(lines) && owned[j] == o; j++ {
+			if cut = cut || indent(lines[j-1]) >= first+4; cut {
+				owned[j] = nil
+			}
+		}
+	}
 }
