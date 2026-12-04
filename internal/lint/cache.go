@@ -1,6 +1,8 @@
 package lint
 
 import (
+	"bufio"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/gob"
 	"encoding/hex"
@@ -30,13 +32,16 @@ type ResultCache struct {
 // none when there are none to read.
 func OpenCache(dir, digest string) *ResultCache {
 	c := &ResultCache{
-		path: filepath.Join(dir, digest+".gob"),
+		path: filepath.Join(dir, digest+".gob.gz"),
 		had:  map[[sha256.Size]byte][]kept{},
 		have: map[[sha256.Size]byte][]kept{},
 	}
 	if f, err := os.Open(c.path); err == nil {
 		defer f.Close()
-		if gob.NewDecoder(f).Decode(&c.had) != nil {
+		// Packed: an alert's rule, message and link are written out for
+		// each one, and a page of them is mostly the same few strings.
+		z, zerr := gzip.NewReader(bufio.NewReader(f))
+		if zerr != nil || gob.NewDecoder(z).Decode(&c.had) != nil {
 			c.had = map[[sha256.Size]byte][]kept{}
 		}
 	}
@@ -100,7 +105,15 @@ func (c *ResultCache) Save() error {
 	if err != nil {
 		return err
 	}
-	if err = gob.NewEncoder(tmp).Encode(c.have); err == nil {
+	out := bufio.NewWriter(tmp)
+	z, _ := gzip.NewWriterLevel(out, gzip.BestSpeed)
+	if err = gob.NewEncoder(z).Encode(c.have); err == nil {
+		err = z.Close()
+	}
+	if err == nil {
+		err = out.Flush()
+	}
+	if err == nil {
 		err = tmp.Close()
 	} else {
 		tmp.Close()
