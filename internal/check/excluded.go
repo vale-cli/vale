@@ -26,20 +26,28 @@ func outsideExcluded(blk nlp.Block, def Definition, matches [][]int) [][]int {
 	}
 	kept := matches[:0]
 	for _, m := range matches {
-		inside := false
-		if at, _, ok := blk.ByteSpan(m[0], m[1]); ok {
-			for _, in := range blk.Inline {
-				if StartsInside(in, at) && slices.Contains(excluded, inlineKind(in.Scope)) {
-					inside = true
-					break
-				}
-			}
-		}
-		if !inside {
+		at, _, ok := blk.ByteSpan(m[0], m[1])
+		if !ok || !startsInExcluded(blk, at, excluded) {
 			kept = append(kept, m)
 		}
 	}
 	return kept
+}
+
+// startsInExcluded reports whether a match at byte at of a block starts
+// inside an inline element of one of the kinds named.
+func startsInExcluded(blk nlp.Block, at int, excluded []string) bool {
+	inside := false
+	blk.InlineAround(at, func(in nlp.Inline) bool {
+		inside = StartsInside(in, at) && slices.Contains(excluded, inlineKind(in.Scope))
+		return !inside
+	})
+	return inside
+}
+
+// StartsInExcluded is startsInExcluded for a reader of alerts.
+func StartsInExcluded(blk nlp.Block, at int, excluded []string) bool {
+	return startsInExcluded(blk, at, excluded)
 }
 
 // inlineKind is what an inline element is, without what sort of one: a

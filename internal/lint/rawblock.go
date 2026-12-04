@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -827,6 +828,8 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 	}
 	src := p.src
 	inline := make([][]nlp.Inline, len(p.blocks))
+	// Every block asked every emphasis on the page whether it held it.
+	inOrder := sort.SliceIsSorted(p.marked, func(i, j int) bool { return p.marked[i].Begin < p.marked[j].Begin })
 	for i, b := range p.blocks {
 		if b.code {
 			// Code holds no spans but what a fence says of it, and the
@@ -834,7 +837,14 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 			inline[i] = bareURLs(b.text, fenceInfo(b.text))
 		} else {
 			inline[i] = inlineSpans(b.text, b.table)
-			for _, in := range p.marked {
+			marked := p.marked
+			if inOrder {
+				// Those that begin in the block, and no others.
+				lo := sort.Search(len(marked), func(k int) bool { return marked[k].Begin >= b.offset })
+				hi := sort.Search(len(marked), func(k int) bool { return marked[k].Begin > b.offset+len(b.text) })
+				marked = marked[lo:hi]
+			}
+			for _, in := range marked {
 				if in.Begin >= b.offset && in.End <= b.offset+len(b.text) {
 					scope := in.Scope
 					if wordAt(src, in.Begin-1) || wordAt(src, in.End) {
@@ -949,12 +959,7 @@ func outsideInline(alerts []core.Alert, blk nlp.Block, excluded []string) []core
 		inside := false
 		if len(span) == 2 {
 			if at, _, ok := blk.ByteSpan(span[0], span[1]); ok {
-				for _, in := range blk.Inline {
-					if check.StartsInside(in, at) && slices.Contains(excluded, strings.SplitN(in.Scope, ".", 2)[0]) {
-						inside = true
-						break
-					}
-				}
+				inside = check.StartsInExcluded(blk, at, excluded)
 			}
 		}
 		if !inside {

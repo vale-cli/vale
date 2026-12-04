@@ -68,6 +68,9 @@ type Block struct {
 
 	// summary is the block's document statistics, shared by its copies.
 	summary *summaryCache
+
+	// spans finds the inline elements around a place; see InlineAround.
+	spans *inlineIndex
 }
 
 // A Placed is a block of the page as written: what it is (`p`, `h2`, `li`,
@@ -233,7 +236,8 @@ func NewLinedBlock(ctx, txt, sel string, line int) Block {
 		Line:    line,
 		Offset:  offset,
 		runes:   &runeIndex{text: txt},
-		summary: &summaryCache{}}
+		summary: &summaryCache{},
+		spans:   &inlineIndex{}}
 }
 
 // at returns a copy of blk positioned at the given offset within its context.
