@@ -28,6 +28,10 @@ type Block struct {
 	// that is a single element carries none.
 	Metrics map[string]int
 
+	// Layout is how the block is laid out, where it is one of the page
+	// as written: nil for any other.
+	Layout *Layout
+
 	// Lower is Text lower-cased, for the literal prefilter that decides
 	// whether a rule's pattern can match at all. Computed once per block
 	// because every rule would otherwise repeat it.
@@ -79,7 +83,7 @@ type Block struct {
 type Placed struct {
 	Kind       string
 	Begin, End int
-	Counts     map[string]int
+	Counts     *Layout
 }
 
 // An Inline is a run of a block's Text that an inline element holds.

@@ -109,7 +109,7 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	// It starts at the first program run: most rules are answered without.
 	ctx := &lazyDeadline{}
 
-	_, laidOut := blk.Metrics["lines"]
+	laidOut := blk.Layout != nil
 	if laidOut && o.layout {
 		// A count and a comparison, which is nearly every layout rule, is
 		// answered from the block's counts as they are.
@@ -121,16 +121,16 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	var parameters map[string]interface{}
 	if laidOut && o.layout {
 		// A rule about how a block is laid out reads none of its prose.
-		parameters = make(map[string]interface{}, len(blk.Metrics)+len(variables)+2)
-		for k, v := range blk.Metrics {
-			parameters[k] = float64(v)
-		}
+		parameters = make(map[string]interface{}, 40+len(variables)+2)
+		blk.Layout.Each(func(k string, v int) { parameters[k] = float64(v) })
 	} else {
-		parameters = core.BlockMetrics(blk.Summarize(), blk.Metrics)
+		counts := blk.Metrics
+		if laidOut {
+			counts = blk.Layout.Map()
+		}
+		parameters = core.BlockMetrics(blk.Summarize(), counts)
 		if len(parameters) == 0 && laidOut {
-			for k, v := range blk.Metrics {
-				parameters[k] = float64(v)
-			}
+			blk.Layout.Each(func(k string, v int) { parameters[k] = float64(v) })
 		}
 	}
 	if len(parameters) == 0 {
@@ -216,7 +216,7 @@ func (o Metric) runLayout(blk nlp.Block) ([]core.Alert, bool) {
 		return found, true
 	}
 	value := func(name string) (float64, bool) {
-		if n, ok := blk.Metrics[name]; ok {
+		if n, ok := blk.Layout.Get(name); ok {
 			return float64(n), true
 		}
 		// A count the block doesn't have is none of them.
@@ -329,7 +329,7 @@ func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
 				if name == "header_cells" {
 					return float64(tableCells(strings.TrimRight(lines[0], "\r\n"))), true
 				}
-				if m, isLayout := blk.Metrics[name]; isLayout {
+				if m, isLayout := blk.Layout.Get(name); isLayout {
 					return float64(m), true
 				}
 				return 0, slices.Contains(variables, name)
@@ -451,15 +451,15 @@ func (o Metric) alert(blk nlp.Block, res interface{}) core.Alert {
 	a.Message, a.Description = formatMessages(o.Message, o.Description, shown)
 	// A count taken on one line of the block is reported on that line:
 	// the widest line, not the first of the paragraph it is in.
-	if at, placed := blk.Metrics[reIdent.FindString(o.Formula)+"_line"]; placed && blk.Offset >= 0 {
-		if from, inBlock := lineStart(blk.Text, at-blk.Metrics["line"]); inBlock {
+	if at, placed := blk.Layout.Get(reIdent.FindString(o.Formula) + "_line"); placed && blk.Offset >= 0 {
+		if from, inBlock := lineStart(blk.Text, at-blk.Layout.At(nlp.LayoutLine)); inBlock {
 			a.Span = []int{from, from + 1}
 			o.fixable(&a, blk, from, res)
 			if !a.HasByteOffsets {
 				anchor(&a, blk)
 			}
 		}
-	} else if _, laidOut := blk.Metrics["lines"]; laidOut && blk.Offset >= 0 && o.Action.Name != "" {
+	} else if blk.Layout != nil && blk.Offset >= 0 && o.Action.Name != "" {
 		// A block as written is reported where it opens, and fixed there.
 		a.Span = []int{0, 1}
 		o.fixable(&a, blk, 0, res)
@@ -488,7 +488,7 @@ func (o Metric) fixable(a *core.Alert, blk nlp.Block, from int, res interface{})
 		// with where a list's numbers all end in one column: ` 9.` above
 		// `10.` stays under it when it is renumbered.
 		aligned := shown
-		if pad := blk.Metrics["number_width"] - len(shown); pad > 0 && blk.Metrics["list_aligned"] == 1 {
+		if pad := blk.Layout.At(nlp.LayoutNumberWidth) - len(shown); pad > 0 && blk.Layout.At(nlp.LayoutListAligned) == 1 {
 			aligned = strings.Repeat(" ", pad) + shown
 		}
 		o.Action.Params = slices.Clone(o.Action.Params)

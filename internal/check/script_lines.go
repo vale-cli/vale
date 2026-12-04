@@ -143,7 +143,8 @@ func scriptBlock(p *program, blk nlp.Block, set map[string]tengo.Object) {
 				// Every count, so that one a block hasn't reads as 0.
 				m := make(map[string]tengo.Object, len(layoutNames)+3)
 				for count := range layoutNames {
-					m[count] = &tengo.Int{Value: int64(b.Counts[count])}
+					n, _ := b.Counts.Get(count)
+					m[count] = &tengo.Int{Value: int64(n)}
 				}
 				m["kind"] = &tengo.String{Value: b.Kind}
 				m["begin"] = &tengo.Int{Value: int64(b.Begin)}
@@ -162,7 +163,8 @@ func scriptBlock(p *program, blk nlp.Block, set map[string]tengo.Object) {
 			}
 			set[name] = &tengo.ImmutableArray{Value: spans}
 		case layoutNames[name] && !slices.Contains(scriptLineNames, name):
-			set[name] = &tengo.Int{Value: int64(blk.Metrics[name])}
+			n, _ := blk.Layout.Get(name)
+			set[name] = &tengo.Int{Value: int64(n)}
 		}
 	}
 }

@@ -31,7 +31,7 @@ type markupBlock struct {
 	offset int    // where it begins in the source
 	in     string // the selections it is in
 	// layout counts how the block is laid out, for `metric`.
-	layout map[string]int
+	layout *nlp.Layout
 }
 
 // An owner is a block written on some of the page's lines.
@@ -307,38 +307,54 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		if in, ok := p.lists[first]; ok {
 			listDepth, listBegin, listEnd = in[0], btoi(first == in[1]), btoi(last == in[2])
 		}
-		mb.layout = map[string]int{
-			"line": first, "lines": last - first + 1, "width": width,
-			"wrap": wrap, "width_line": widthAt, "wrap_line": wrapAt,
-			"item": p.itemAt[first], "number": leadingNumber(head),
-			// What the list this item is in opens with: its first item's
-			// indentation and number, and its second item's number.
-			"list_indent": listIndent, "list_start": listStart, "list_second": listSecond,
-			// How deep in lists the block is, from 0, or -1 outside one;
-			// and whether it opens or ends the outermost list it is in.
-			"list_depth": listDepth, "list_begin": listBegin, "list_end": listEnd,
-			"list_item": listItem, "list_loose": listLoose, "list_tight": listTight, "list_split": listSplit,
-			// Whether every item of the list ends its number in the same
-			// column, and how many digits this one's is written with.
-			"list_aligned": listAligned, "number_width": numberWidth(head),
-			// Whether each item of the list is one line, and how much
-			// space follows this one's marker.
-			"list_single": listSingle, "marker_space": markerSpace(head),
-			// Whether the item above this one ends with a list of its own.
-			"list_after_list": listAfterList,
-			// How many lines of front matter the page opens with.
-			"front_matter": frontMatterEnd,
-			"indent":       indentAfter(head, p.inlineAt[first]),
-			"blank_before": before, "blank_after": after,
-			// What follows a block is reported where the block ends.
-			"blank_after_line": last,
-			"comment_before":   comments,
-			// Front matter is not written on the page: what follows it is first.
-			"first": btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
-			"last":  btoi(last+after >= len(f.Lines)),
-			// For a rule that counts the front matter as written above it.
-			"after_front_matter": btoi(frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
-		}
+		lay := &nlp.Layout{}
+		mb.layout = lay
+		lay.Put(nlp.LayoutLine, first)
+		lay.Put(nlp.LayoutLines, last-first+1)
+		lay.Put(nlp.LayoutWidth, width)
+		lay.Put(nlp.LayoutWrap, wrap)
+		lay.Put(nlp.LayoutWidthLine, widthAt)
+		lay.Put(nlp.LayoutWrapLine, wrapAt)
+		lay.Put(nlp.LayoutItem, p.itemAt[first])
+		lay.Put(nlp.LayoutNumber, leadingNumber(head))
+		// What the list this item is in opens with: its first item's
+		// indentation and number, and its second item's number.
+		lay.Put(nlp.LayoutListIndent, listIndent)
+		lay.Put(nlp.LayoutListStart, listStart)
+		lay.Put(nlp.LayoutListSecond, listSecond)
+		// How deep in lists the block is, from 0, or -1 outside one;
+		// and whether it opens or ends the outermost list it is in.
+		lay.Put(nlp.LayoutListDepth, listDepth)
+		lay.Put(nlp.LayoutListBegin, listBegin)
+		lay.Put(nlp.LayoutListEnd, listEnd)
+		lay.Put(nlp.LayoutListItem, listItem)
+		lay.Put(nlp.LayoutListLoose, listLoose)
+		lay.Put(nlp.LayoutListTight, listTight)
+		lay.Put(nlp.LayoutListSplit, listSplit)
+		// Whether every item of the list ends its number in the same
+		// column, and how many digits this one's is written with.
+		lay.Put(nlp.LayoutListAligned, listAligned)
+		lay.Put(nlp.LayoutNumberWidth, numberWidth(head))
+		// Whether each item of the list is one line, and how much
+		// space follows this one's marker.
+		lay.Put(nlp.LayoutListSingle, listSingle)
+		lay.Put(nlp.LayoutMarkerSpace, markerSpace(head))
+		// Whether the item above this one ends with a list of its own.
+		lay.Put(nlp.LayoutListAfterList, listAfterList)
+		// How many lines of front matter the page opens with.
+		lay.Put(nlp.LayoutFrontMatter, frontMatterEnd)
+		lay.Put(nlp.LayoutIndent, indentAfter(head, p.inlineAt[first]))
+		lay.Put(nlp.LayoutBlankBefore, before)
+		lay.Put(nlp.LayoutBlankAfter, after)
+		// What follows a block is reported where the block ends.
+		lay.Put(nlp.LayoutBlankAfterLine, last)
+		lay.Put(nlp.LayoutCommentBefore, comments)
+		// Front matter is not written on the page: what follows it is first.
+		lay.Put(nlp.LayoutFirst, btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd))
+		lay.Put(nlp.LayoutLast, btoi(last+after >= len(f.Lines)))
+		// For a rule that counts the front matter as written above it.
+		lay.Put(nlp.LayoutAfterFrontMatter, btoi(frontMatterEnd > 0 && first-before-1 == frontMatterEnd))
+
 		return mb
 	}
 
@@ -399,7 +415,8 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		if o != nil && o.heading > 0 {
 			// A heading's level, and the level of the heading before it
 			// on the page: 0 for the page's first.
-			mb.layout["heading_level"], mb.layout["heading_prev"] = o.heading, prevHeading
+			mb.layout.Put(nlp.LayoutHeadingLevel, o.heading)
+			mb.layout.Put(nlp.LayoutHeadingPrev, prevHeading)
 			prevHeading = o.heading
 
 			// How many headings above it say the same: on the page, and
@@ -408,14 +425,15 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			for l := o.heading + 1; l <= 6; l++ {
 				beside[l] = map[string]int{}
 			}
-			mb.layout["heading_seen"], mb.layout["heading_seen_beside"] = above[said], beside[o.heading][said]
+			mb.layout.Put(nlp.LayoutHeadingSeen, above[said])
+			mb.layout.Put(nlp.LayoutHeadingSeenBeside, beside[o.heading][said])
 			above[said]++
 			beside[o.heading][said]++
 		}
 		if o != nil && o.fenced {
 			// Whether a fence is closed by a line of its own: one left open
 			// runs to the end of what holds it.
-			mb.layout["fence_closed"] = btoi(last > first && reFenceMark.MatchString(strings.TrimRight(f.Lines[last-1], "\r\n")))
+			mb.layout.Put(nlp.LayoutFenceClosed, btoi(last > first && reFenceMark.MatchString(strings.TrimRight(f.Lines[last-1], "\r\n"))))
 		}
 		blocks = append(blocks, mb)
 		first = last + 1
@@ -867,7 +885,7 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 		}
 		blk := nlp.NewLinedBlock(src, b.text, scope+f.RealExt, -1)
 		blk.Offset = b.offset
-		blk.Metrics = b.layout
+		blk.Layout = b.layout
 		blk.Inline = inline[i]
 		if err := l.lintBlock(f, blk, len(f.Lines), 0, false); err != nil {
 			return err
