@@ -72,8 +72,9 @@ var inlineScopes = map[string]bool{"link": true, "strong": true, "emphasis": tru
 
 // rawInlineScopes are what a block as written holds that a block of prose
 // has no trace of, and a scope beside `raw` may leave out: a comment, where
-// a link goes, a tag, math between dollar signs.
-var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true, "math": true, "info": true}
+// a link goes, a tag, math between dollar signs, a fence's info string,
+// the label a link is defined under or refers to.
+var rawInlineScopes = map[string]bool{"comment": true, "url": true, "html": true, "math": true, "info": true, "label": true}
 
 func NewSelector(value []string) Selector {
 	negated := false

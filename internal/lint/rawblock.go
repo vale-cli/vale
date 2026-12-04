@@ -1096,6 +1096,7 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 					if label == 1 {
 						kind = "link.collapsed"
 					}
+					add("label", end, end+label+1)
 					end += label + 1
 				}
 			case end < n && text[end] == ':' && text[i+1] != '^' && strings.Trim(text[strings.LastIndexByte(text[:i], '\n')+1:i], " \t>") == "":
@@ -1107,6 +1108,7 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 				}
 				// With nowhere to go it defines nothing: `[!NOTE]:`.
 				if strings.TrimSpace(line) != "" && linkTo(line) == len(line) {
+					add("label", i, shut+1)
 					add("url", end, end+1+len(line))
 					end += 1 + len(line)
 					kind = "link.definition"
@@ -1173,7 +1175,13 @@ func bareURLs(text string, spans []nlp.Inline) []nlp.Inline {
 		for _, in := range held {
 			// A link's text may be an address, and so may code: where a
 			// link goes is not one on its own.
-			if begin < in.End && end > in.Begin && !strings.HasPrefix(in.Scope, "link.") && in.Scope != "code" {
+			if begin < in.End && end > in.Begin && !strings.HasPrefix(in.Scope, "link.") && in.Scope != "code" && in.Scope != "label" {
+				if in.Scope == "url" && in.Begin > begin && text[in.Begin-1] == ']' {
+					// A link's text is an address: it ends where the
+					// text does, before where the link goes.
+					end = in.Begin - 1
+					continue
+				}
 				inside = true
 				break
 			}
