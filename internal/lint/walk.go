@@ -184,6 +184,7 @@ func newWalker(f *core.File, raw []byte, offset int) *walker {
 		z:       html.NewTokenizer(bytes.NewReader(raw)),
 		ext:     f.NormedExt,
 	}
+	f.SetLiveContext(w.context)
 	if len(f.Content) >= indexMin {
 		w.unindexed = f.Content
 	}

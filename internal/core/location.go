@@ -26,7 +26,7 @@ func isPunctOnly(s string) bool {
 // other checks) normalize `’` -> `'` etc. before matching, so the resulting
 // match must still be locatable in the original, un-normalized source. See
 // #1003.
-// literalNth finds the first occurrence of sub in ctx that the search pattern
+// literalNthAfter finds the first occurrence of sub in ctx that the search pattern
 // would accept, after skipping `skip` acceptable occurrences -- the match may
 // be preceded, within its own block, by that many copies of its text. A
 // candidate inside inline markup is neither counted nor returned; it is what
@@ -41,13 +41,10 @@ func isPunctOnly(s string) bool {
 // Boundary here means what `\b` means to the engine: a transition between a
 // word character and something else. `_` is accepted explicitly on either side
 // because the pattern spells it out, and the ends of the string count.
-func literalNth(ctx, sub string, skip int) int {
-	return literalNthAfter(ctx, sub, skip, false)
-}
-
-// literalNthAfter is literalNth for a ctx that is the tail of a longer text
-// when cut is set, the text before it masked: a match at its start has a
-// mask before it, not the start of the text.
+//
+// When cut is set, ctx is the tail of a longer text, the text before it
+// masked: a match at its start has a mask before it, not the start of the
+// text.
 func literalNthAfter(ctx, sub string, skip int, cut bool) int {
 	if sub == "" {
 		return -1
@@ -300,32 +297,6 @@ func maskedOffset(ctx, masked string, at int) int {
 	return len(masked)
 }
 
-// maskMatch masks the match at hit in ctx, rune for rune, or its first
-// occurrence when hit is not where it was found.
-func maskMatch(ctx, match string, hit int) string {
-	end := hit + len(match)
-	if hit >= 0 && hit <= len(ctx) && strings.Contains(match, "\n") &&
-		(end > len(ctx) || ctx[hit:end] != match) {
-		// A wrapped match reads past the source's indentation or quote
-		// markers, so the text at hit is longer than the match.
-		pat := regexp.MustCompile(`^` + quoteTolerantPattern(match))
-		if fs := pat.FindStringIndex(ctx[hit:]); fs != nil {
-			end = hit + fs[1]
-			match = ctx[hit:end]
-		}
-	}
-	if hit < 0 || end > len(ctx) || ctx[hit:end] != match {
-		masked, _ := Substitute(ctx, match, '#')
-		return masked
-	}
-	return ctx[:hit] + strings.Map(func(r rune) rune {
-		if r != '\n' {
-			return '#'
-		}
-		return r
-	}, match) + ctx[end:]
-}
-
 // initialPosition calculates the position of a match (given by the location in
 // the reference document, `loc`) in the source document (`ctx`).
 //
@@ -342,9 +313,16 @@ func locateMatch(ctx, txt string, a Alert, at int) (int, string, int) {
 	return locateMatchIn(ctx, txt, a, at, nil)
 }
 
-// locateMatchIn is locateMatch with a count of the runes before a byte of
-// ctx, for a caller that keeps one; nil counts them from ctx's start.
-func locateMatchIn(ctx, txt string, a Alert, at int, runes func(int) int) (int, string, int) {
+// located is what a caller that keeps an index of ctx answers from it:
+// the runes before a byte of ctx, and where a block's text is in it.
+type located struct {
+	runes func(int) int
+	index func(txt string) int
+}
+
+// locateMatchIn is locateMatch for a caller with an index of ctx; with
+// none, ctx is read from its start.
+func locateMatchIn(ctx, txt string, a Alert, at int, known *located) (int, string, int) {
 	var idx int
 	var pat *regexp.Regexp
 
@@ -365,7 +343,9 @@ func locateMatchIn(ctx, txt string, a Alert, at int, runes func(int) int) (int, 
 	placed := at >= 0 && at <= len(ctx) && throughMask(ctx[at:], lead)
 
 	offset := at
-	if !placed {
+	if !placed && known != nil {
+		offset = known.index(txt)
+	} else if !placed {
 		offset = strings.Index(ctx, txt)
 	}
 	if offset < 0 && isPunctOnly(a.Match) {
@@ -410,8 +390,8 @@ func locateMatchIn(ctx, txt string, a Alert, at int, runes func(int) int) (int, 
 		// A mask keeps the rune count, so the runes before the match are
 		// those before the same byte of the text as given.
 		hit := idx + shift + cutAt
-		if runes != nil {
-			return runes(hit) + 1, sub, hit
+		if known != nil {
+			return known.runes(hit) + 1, sub, hit
 		}
 		return nlp.StrLen(given[:hit]) + 1, sub, hit
 	}

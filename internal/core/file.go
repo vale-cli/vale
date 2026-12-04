@@ -70,6 +70,16 @@ type File struct {
 	chkMasked  map[string]int
 	chkPending map[string]pendingMask
 
+	// The context that may be written to, each check's masks in it for this
+	// block, and the check whose masks are written there now.
+	liveCtx   []byte
+	liveMasks map[string][]liveMask
+	liveShown string
+
+	// What blockIndex last found: the context, the block's text, and where.
+	blockIn, blockTxt string
+	blockAt           int
+
 	// sanShifts records, per line, where the sanitizer's apostrophe rewrites
 	// shortened the text, so spans can be mapped back to the file's bytes.
 	sanShifts  map[int][]shift
@@ -328,6 +338,7 @@ func (f *File) StartBlock() {
 	f.ChkToCtx = make(map[string]string)
 	f.chkMasked = make(map[string]int)
 	clear(f.chkPending)
+	clear(f.liveMasks)
 }
 
 // MapAlertsToSource shifts and widens alert spans to account for the
@@ -445,8 +456,9 @@ func (f *File) findLoc(orig, ctx, s string, pad, count int, a Alert, at int) (in
 	at = maskedOffset(given, ctx, at)
 
 	searched := ctx
-	pos, substring, hit := locateMatchIn(ctx, s, a, at, func(b int) int {
-		return f.runesBefore(orig, searched, b)
+	pos, substring, hit := locateMatchIn(ctx, s, a, at, &located{
+		runes: func(b int) int { return f.runesBefore(orig, searched, b) },
+		index: func(txt string) int { return f.blockIndex(orig, searched, txt) },
 	})
 	if pos < 0 {
 		// Shouldn't happen ...
@@ -467,19 +479,18 @@ func (f *File) findLoc(orig, ctx, s string, pad, count int, a Alert, at int) (in
 		if idx == len(lines) {
 			return count, loc, hit
 		}
-		counter, length := sums[idx], sums[idx+1]-sums[idx]
+		counter, width := sums[idx], sums[idx+1]-sums[idx]
 		loc[0] = (pos - counter) + pad
 		loc[1] = loc[0] + nlp.StrLen(substring) - 1
-		extent := length + pad
+		extent := width + pad
 		if loc[1] > extent {
 			loc[1] = extent
 		} else if loc[1] <= 0 {
 			loc[1] = 1
 		}
 		return count - (len(lines) - (idx + 1)), loc, hit
-	} else {
-		lines = strings.SplitAfter(ctx, "\n")
 	}
+	lines = strings.SplitAfter(ctx, "\n")
 
 	counter := 0
 	for idx, l := range lines {
@@ -507,10 +518,30 @@ func (f *File) assignLoc(ctx string, blk nlp.Block, pad int, a Alert) (int, []in
 		return blk.Line + 1, a.Span
 	}
 	// Line by line as strings.SplitAfter would give them, without making
-	// the lines: this runs for every alert.
+	// the lines: this runs for every alert. A context as long as the block's
+	// own has its lines where that has them, and those are indexed.
+	var starts []int
+	if len(ctx) == len(blk.Context) && len(ctx) >= 4096 {
+		starts = f.lineStarts(blk.Context)
+	}
+	width := loc[1] - loc[0]
 	for idx, rest, last := 0, ctx, false; !last; idx++ {
 		l := rest
-		if i := strings.IndexByte(rest, '\n'); i >= 0 {
+		if starts != nil {
+			lo, hi := starts[idx], len(ctx)
+			if idx+1 < len(starts) {
+				hi = starts[idx+1]
+			} else {
+				last = true
+			}
+			// The same test as below, on the line where it lies: nearly
+			// every line fails it on its length or the match's first byte.
+			if idx != blk.Line && (hi-lo <= loc[1] || width != len(a.Match) ||
+				width > 0 && ctx[lo+loc[0]] != a.Match[0]) {
+				continue
+			}
+			l = ctx[lo:hi]
+		} else if i := strings.IndexByte(rest, '\n'); i >= 0 {
 			l, rest = rest[:i+1], rest[i+1:]
 		} else {
 			last = true
@@ -638,6 +669,60 @@ func (f *File) runesBefore(orig, ctx string, b int) int {
 	return f.ctxSums[line] + nlp.StrLen(ctx[starts[line]:b])
 }
 
+// blockIndex is strings.Index(ctx, txt), where ctx is orig or orig with
+// matches masked. A block's text is looked for by every alert in it, of
+// every check, and is mostly not there to find, since the source holds the
+// markup the text has lost: each search read the page to its end. What the
+// page answers with no check's mask on it is kept. A mask takes occurrences
+// away, and the kept answer is read on from; it makes one only where the
+// text holds the mask's own character, and then only across the mask, where
+// it is looked for.
+func (f *File) blockIndex(orig, ctx, txt string) int {
+	if orig == "" || len(orig) != len(ctx) || len(orig) < 4096 || txt == "" || strings.Contains(txt, "@") {
+		return strings.Index(ctx, txt)
+	}
+	made := strings.Contains(txt, "#")
+	if made && !same(orig, ctx) {
+		return strings.Index(ctx, txt)
+	}
+	if !same(orig, f.blockIn) || !same(txt, f.blockTxt) {
+		// Asked of the page with the check's masks off it.
+		if f.liveShown != "" {
+			f.hideMasks(f.liveShown)
+		}
+		f.blockIn, f.blockTxt, f.blockAt = orig, txt, strings.Index(orig, txt)
+		if f.liveShown != "" {
+			f.showMasks(f.liveShown)
+		}
+	}
+
+	at := f.blockAt
+	if at >= 0 && ctx[at:at+len(txt)] != txt {
+		if next := strings.Index(ctx[at+1:], txt); next >= 0 {
+			at += 1 + next
+		} else {
+			at = -1
+		}
+	}
+	if made {
+		// An occurrence the masks made, before the one they left.
+		for _, m := range f.liveMasks[f.liveShown] {
+			lo := max(m.from-len(txt)+1, 0)
+			hi := min(m.from+len(m.saved)-1+len(txt), len(ctx))
+			if at >= 0 {
+				hi = min(hi, at+len(txt)-1)
+			}
+			if lo >= hi {
+				continue
+			}
+			if i := strings.Index(ctx[lo:hi], txt); i >= 0 {
+				at = lo + i
+			}
+		}
+	}
+	return at
+}
+
 // SetText updates the file's content, lines, and history.
 func (f *File) SetText(s string) {
 	f.Content = s
@@ -673,8 +758,26 @@ func (f *File) AddAlert(a Alert, blk nlp.Block, lines, pad int, lookup bool) {
 		f.ChkToCtx[a.Check] = maskMatch(m.ctx, m.match, m.hit)
 		delete(f.chkPending, a.Check)
 	}
+	copied := false
 	if old, ok := f.ChkToCtx[a.Check]; ok {
-		ctx = old
+		ctx, copied = old, true
+	}
+
+	// Asked of the context before the check's masks go on it.
+	rawExact := strings.HasPrefix(blk.Scope, "raw") && a.Match != "" &&
+		a.Span[0] >= 0 && a.Span[0] <= a.Span[1] && a.Span[1] <= len(blk.Context) &&
+		blk.Context[a.Span[0]:a.Span[1]] == a.Match
+
+	// A check with no copy of its own reads the live context, under its
+	// masks for as long as this alert takes.
+	live := !copied && f.live(blk.Context)
+	if live {
+		f.showMasks(a.Check)
+		f.liveShown = a.Check
+		defer func() {
+			f.hideMasks(a.Check)
+			f.liveShown = ""
+		}()
 	}
 
 	// When the alert carries byte offsets from a script rule and falls within
@@ -693,9 +796,7 @@ func (f *File) AddAlert(a Alert, blk nlp.Block, lines, pad int, lookup bool) {
 		a.Line, a.Span = f.byteLoc(blk.Context, a.Span[0], a.Span[1], pad)
 	case a.Match == "" && f.locateMeasurement(&a, blk, pad):
 		// A measurement has no text to find; locateMeasurement placed it.
-	case strings.HasPrefix(blk.Scope, "raw") && a.Match != "" &&
-		a.Span[0] >= 0 && a.Span[1] <= len(blk.Context) &&
-		blk.Context[a.Span[0]:a.Span[1]] == a.Match:
+	case rawExact:
 		// For `scope: raw` the block *is* the whole document, so the span is
 		// already an exact byte offset into it -- and the reported line needs
 		// no further translation (unlike code comments/fragments). Use it
@@ -762,10 +863,18 @@ func (f *File) AddAlert(a Alert, blk nlp.Block, lines, pad int, lookup bool) {
 			// The mask is a copy of the whole context, and only the check's
 			// next alert in this block reads it: it is made when that alert
 			// comes, which for most alerts is never.
-			if f.chkPending == nil {
-				f.chkPending = map[string]pendingMask{}
+			if from, to, ok := maskSpan(ctx, a.Match, hit); live && ok {
+				// Written over the context itself: no copy at all. A match
+				// that cannot be is copied, and the check keeps the copy.
+				if !f.maskLive(a.Check, from, to) {
+					f.ChkToCtx[a.Check] = maskMatch(ctx, a.Match, hit)
+				}
+			} else if !live {
+				if f.chkPending == nil {
+					f.chkPending = map[string]pendingMask{}
+				}
+				f.chkPending[a.Check] = pendingMask{ctx, a.Match, hit}
 			}
-			f.chkPending[a.Check] = pendingMask{ctx, a.Match, hit}
 			if f.chkMasked != nil {
 				f.chkMasked[a.Check+"\x00"+a.Match]++
 			}
