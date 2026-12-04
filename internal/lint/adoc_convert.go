@@ -5,7 +5,7 @@ package lint
 import (
 	"strings"
 
-	"github.com/jdkato/adocgo"
+	"github.com/vale-cli/vale/v3/internal/adocgo"
 )
 
 // convertADoc converts one document the way `asciidoctor -s --safe-mode

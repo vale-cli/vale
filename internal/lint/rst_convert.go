@@ -5,7 +5,7 @@ package lint
 import (
 	"strings"
 
-	"github.com/jdkato/rstgo"
+	"github.com/vale-cli/vale/v3/internal/rstgo"
 )
 
 // rstOptions is how Vale reads reStructuredText: the flags in rstArgs, plus

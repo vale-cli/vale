@@ -101,6 +101,8 @@ linters:
       # Other people's code, kept as its authors wrote it: see each
       # tree's VALE.md.
       - internal/regex/regexp2
+      - internal/adocgo
+      - internal/rstgo
 formatters:
   enable:
     - goimports
@@ -113,3 +115,5 @@ formatters:
       # Other people's code, kept as its authors wrote it: see each
       # tree's VALE.md.
       - internal/regex/regexp2
+      - internal/adocgo
+      - internal/rstgo
