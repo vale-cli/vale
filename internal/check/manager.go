@@ -842,9 +842,57 @@ func setScriptParam(generic baseCheck, param, val string) bool {
 	for k, v := range params {
 		set[k] = v
 	}
-	set[param] = val
+	if _, isList := params[param].([]interface{}); isList {
+		set[param] = paramList(val)
+	} else {
+		set[param] = val
+	}
 	generic["params"] = set
 	return true
+}
+
+// selectsRaw reports whether each of a rule's scopes is a part of the page
+// as written, `raw` beside a `doc(...)` term or the name of a span: a
+// scope that selects, where `raw` alone is the whole page.
+func selectsRaw(scope interface{}) bool {
+	scopes := scopeList(scope)
+	return len(scopes) > 0 && !slices.ContainsFunc(scopes, func(s string) bool { return !narrowsRaw(s) })
+}
+
+// scopeList is a rule's `scope` as written, one scope or several.
+func scopeList(scope interface{}) []string {
+	var scopes []string
+	switch v := scope.(type) {
+	case string:
+		scopes = []string{v}
+	case []string:
+		scopes = v
+	case []interface{}:
+		for _, s := range v {
+			if text, ok := s.(string); ok {
+				scopes = append(scopes, text)
+			}
+		}
+	}
+	return scopes
+}
+
+// paramList is a parameter that is a list in its rule, as a configuration
+// sets it: `go, makefile`. The items are divided by semicolons where one
+// is written, so that an item can hold a comma, and by commas otherwise.
+func paramList(val string) []interface{} {
+	val = strings.Trim(strings.TrimSpace(val), "\"`")
+	sep := ","
+	if strings.Contains(val, ";") {
+		sep = ";"
+	}
+	items := []interface{}{}
+	for _, item := range strings.Split(val, sep) {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 // readsRaw reports whether a rule's scope is the page as written: `raw`,

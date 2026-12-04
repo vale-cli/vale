@@ -2347,3 +2347,51 @@ cases:
       test.md:7:64:M.Pair:pair '__ c __'
       test.md:12:3:M.Pair:pair '_ z _'
 
+
+  - name: a-scope-that-selects-is-a-rule-and-a-list-is-set-as-one
+    about: "An `existence` rule on a part of the page as written needs no
+      `tokens`: it reports what its scope selects, where that starts. `raw`
+      alone selects nothing, and still needs them. A script's parameter
+      that is a list in the rule is a list when a configuration sets it,
+      its items divided by commas, or by semicolons where one is written."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+        M.Named[names] = Go , makefile
+        M.Outline[headings] = `# One, and more; ## Two`
+      styles/M/Styled.yml: |
+        extends: existence
+        message: "a heading with code in it"
+        level: warning
+        scope: 'raw & doc(:heading:has(code))'
+      styles/M/Named.yml: |
+        extends: script
+        message: "named"
+        level: warning
+        scope: raw
+        params:
+          names: []
+        script: |
+          matches := []
+          if len(names) == 2 && names[0] == "Go" && names[1] == "makefile" { matches = append(matches, {begin: 0, end: 1}) }
+      styles/M/Outline.yml: |
+        extends: script
+        message: "outlined"
+        level: warning
+        scope: raw
+        params:
+          headings: []
+        script: |
+          matches := []
+          if len(headings) == 2 && headings[0] == "# One, and more" { matches = append(matches, {begin: 0, end: 1}) }
+      test.md: "# One\n\nText.\n\n## Two `a`\n"
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:1:M.Named:named
+      test.md:1:1:M.Outline:outlined
+      test.md:5:1:M.Styled:a heading with code in it

@@ -45,6 +45,12 @@ func NewExistence(cfg *core.Config, generic baseCheck, path string) (Existence, 
 		return rule, err
 	}
 
+	// With nothing to look for, the rule reports what its scope selects,
+	// where it starts: requireFields lets through only a scope that selects.
+	if len(rule.Tokens) == 0 && len(rule.Raw) == 0 {
+		rule.Tokens, rule.Nonword = []string{`\A.`}, true
+	}
+
 	rule.Tokens, err = affixTokens(cfg, rule.Affix, rule.Tokens, path)
 	if err != nil {
 		return rule, err

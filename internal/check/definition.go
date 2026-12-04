@@ -649,6 +649,11 @@ var required = map[string][][]string{
 // requireFields reports a rule missing a field its check type needs.
 func requireFields(name string, generic baseCheck, path string) error {
 	for _, anyOf := range required[name] {
+		// A rule on a part of the page as written may ask nothing more of
+		// it: what its scope selects is what it reports.
+		if name == "existence" && selectsRaw(generic["scope"]) {
+			continue
+		}
 		if !slices.ContainsFunc(anyOf, func(key string) bool { return isSet(generic[key]) }) {
 			quoted := make([]string, len(anyOf))
 			for i, key := range anyOf {
