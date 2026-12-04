@@ -670,7 +670,7 @@ func executeDefault(r *Runner) error {
 
 		case syntax.Set:
 
-			if r.forwardchars() < 1 || !r.code.Sets[r.operand(0)].CharIn(r.forwardcharnext()) {
+			if r.forwardchars() < 1 || !r.code.Sets[r.operand(0)].Holds(r.forwardcharnext()) {
 				break
 			}
 
@@ -752,7 +752,7 @@ func executeDefault(r *Runner) error {
 			set := r.code.Sets[r.operand(0)]
 
 			for c > 0 {
-				if !set.CharIn(r.forwardcharnext()) {
+				if !set.Holds(r.forwardcharnext()) {
 					goto BreakBackward
 				}
 				c--
@@ -797,10 +797,19 @@ func executeDefault(r *Runner) error {
 			ch := rune(r.operand(0))
 			i := c
 
-			for ; i > 0; i-- {
-				if r.forwardcharnext() == ch {
-					r.backwardnext()
-					break
+			if !r.rightToLeft {
+				// Vale: left to right, the text is read as it lies.
+				text, pos := r.Runtext, r.Runtextpos
+				for ; i > 0 && text[pos] != ch; i-- {
+					pos++
+				}
+				r.Runtextpos = pos
+			} else {
+				for ; i > 0; i-- {
+					if r.forwardcharnext() == ch {
+						r.backwardnext()
+						break
+					}
 				}
 			}
 
@@ -822,10 +831,19 @@ func executeDefault(r *Runner) error {
 			set := r.code.Sets[r.operand(0)]
 			i := c
 
-			for ; i > 0; i-- {
-				if !set.CharIn(r.forwardcharnext()) {
-					r.backwardnext()
-					break
+			if !r.rightToLeft {
+				// Vale: left to right, the text is read as it lies.
+				text, pos := r.Runtext, r.Runtextpos
+				for ; i > 0 && set.Holds(text[pos]); i-- {
+					pos++
+				}
+				r.Runtextpos = pos
+			} else {
+				for ; i > 0; i-- {
+					if !set.Holds(r.forwardcharnext()) {
+						r.backwardnext()
+						break
+					}
 				}
 			}
 
@@ -1377,6 +1395,20 @@ func (r *Runner) charAt(j int) rune {
 }
 
 func findFirstCharDefault(r *Runner) bool {
+	// Vale: a pattern that opens with `^` matches where a line starts, so
+	// the rest of a line it failed on is passed over. It was tried at
+	// each character of it.
+	if r.code.LeadsWithBol && !r.code.RightToLeft && r.Runtextpos > 0 && r.Runtextpos <= r.Runtextend && r.Runtext[r.Runtextpos-1] != '\n' {
+		i := r.Runtextpos
+		for i < r.Runtextend && r.Runtext[i] != '\n' {
+			i++
+		}
+		if i >= r.Runtextend {
+			r.Runtextpos = r.Runtextend
+			return false
+		}
+		r.Runtextpos = i + 1
+	}
 	if 0 != (r.code.Anchors & (syntax.AnchorBeginning | syntax.AnchorStart | syntax.AnchorEndZ | syntax.AnchorEnd)) {
 		if !r.code.RightToLeft {
 			if (0 != (r.code.Anchors&syntax.AnchorBeginning) && r.Runtextpos > 0) ||

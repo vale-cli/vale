@@ -111,6 +111,8 @@ type Code struct {
 	FcPrefix          *Prefix            // the set of candidate first characters (may be null)
 	BmPrefix          *BmPrefix          // the fixed prefix string as a Boyer-Moore machine (may be null)
 	Anchors           AnchorLoc          // the set of zero-length start anchors (RegexFCD.Bol, etc)
+	LeadsWithBol      bool               // Vale: every match starts where a line does
+	OneLine           bool               // Vale: no match holds a newline
 	RightToLeft       bool               // true if right to left
 	FindOptimizations *FindOptimizations // analyzed candidate search strategy
 	QuickCodes        []int              // bool-only code with unobservable captures removed

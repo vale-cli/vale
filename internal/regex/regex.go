@@ -349,3 +349,9 @@ func (re *Regexp) eachMatch(s string, n int, fn func(*regexp2.Match)) {
 		}
 	}
 }
+
+// Runes returns s as runes, to be read and not written to: a long text's
+// are kept from one asking to the next.
+func Runes(s string) []rune {
+	return regexp2.Runes(s)
+}

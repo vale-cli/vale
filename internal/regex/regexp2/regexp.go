@@ -506,7 +506,7 @@ func (re *Regexp) getRunesAndStart(s string, startAt int) ([]rune, int) {
 }
 
 func getRunes(s string) []rune {
-	return []rune(s)
+	return Runes(s) // Vale: a long text's runes are kept; see runes.go.
 }
 
 // MatchRunes return true if the runes matches the regex

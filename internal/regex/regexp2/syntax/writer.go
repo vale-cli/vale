@@ -167,7 +167,9 @@ func (w *writer) codeFromTree(tree *RegexTree) (*Code, error) {
 		CaptureSlotInUse:  captureSlotsInUse(w.emitted, capsize),
 		FcPrefix:          fcPrefix,
 		BmPrefix:          bmPrefix,
-		Anchors:           getAnchors(tree),
+		Anchors:           getAnchors(tree) | beginningThroughChoice(tree),
+		LeadsWithBol:      tree.Options&RightToLeft == 0 && leadsWithBol(tree.Root),
+		OneLine:           oneLine(tree.Root),
 		RightToLeft:       rtl,
 		FindOptimizations: tree.FindOptimizations,
 	}, nil
@@ -533,4 +535,14 @@ func (w *writer) emit2(op InstOp, opd1, opd2 int) {
 	w.curpos++
 	w.emitted[w.curpos] = opd2
 	w.curpos++
+}
+
+// Vale: beginningThroughChoice is AnchorBeginning for a pattern each
+// branch of which opens with the start of the text. getAnchors stops at a
+// choice, and the pattern was then tried at every character.
+func beginningThroughChoice(tree *RegexTree) AnchorLoc {
+	if tree.Options&RightToLeft == 0 && leadsWith(tree.Root, NtBeginning) {
+		return AnchorBeginning
+	}
+	return 0
 }

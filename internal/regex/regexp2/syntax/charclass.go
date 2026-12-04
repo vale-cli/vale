@@ -302,7 +302,17 @@ func (c CharSet) CharIn(ch rune) bool {
 	return c.charInSlow(ch)
 }
 
-func (c CharSet) charInSlow(ch rune) bool {
+// Vale: Holds is CharIn asked through the pointer the engine holds a set
+// by. CharIn takes the set by value, and copied it for each character of
+// a loop.
+func (c *CharSet) Holds(ch rune) bool {
+	if ch >= 0 && ch < 128 && c.ascii != nil {
+		return (c.ascii.bits[ch/64] & (1 << (uint(ch) % 64))) != 0
+	}
+	return c.charInSlow(ch)
+}
+
+func (c *CharSet) charInSlow(ch rune) bool {
 	val := false
 	// in s && !s.subtracted
 
@@ -1311,6 +1321,21 @@ func knownDistinctSets(set1, set2 *CharSet) bool {
 }
 
 func mayOverlapByEnumeration(set1, set2 *CharSet) bool {
+	// Vale: a set that is its ranges and nothing else holds a character of
+	// set2 exactly when two of their ranges meet. Asked of each character
+	// instead, a class written as what it leaves out (`[^\s<>]` is kept as
+	// the ranges around them) was a million questions, and most of what a
+	// short run cost: see VALE.md.
+	if len(set1.categories) == 0 && set1.sub == nil && !set1.negate && !set1.anything {
+		for _, a := range set1.ranges {
+			for _, b := range set2.ranges {
+				if a.First <= b.Last && b.First <= a.Last {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	for i := 0; i < len(set2.ranges); i++ {
 		for c := set2.ranges[i].First; c <= set2.ranges[i].Last; c++ {
 			if set1.CharIn(c) {

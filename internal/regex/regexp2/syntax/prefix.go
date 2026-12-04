@@ -818,6 +818,45 @@ func getAnchors(tree *RegexTree) AnchorLoc {
 	}
 }
 
+// Vale: leadsWithBol reports whether every match of the node starts where
+// a line does: it opens with `^` under `(?m)`, past anything that matches
+// nothing, and so does each branch of a choice. getAnchors stops at a
+// choice, which is what a rule's tokens are joined into.
+func leadsWithBol(n *RegexNode) bool {
+	return leadsWith(n, NtBol)
+}
+
+// Vale: leadsWith is leadsWithBol for any anchor: `\A`, or `^` without
+// `(?m)`, has every match start where the text does.
+func leadsWith(n *RegexNode, anchor NodeType) bool {
+	switch n.T {
+	case anchor:
+		return n.Options&RightToLeft == 0
+	case NtAtomic, NtCapture:
+		return len(n.Children) > 0 && leadsWith(n.Children[0], anchor)
+	case NtConcatenate:
+		for _, c := range n.Children {
+			switch c.T {
+			case NtEmpty, NtPosLook, NtNegLook:
+				continue
+			}
+			return leadsWith(c, anchor)
+		}
+		return false
+	case NtAlternate:
+		if len(n.Children) == 0 {
+			return false
+		}
+		for _, c := range n.Children {
+			if !leadsWith(c, anchor) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 func anchorFromType(t NodeType) AnchorLoc {
 	switch t {
 	case NtBol:
@@ -940,4 +979,38 @@ func findLeadingOrTrailingAnchor(node *RegexNode, leading bool) NodeType {
 		// no anchor
 		return NtUnknown
 	}
+}
+
+// Vale: oneLine reports whether no match of the node can hold a newline:
+// nothing in it that takes a character takes that one. What a lookaround
+// reads is not part of the match. A reference back, or a condition, is
+// not followed: the answer is then no.
+func oneLine(n *RegexNode) bool {
+	switch n.T {
+	case NtOne, NtOneloop, NtOnelazy, NtOneloopatomic:
+		return n.Ch != '\n'
+	case NtNotone, NtNotoneloop, NtNotonelazy, NtNotoneloopatomic:
+		return n.Ch == '\n'
+	case NtSet, NtSetloop, NtSetlazy, NtSetloopatomic:
+		return n.Set != nil && !n.Set.Holds('\n')
+	case NtMulti:
+		for _, ch := range n.Str {
+			if ch == '\n' {
+				return false
+			}
+		}
+		return true
+	case NtPosLook, NtNegLook,
+		NtBol, NtEol, NtBoundary, NtNonboundary, NtBeginning, NtStart, NtEndZ, NtEnd,
+		NtECMABoundary, NtNonECMABoundary, NtNothing, NtEmpty, NtUpdateBumpalong:
+		return true
+	case NtAlternate, NtConcatenate, NtLoop, NtLazyloop, NtCapture, NtGroup, NtAtomic:
+		for _, c := range n.Children {
+			if !oneLine(c) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
