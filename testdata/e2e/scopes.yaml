@@ -135,7 +135,7 @@ cases:
       test.md:9:13:rules.LinkText:link: 'here'
       test.md:9:45:rules.LinkText:link: 'here'
       test.md:11:4:rules.LinkText:link: 'here'
-      test.md:11:42:rules.LinkText:link: 'here'
+      test.md:11:54:rules.LinkText:link: 'here'
       test.md:13:15:rules.StrongText:strong: 'urgent'
       test.md:13:31:rules.StrongText:strong: 'urgent'
       test.md:15:14:rules.CodeText:code: 'deprecated'
@@ -2270,7 +2270,8 @@ cases:
       in AsciiDoc, and that is no text of the page's: masked as one, it took
       the emphasised `_parameters_` out of the paragraph, and each word after
       it was placed on a later copy of itself. An id the page writes is
-      still passed over."
+      still passed over. And an emphasised word is where it was read, not on
+      the plain copy of it earlier in the block."
     files:
       .vale.ini: |
         StylesPath = styles
@@ -2286,13 +2287,22 @@ cases:
           - parameters
           - functions?
           - named
+      styles/M/Em.yml: |
+        extends: existence
+        message: "emphasis '%s'"
+        level: warning
+        scope: emphasis
+        tokens:
+          - '\w+'
       test.adoc: "=== Parameters\n\nWe define functions to have _parameters_, which\nare part of a function. It has parameters, and\nyour _functions_ do.\n\n[[named]]\n=== Other\n\nIt is named so.\n"
     args: test.adoc
     exit: 0
     want: |
       test.adoc:3:11:M.Word:word 'functions'
       test.adoc:3:30:M.Word:word 'parameters'
+      test.adoc:3:30:M.Em:emphasis 'parameters'
       test.adoc:4:15:M.Word:word 'function'
       test.adoc:4:32:M.Word:word 'parameters'
       test.adoc:5:7:M.Word:word 'functions'
+      test.adoc:5:7:M.Em:emphasis 'functions'
       test.adoc:10:7:M.Word:word 'named'

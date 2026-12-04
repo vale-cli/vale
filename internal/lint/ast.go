@@ -596,7 +596,16 @@ func (l *Linter) lintInline(f *core.File, state *walker, blk nlp.Block, lines, s
 		if capture.masked {
 			at, source = seek(blk.Context, capture.text, source)
 		} else {
-			at, within = seek(blk.Text, capture.text, within)
+			// Where the element was written into the block as it was read
+			// is where it is; its text may also be in the block before it,
+			// as plain words, and a search from the last element would take
+			// those.
+			begin, end := capture.begin-shift, capture.end-shift
+			if begin >= within && end <= len(blk.Text) && blk.Text[begin:end] == capture.text {
+				at, within = begin, end
+			} else {
+				at, within = seek(blk.Text, capture.text, within)
+			}
 			if at >= 0 {
 				at = state.sourceOffset(at + shift)
 			}
