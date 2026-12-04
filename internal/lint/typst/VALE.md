@@ -7,6 +7,10 @@ the version the crate used.
 
 A change made here is marked `Vale:` where it is made, and listed below.
 
-None yet.
+- `to_vale_ast_placed`: `to_vale_ast` with each heading, paragraph and
+  list item written at the top level saying where in the document it
+  starts, in bytes, as `data-vale-pos`. Content inside a function call's
+  brackets says nothing. `to_vale_ast` writes what it did.
 
-After a change, run `build.sh` and commit `typst.wasm`.
+`lib.rs` exports it as `t2v_convert_placed`. After a change, run
+`build.sh` and commit `typst.wasm`.

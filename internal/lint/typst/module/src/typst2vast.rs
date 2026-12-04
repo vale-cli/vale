@@ -19,8 +19,19 @@ use typst_syntax::{parse, SyntaxKind, SyntaxNode};
 
 /// Convert one Typst document to HTML.
 pub fn to_vale_ast(doc: &str) -> String {
+    convert(doc, false)
+}
+
+/// Vale: the same, with each heading, paragraph and list item written at
+/// the top level saying where in the document it starts, in bytes, as
+/// `data-vale-pos`.
+pub fn to_vale_ast_placed(doc: &str) -> String {
+    convert(doc, true)
+}
+
+fn convert(doc: &str, places: bool) -> String {
     let root = parse(doc);
-    let mut out = Emitter::default();
+    let mut out = Emitter { places, ..Emitter::default() };
     out.markup(&root);
     out.finish()
 }
@@ -30,6 +41,11 @@ struct Emitter {
     html: String,
     para: String,
     list: Option<&'static str>,
+    // Vale: whether to say where blocks start, where the child being read
+    // starts, and where the open paragraph did.
+    places: bool,
+    at: usize,
+    para_at: Option<usize>,
 }
 
 impl Emitter {
@@ -42,11 +58,16 @@ impl Emitter {
     fn flush(&mut self) {
         let text = self.para.trim();
         if !text.is_empty() {
-            self.html.push_str("<p>");
+            // Vale: where the paragraph starts.
+            match self.para_at {
+                Some(at) if self.places => self.html.push_str(&format!("<p data-vale-pos=\"{at}\">")),
+                _ => self.html.push_str("<p>"),
+            }
             self.html.push_str(text);
             self.html.push_str("</p>\n");
         }
         self.para.clear();
+        self.para_at = None;
     }
 
     fn close_list(&mut self) {
@@ -71,7 +92,11 @@ impl Emitter {
     fn markup(&mut self, node: &SyntaxNode) {
         let children: Vec<&SyntaxNode> = node.children().collect();
         let mut skip = None;
+        // Vale: where each child starts.
+        let mut next = 0;
         for (i, child) in children.iter().copied().enumerate() {
+            self.at = next;
+            next += child.len();
             if skip == Some(i) {
                 continue;
             }
@@ -99,8 +124,9 @@ impl Emitter {
                         None => String::new(),
                     };
                     let body = self.collect_inline(child);
+                    let pos = self.pos();
                     self.html
-                        .push_str(&format!("<h{level}{id}>{}</h{level}>\n", body.trim()));
+                        .push_str(&format!("<h{level}{id}{pos}>{}</h{level}>\n", body.trim()));
                 }
                 SyntaxKind::Equation if is_block_equation(child) => {
                     self.flush();
@@ -124,8 +150,27 @@ impl Emitter {
                     self.html
                         .push_str(&format!("<pre><code>{}</code></pre>\n", escape(&body)));
                 }
-                _ => self.inline(child),
+                _ => {
+                    // Vale: a paragraph starts at its first child that is
+                    // not space.
+                    if self.para_at.is_none()
+                        && !matches!(child.kind(), SyntaxKind::Space | SyntaxKind::Linebreak)
+                        && self.para.trim().is_empty()
+                    {
+                        self.para_at = Some(self.at);
+                    }
+                    self.inline(child)
+                }
             }
+        }
+    }
+
+    /// Vale: the attribute that says where the child being read starts.
+    fn pos(&self) -> String {
+        if self.places {
+            format!(" data-vale-pos=\"{}\"", self.at)
+        } else {
+            String::new()
         }
     }
 
@@ -133,8 +178,9 @@ impl Emitter {
         self.flush();
         self.open_list(tag);
         let body = self.collect_inline(node);
+        let pos = self.pos();
         self.html
-            .push_str(&format!("<li>{}</li>\n", body.trim()));
+            .push_str(&format!("<li{pos}>{}</li>\n", body.trim()));
     }
 
     /// Emit node's inline content into a fresh buffer and hand it back.

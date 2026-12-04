@@ -65,7 +65,14 @@ func (l *Linter) lintTypst(f *core.File) error {
 		return err
 	}
 
-	html, err := l.convertTypst(s)
+	// Where a block starts is the file's only when nothing was rewritten
+	// before reading, and is said only by the reader that is built in.
+	var html string
+	if typst.Built && s == f.Content {
+		html, err = typst.ConvertPlaced(s)
+	} else {
+		html, err = l.convertTypst(s)
+	}
 	if err != nil {
 		return core.NewE100(f.Path, err)
 	}

@@ -13,3 +13,8 @@ const Built = false
 func Convert(_ string) (string, error) {
 	return "", errors.New("typst: this build has no reader")
 }
+
+// ConvertPlaced reports that this build has no reader.
+func ConvertPlaced(_ string) (string, error) {
+	return "", errors.New("typst: this build has no reader")
+}

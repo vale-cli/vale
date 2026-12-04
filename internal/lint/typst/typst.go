@@ -42,6 +42,7 @@ var (
 type instance struct {
 	mod                  api.Module
 	alloc, release, conv api.Function
+	placed               api.Function
 }
 
 func acquire() (*instance, error) {
@@ -66,17 +67,28 @@ func acquire() (*instance, error) {
 		alloc:   mod.ExportedFunction("t2v_alloc"),
 		release: mod.ExportedFunction("t2v_free"),
 		conv:    mod.ExportedFunction("t2v_convert"),
+		placed:  mod.ExportedFunction("t2v_convert_placed"),
 	}, nil
 }
 
 // Convert returns the HTML for a Typst document.
 func Convert(doc string) (string, error) {
+	return convert(doc, false)
+}
+
+// ConvertPlaced is Convert with each heading, paragraph and list item
+// saying where in doc it starts, in bytes, as `data-vale-pos`.
+func ConvertPlaced(doc string) (string, error) {
+	return convert(doc, true)
+}
+
+func convert(doc string, placed bool) (string, error) {
 	inst, err := acquire()
 	if err != nil {
 		return "", err
 	}
 
-	html, err := inst.convert(doc)
+	html, err := inst.convert(doc, placed)
 	if err != nil {
 		// A trap leaves the instance in no state to reuse.
 		_ = inst.mod.Close(context.Background())
@@ -91,7 +103,7 @@ func Convert(doc string) (string, error) {
 	return html, nil
 }
 
-func (in *instance) convert(doc string) (string, error) {
+func (in *instance) convert(doc string, placed bool) (string, error) {
 	ctx := context.Background()
 	n := uint64(len(doc))
 
@@ -104,7 +116,11 @@ func (in *instance) convert(doc string) (string, error) {
 		return "", errors.New("document does not fit in memory")
 	}
 
-	out, err = in.conv.Call(ctx, src, n)
+	conv := in.conv
+	if placed {
+		conv = in.placed
+	}
+	out, err = conv.Call(ctx, src, n)
 	if err != nil {
 		return "", err
 	}

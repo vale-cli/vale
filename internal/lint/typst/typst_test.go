@@ -3,6 +3,7 @@
 package typst
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -50,4 +51,33 @@ func TestConvertConcurrently(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// ConvertPlaced says where each block at the top level starts.
+func TestConvertPlaced(t *testing.T) {
+	doc := "= One\n\nA first paragraph\nof two lines.\n\n- an item\n\nA *second* one.\n"
+	got, err := ConvertPlaced(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, tag := range map[string]string{
+		"One": "<h1", "A first": "<p", "an item": "<li", "A *second*": "<p",
+	} {
+		at := strings.Index(doc, text)
+		if tag == "<h1" || tag == "<li" {
+			at = strings.LastIndex(doc[:at], "\n") + 1 // its marker's place
+		}
+		want := fmt.Sprintf(`%s data-vale-pos="%d">`, tag, at)
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q in:\n%s", want, got)
+		}
+	}
+
+	plain, err := Convert(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain, "data-vale-pos") {
+		t.Errorf("Convert places blocks:\n%s", plain)
+	}
 }
