@@ -219,3 +219,36 @@ func TestDecimals(t *testing.T) {
 		}
 	}
 }
+
+// A sum on a side of a comparison, or a sum alone, is answered as the
+// script answers it.
+func TestPlainMathSums(t *testing.T) {
+	params := map[string]interface{}{"heading_prev": 2.0, "heading_level": 4.0, "list_depth": 3.0, "indent": 6.0}
+	for _, expr := range []string{
+		"heading_prev > 0.0 && heading_level > heading_prev + 1.0",
+		"heading_level > heading_prev + 2.0",
+		"heading_level - heading_prev == 2.0",
+		"list_depth * 2.0 != indent",
+		"list_depth * 2.0 == indent",
+		"list_depth * 2.0",
+		"indent - list_depth",
+		"indent + 0.5",
+	} {
+		got, ok := plainMath(expr, params)
+		if !ok {
+			t.Errorf("%q was left to the script", expr)
+			continue
+		}
+		plainPlans.Store(expr, &plainPlan{})
+		want, err := evalMath(context.Background(), expr, params)
+		plainPlans.Delete(expr)
+		if err != nil || got != want {
+			t.Errorf("%q: got %v (%T); the script says %v (%T), %v", expr, got, got, want, want, err)
+		}
+	}
+	for _, expr := range []string{"indent + list_depth * 2.0", "indent / 2.0", "indent + 1", "missing * 2.0"} {
+		if _, ok := plainMath(expr, params); ok {
+			t.Errorf("%q was answered without the script", expr)
+		}
+	}
+}

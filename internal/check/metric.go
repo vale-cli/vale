@@ -106,8 +106,8 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	// A formula is compiled and run as a Tengo program, so it needs the same
 	// deadline a script rule gets; see tengoTimeout. Both evalMath calls share
 	// it, which bounds the rule as a whole rather than each half of it.
-	ctx, cancel := context.WithTimeout(context.Background(), tengoTimeout)
-	defer cancel()
+	// It starts at the first program run: most rules are answered without.
+	ctx := &lazyDeadline{}
 
 	_, laidOut := blk.Metrics["lines"]
 	if laidOut && o.layout {
@@ -149,10 +149,10 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	// The actual result of our formula.
 	//
 	// We need this to allow showing the result in a rule's message.
-	res, err := evalMath(ctx, o.Formula, parameters)
+	res, err := evalMathWith(ctx, o.Formula, parameters)
 	if err != nil {
 		return alerts, ruleError(
-			o.Name, "formula", o.path, err, errors.Is(ctx.Err(), context.DeadlineExceeded))
+			o.Name, "formula", o.path, err, ctx.exceeded())
 	}
 
 	if held, isTest := res.(bool); isTest && o.isTest() {
@@ -194,10 +194,10 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 			parameters["__value__"] = value
 		}
 
-		match, merr := evalMath(ctx, eqb, parameters)
+		match, merr := evalMathWith(ctx, eqb, parameters)
 		if merr != nil {
 			return alerts, ruleError(
-				o.Name, "condition", o.path, merr, errors.Is(ctx.Err(), context.DeadlineExceeded))
+				o.Name, "condition", o.path, merr, ctx.exceeded())
 		}
 		if held, isBool := match.(bool); !isBool || !held {
 			return alerts, nil
@@ -306,13 +306,7 @@ func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
 	count, perLine := lineCounts[formula]
 	test := false
 	if !perLine && o.isTest() {
-		for _, name := range reIdent.FindAllString(formula, -1) {
-			// A test that reads `width` or `wrap` is the block's widest
-			// line, as it was before a formula could be asked of each.
-			if test = name == "cells" || name == "row"; test {
-				break
-			}
-		}
+		test = readsRow(formula)
 	}
 	if !(perLine || test) || o.Condition != "" || (perLine && o.Max == nil && o.Min == nil) || blk.Offset < 0 {
 		return nil, false
@@ -600,8 +594,101 @@ func checkExpression(expr string) error {
 	return nil
 }
 
+// readsRow reports whether a formula reads a count of a table's row. A
+// test that reads `width` or `wrap` is the block's widest line, as it was
+// before a formula could be asked of each.
+func readsRow(formula string) bool {
+	if known, ok := rowFormulas.Load(formula); ok {
+		return known.(bool) //nolint:errcheck // only bools are stored
+	}
+	reads := false
+	for _, name := range reIdent.FindAllString(formula, -1) {
+		if reads = name == "cells" || name == "row"; reads {
+			break
+		}
+	}
+	rowFormulas.Store(formula, reads)
+	return reads
+}
+
+// rowFormulas is readsRow's answer for each formula asked.
+var rowFormulas sync.Map
+
+// lazyDeadline is the deadline a rule's programs share, counted from the
+// first one that runs: a rule answered without a program sets no timer.
+//
+// ctx is a deadline given from outside, which is kept to instead.
+type lazyDeadline struct {
+	ctx      context.Context
+	start    time.Time
+	timedOut bool
+}
+
+// left is how long a program starting now may run.
+func (d *lazyDeadline) left() time.Duration {
+	if d.ctx != nil {
+		if deadline, timed := d.ctx.Deadline(); timed {
+			return time.Until(deadline)
+		}
+		return tengoTimeout
+	}
+	if d.start.IsZero() {
+		d.start = time.Now()
+		return tengoTimeout
+	}
+	return tengoTimeout - time.Since(d.start)
+}
+
+func (d *lazyDeadline) exceeded() bool {
+	return d.timedOut || d.ctx != nil && errors.Is(d.ctx.Err(), context.DeadlineExceeded)
+}
+
+// mathKey is an expression compiled for one set of names.
+type mathKey struct {
+	names []string
+	prog  *program
+}
+
+// mathFor is the program an expression was compiled to for exactly the
+// names in params, if it has been: found without sorting them.
+func mathFor(expr string, params map[string]interface{}) *program {
+	known, ok := mathByExpr.Load(expr)
+	if !ok {
+		return nil
+	}
+next:
+	for _, k := range *known.(*[]mathKey) { //nolint:errcheck // only *[]mathKey is stored
+		if len(k.names) != len(params) {
+			continue
+		}
+		for _, name := range k.names {
+			if _, has := params[name]; !has {
+				continue next
+			}
+		}
+		return k.prog
+	}
+	return nil
+}
+
+// mathByExpr holds, for each expression, the programs mathCache has for it.
+var (
+	mathByExpr sync.Map
+	mathMu     sync.Mutex
+)
+
 func evalMath(
 	ctx context.Context,
+	expr string,
+	params map[string]interface{},
+) (interface{}, error) {
+	return evalMathWith(&lazyDeadline{ctx: ctx}, expr, params)
+}
+
+// evalMathWith is evalMath under a deadline that starts when a program
+// first runs.
+func evalMathWith(
+	ctx *lazyDeadline,
 	expr string,
 	params map[string]interface{},
 ) (interface{}, error) {
@@ -617,27 +704,40 @@ func evalMath(
 
 	// An expression is compiled once for each set of names it is given,
 	// and run on a copy with the block's values.
-	names := make([]string, 0, len(params))
-	for name := range params {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	key := expr + "\x00" + strings.Join(names, "\x00")
+	prog := mathFor(expr, params)
+	if prog == nil {
+		names := make([]string, 0, len(params))
+		for name := range params {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		key := expr + "\x00" + strings.Join(names, "\x00")
 
-	cached, ok := mathCache.Load(key)
-	if !ok {
-		if err := checkExpression(expr); err != nil {
-			return nil, err
+		cached, ok := mathCache.Load(key)
+		if !ok {
+			if err := checkExpression(expr); err != nil {
+				return nil, err
+			}
+			variables := map[string]interface{}{"round": &tengo.UserFunction{Name: "round", Value: round}}
+			for pk, pv := range params {
+				variables[pk] = pv
+			}
+			compiled, err := compileProgram([]byte(fmt.Sprintf(boilerplate, expr)), []string{"math"}, variables)
+			if err != nil {
+				return nil, fmt.Errorf("script run: %w", err)
+			}
+			cached, _ = mathCache.LoadOrStore(key, compiled)
 		}
-		variables := map[string]interface{}{"round": &tengo.UserFunction{Name: "round", Value: round}}
-		for pk, pv := range params {
-			variables[pk] = pv
+		prog = cached.(*program) //nolint:errcheck // only *program is stored
+		mathMu.Lock()
+		var keys []mathKey
+		if known, has := mathByExpr.Load(expr); has {
+			keys = *known.(*[]mathKey) //nolint:errcheck // only *[]mathKey is stored
 		}
-		compiled, err := compileProgram([]byte(fmt.Sprintf(boilerplate, expr)), []string{"math"}, variables)
-		if err != nil {
-			return nil, fmt.Errorf("script run: %w", err)
-		}
-		cached, _ = mathCache.LoadOrStore(key, compiled)
+		// A new list each time: one being read is never written to.
+		keys = append(slices.Clone(keys), mathKey{names: names, prog: prog})
+		mathByExpr.Store(expr, &keys)
+		mathMu.Unlock()
 	}
 
 	set := make(map[string]tengo.Object, len(params))
@@ -648,13 +748,10 @@ func evalMath(
 		}
 		set[pk] = obj
 	}
-	timeout := tengoTimeout
-	if deadline, timed := ctx.Deadline(); timed {
-		timeout = time.Until(deadline)
-	}
-	out, err := cached.(*program).run(timeout, set, "__res__") //nolint:errcheck // only *program is stored
+	out, err := prog.run(ctx.left(), set, "__res__")
 	if errors.Is(err, errProgramTimeout) {
 		err = context.DeadlineExceeded
+		ctx.timedOut = true
 	}
 	if err != nil {
 		return nil, fmt.Errorf("script run: %w", err)
@@ -731,7 +828,12 @@ func round(args ...tengo.Object) (tengo.Object, error) {
 // `__value__ < 1.0 && first == 0.0`.
 var (
 	rePlainTerm = `(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+\.[0-9]+)`
-	rePlainCmp  = regexp.MustCompile(`^\s*(` + rePlainTerm + `)\s*(<=|>=|==|!=|<|>)\s*(` + rePlainTerm + `)\s*$`)
+	// A side of a comparison is a term, or two that are added, taken away
+	// or multiplied: `heading_prev + 1.0`. The script does the same sum on
+	// the same decimals.
+	rePlainSide = rePlainTerm + `(?:\s*[-+*]\s*` + rePlainTerm + `)?`
+	rePlainSum  = regexp.MustCompile(`^\s*(` + rePlainTerm + `)(?:\s*([-+*])\s*(` + rePlainTerm + `))?\s*$`)
+	rePlainCmp  = regexp.MustCompile(`^\s*(` + rePlainSide + `)\s*(<=|>=|==|!=|<|>)\s*(` + rePlainSide + `)\s*$`)
 	rePlainName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
@@ -761,14 +863,36 @@ func plainMathOf(expr string, value func(string) (float64, bool)) (interface{}, 
 		v, ok := value(plan.name)
 		return v, ok
 	}
-	if !plan.plain {
-		return nil, false
-	}
-	operand := func(o plainOperand) (float64, bool) {
+	term := func(o *plainOperand) (float64, bool) {
 		if o.name != "" {
 			return value(o.name)
 		}
 		return o.value, o.ok
+	}
+	operand := func(o plainOperand) (float64, bool) {
+		a, ok := term(&o)
+		if o.with == nil || !ok {
+			return a, ok
+		}
+		b, ok := term(o.with)
+		switch o.op {
+		case '+':
+			return a + b, ok
+		case '-':
+			return a - b, ok
+		default:
+			return a * b, ok
+		}
+	}
+	if plan.sum != nil {
+		v, ok := operand(*plan.sum)
+		if !ok {
+			return nil, false
+		}
+		return v, true
+	}
+	if !plan.plain {
+		return nil, false
 	}
 	// `||` binds looser than `&&`.
 	for _, all := range plan.any {
@@ -804,6 +928,7 @@ func plainMathOf(expr string, value func(string) (float64, bool)) (interface{}, 
 // A plainPlan is an expression plainMath can answer, read once: the same
 // few are asked of every block.
 type plainPlan struct {
+	sum   *plainOperand    // the expression is this sum of two terms
 	name  string           // the expression is this name
 	plain bool             // or these comparisons
 	any   [][]plainCompare // joined by `||`, each joined by `&&`
@@ -819,6 +944,9 @@ type plainOperand struct {
 	name  string
 	value float64
 	ok    bool
+	// with is a second term, and op what is done with the two.
+	op   byte
+	with *plainOperand
 }
 
 var plainPlans sync.Map
@@ -830,12 +958,28 @@ func planPlain(expr string) *plainPlan {
 	if strings.ContainsAny(expr, "()") {
 		return &plainPlan{}
 	}
-	operand := func(s string) plainOperand {
+	term := func(s string) plainOperand {
 		if rePlainName.MatchString(s) {
 			return plainOperand{name: s}
 		}
 		v, err := strconv.ParseFloat(s, 64)
 		return plainOperand{value: v, ok: err == nil}
+	}
+	operand := func(s string) plainOperand {
+		m := rePlainSum.FindStringSubmatch(s)
+		if m == nil {
+			return plainOperand{}
+		}
+		o := term(m[1])
+		if m[2] != "" {
+			with := term(m[3])
+			o.op, o.with = m[2][0], &with
+		}
+		return o
+	}
+	if m := rePlainSum.FindStringSubmatch(expr); m != nil && m[2] != "" {
+		sum := operand(expr)
+		return &plainPlan{sum: &sum}
 	}
 	plan := &plainPlan{plain: true}
 	// An expression is plain or not whatever its values are: every
