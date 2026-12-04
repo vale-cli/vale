@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds typst.wasm, the Typst reader Vale embeds: typst2vast, compiled to
 # WebAssembly. The module is checked in, so this is only needed to move to a
-# new typst2vast.
+# new typst-syntax, or after a change to module/src (see VALE.md).
 #
 # Usage: internal/lint/typst/build.sh   (needs cargo with the wasm32-unknown-unknown target)
 set -euo pipefail

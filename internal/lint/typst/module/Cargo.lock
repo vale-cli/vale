@@ -357,15 +357,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "typst2vast"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce8515852ec1319aef82dbfd055b001fd74133aecd416a901859f9d03776ace6"
-dependencies = [
- "typst-syntax",
-]
-
-[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -399,7 +390,7 @@ checksum = "e9df2af067a7953e9c3831320f35c1cc0600c30d44d9f7a12b01db1cd88d6b47"
 name = "vale-typst"
 version = "0.1.0"
 dependencies = [
- "typst2vast",
+ "typst-syntax",
 ]
 
 [[package]]

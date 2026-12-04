@@ -1,7 +1,9 @@
-//! typst2vast behind three exports: the host writes a document into memory
+//! typst2vast (kept in `typst2vast.rs`; see `../VALE.md`) behind three exports: the host writes a document into memory
 //! it asked for, converts it, and reads the HTML back.
 
 use std::alloc::{alloc, dealloc, Layout};
+
+mod typst2vast;
 
 fn layout(len: usize) -> Layout {
     // Never zero-sized: the allocator does not take those.

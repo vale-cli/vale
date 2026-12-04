@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-typst2vast = "=0.2.0"
+typst-syntax = "=0.13.1"
 
 [profile.release]
 lto = true
