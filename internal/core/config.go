@@ -72,6 +72,7 @@ var ConfigVars = map[string]string{
 	"VALE_MODELS_URL":    "Where `vale sync` downloads language models from: a URL or a directory holding one archive per language.",
 	"VALE_GRAMMARS_PATH": "A directory of tree-sitter grammar modules, read when the StylesPath has none.",
 	"VALE_GRAMMARS_URL":  "Where `vale sync` downloads grammars from: a URL or a directory holding one archive per grammar.",
+	"VALE_CACHE_DIR":     "Where `--cache` keeps its results, in place of the user's cache folder.",
 }
 
 // ConfigNames is a list of all possible configuration file names.

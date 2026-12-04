@@ -153,3 +153,10 @@ func TestCacheIsNamedByWhatStylesHold(t *testing.T) {
 		t.Error("a file with other text kept its name")
 	}
 }
+
+// ls-vars lists where --cache keeps its results, as it lists the rest.
+func TestCacheDirIsAListedVariable(t *testing.T) {
+	if _, ok := core.ConfigVars["VALE_CACHE_DIR"]; !ok {
+		t.Error("ls-vars does not list VALE_CACHE_DIR")
+	}
+}
