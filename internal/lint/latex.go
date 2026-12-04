@@ -2,6 +2,7 @@ package lint
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -198,6 +199,19 @@ type texConv struct {
 
 	stack []texEnv
 	notes []string // footnotes waiting for their paragraph to close
+
+	// places has each block say where in the source it starts; see posAttr.
+	places bool
+	// brk is where the last block ended: a paragraph starts at or after it.
+	brk int
+}
+
+// at is the attribute that says a block starts at pos.
+func (c *texConv) at(pos int) string {
+	if !c.places || pos < 0 || pos > len(c.src) {
+		return ""
+	}
+	return ` ` + posAttr + `="` + strconv.Itoa(pos) + `"`
 }
 
 func (c *texConv) w(s string) {
@@ -208,7 +222,9 @@ func (c *texConv) w(s string) {
 
 func (c *texConv) open() {
 	if c.inline == 0 && !c.para {
-		c.w("<p>")
+		// A macro's argument is read out of turn, so where the last block
+		// ended is what is known to be before this one.
+		c.w("<p" + c.at(min(c.brk, c.i)) + ">")
 		c.para = true
 	}
 }
@@ -240,6 +256,7 @@ func (c *texConv) closePara() {
 	if c.inline > 0 {
 		return
 	}
+	c.brk = c.i
 	for _, n := range c.notes {
 		c.w(n)
 	}
@@ -761,7 +778,7 @@ func (c *texConv) heading(name, tag string, end int) {
 	c.closePara()
 	c.opt(end)
 	a, b := c.arg(end)
-	c.w("<" + tag + ">" + c.capture(a, b) + "</" + tag + ">\n")
+	c.w("<" + tag + c.at(a) + ">" + c.capture(a, b) + "</" + tag + ">\n")
 	c.closePara()
 
 	c.mute = mute
@@ -785,7 +802,7 @@ func (c *texConv) item(end int) {
 		if list.item {
 			c.w("</li>\n")
 		}
-		c.w("<li>")
+		c.w("<li" + c.at(c.i) + ">")
 	} else {
 		if list.item {
 			c.w("</dd>\n")
@@ -793,7 +810,7 @@ func (c *texConv) item(end int) {
 		if labeled {
 			c.w("<dt>" + c.capture(a, b) + "</dt>\n")
 		}
-		c.w("<dd>")
+		c.w("<dd" + c.at(c.i) + ">")
 	}
 	list.item = true
 }
@@ -891,8 +908,8 @@ func (c *texConv) unwind(n int) {
 }
 
 // texToHTML converts a LaTeX source to the HTML the walker reads.
-func texToHTML(src string) string {
-	c := &texConv{src: src, out: &strings.Builder{}}
+func texToHTML(src string, places ...bool) string {
+	c := &texConv{src: src, out: &strings.Builder{}, places: len(places) > 0 && places[0]}
 
 	// The preamble is setup, not prose: only its title is read.
 	if loc := texDocument.FindStringSubmatchIndex(src); loc != nil {
@@ -919,5 +936,6 @@ func (l *Linter) lintLaTeX(f *core.File) error {
 		return err
 	}
 
-	return l.lintHTMLTokens(f, []byte(texToHTML(s)), 0)
+	// Places are the file's only when nothing was rewritten before reading.
+	return l.lintHTMLTokens(f, []byte(texToHTML(s, s == f.Content)), 0)
 }
