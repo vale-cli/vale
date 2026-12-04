@@ -347,7 +347,13 @@ func (w *walker) opensID(ctx string, at int) bool {
 		// `.. _name:` and `_`name``; elsewhere it opens emphasis.
 		return w.ext == ".rst"
 	case ' ':
-		return w.ext == ".org" && strings.HasSuffix(ctx[:at], "CUSTOM_ID: ")
+		switch w.ext {
+		case ".org":
+			return strings.HasSuffix(ctx[:at], "CUSTOM_ID: ")
+		case ".rst":
+			// A directive's option: `:name: its-id`.
+			return strings.HasSuffix(ctx[:at], ":name: ")
+		}
 	}
 	return false
 }

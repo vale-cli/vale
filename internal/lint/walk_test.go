@@ -390,3 +390,23 @@ func TestMapWords(t *testing.T) {
 		}
 	}
 }
+
+// An id is masked where its format writes one: reStructuredText gives a
+// directive its id as the `:name:` option, and a target as `.. _id:`.
+func TestOpensID(t *testing.T) {
+	for _, tc := range []struct {
+		ext, ctx, id string
+		want         bool
+	}{
+		{".rst", ".. figure:: a.png\n   :name: phy-delay\n", "phy-delay", true},
+		{".rst", ".. _phy-delay:\n", "phy-delay", true},
+		{".rst", "The phy-delay is long.\n", "phy-delay", false},
+		{".adoc", "   :name: phy-delay\n", "phy-delay", false},
+		{".org", ":CUSTOM_ID: phy-delay\n", "phy-delay", true},
+	} {
+		w := &walker{ext: tc.ext}
+		if got := w.opensID(tc.ctx, strings.Index(tc.ctx, tc.id)); got != tc.want {
+			t.Errorf("%s %q: got %v, want %v", tc.ext, tc.ctx, got, tc.want)
+		}
+	}
+}
