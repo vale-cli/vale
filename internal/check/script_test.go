@@ -17,7 +17,7 @@ import (
 func compileScript(t *testing.T, src string) *program {
 	t.Helper()
 
-	compiled, err := compileProgram([]byte(src), []string{"text", "fmt", "math"}, map[string]interface{}{"scope": ""}, scriptLineNames...)
+	compiled, err := compileProgram([]byte(src), []string{"text", "fmt", "math"}, map[string]interface{}{"scope": ""}, append([]string{scriptRowsName}, scriptLineNames...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +161,54 @@ for f in fences { matches = append(matches, {begin: f[0], end: f[1]}) }
 	// closed only by a fence as long as the one that opened it.
 	if want := "0-1 12-13 2-11 14-34"; strings.Join(got, " ") != want {
 		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+// A script on a table that reads its rows is given them divided: where
+// each pipe is shown, the spaces beside it, and the cells between.
+func TestScriptIsGivenItsRows(t *testing.T) {
+	s := Script{compiled: compileScript(t, `
+matches := []
+for row in rows {
+  note := ""
+  for c in row.cells { note += "[" + c + "]" }
+  note += " pipes"
+  for p in row.pipes { note += " " + string(p) }
+  note += " gaps"
+  for g in row.gaps { note += " " + string(g) }
+  matches = append(matches, {begin: row.at, end: row.at + len(row.text), message: note})
+}
+`)}
+
+	text := strings.Join([]string{
+		"| a | bb |  ",
+		"|a|  b|",
+		"> | 拉取 | a \\| b |",
+		"a | b",
+		"",
+	}, "\n")
+	alerts, err := s.Run(nlp.Block{Text: text}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		// A pipe that opens a row has nothing before it, and one that
+		// closes it nothing after: two gaps fewer than twice the pipes.
+		"0-12 [][ a ][ bb ][] pipes 0 4 9 gaps 1 1 1 1",
+		"13-20 [][a][  b][] pipes 0 2 6 gaps 0 0 2 0",
+		// What quotes the row is its first cell's, a wide character is
+		// two columns, and an escaped pipe divides nothing.
+		"21-42 [> ][ 拉取 ][ a \\| b ][] pipes 2 9 18 gaps 1 1 1 1",
+		"43-48 [a ][ b] pipes 2 gaps 1 1",
+		"49-49 [] pipes gaps",
+	}
+	if len(alerts) != len(want) {
+		t.Fatalf("got %d rows, want %d", len(alerts), len(want))
+	}
+	for i, a := range alerts {
+		if got := fmt.Sprintf("%d-%d %s", a.Span[0], a.Span[1], a.Message); got != want[i] {
+			t.Errorf("row %d:\n got %s\nwant %s", i, got, want[i])
+		}
 	}
 }
 

@@ -95,7 +95,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 
 	variables := map[string]interface{}{"scope": ""}
 	for name, value := range rule.Params {
-		if name == "scope" || name == "matches" || name == "spans" || name == "blocks" || slices.Contains(scriptLineNames, name) {
+		if name == "scope" || name == "matches" || name == "spans" || name == "blocks" || name == scriptRowsName || slices.Contains(scriptLineNames, name) {
 			return rule, core.NewE201FromTarget(
 				fmt.Sprintf("'%s' is the script's own: a parameter needs another name", name), "params", path)
 		}
@@ -109,7 +109,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 	//
 	// `scope` is declared now so the compiled program has a slot for it; the
 	// value is replaced per block.
-	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, append(scriptBlockNames(), scriptLineNames...)...)
+	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName)...)
 	if err != nil {
 		return rule, core.NewE201FromTarget(err.Error(), "script", path)
 	}
@@ -124,6 +124,7 @@ func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert
 
 	set := map[string]tengo.Object{"scope": &tengo.String{Value: blk.Text}}
 	scriptLines(s.compiled, blk.Text, set)
+	scriptRows(s.compiled, blk.Text, set)
 	scriptBlock(s.compiled, blk, set)
 	out, err := s.compiled.run(tengoTimeout, set, "matches")
 	if err != nil {
