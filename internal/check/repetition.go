@@ -88,6 +88,8 @@ func (o Repetition) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.A
 		hit = hit && (!o.Alpha || core.IsLetter(curr))
 		if hit {
 			count++
+		} else {
+			count = 0
 		}
 
 		if hit && count > o.Max {
