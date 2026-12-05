@@ -2,6 +2,7 @@ package docscheck
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -23,6 +24,8 @@ var (
 	reMySTLabel = regexp.MustCompile(`^\(([^)\s]+)\)=\s*$`)
 	reCustomID  = regexp.MustCompile(`(?i)^\s*:CUSTOM_ID:\s*(\S+)\s*$`)
 	reTeXLabel  = regexp.MustCompile(`\\label\{([^{}]+)\}`)
+	reRSTTarget = regexp.MustCompile("^\\s*\\.\\. _`?([^`:]+)`?:\\s*$")
+	reRSTID     = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 // explicitIDs gives set's headings the ids their source lines give them,
@@ -82,6 +85,27 @@ func explicitIDs(set *core.LinkSet, lines []string, ext string) {
 				if id := strings.TrimSpace(m[1]); id != "" && !hasID(set, id) {
 					set.Anchors = append(set.Anchors, core.Anchor{ID: id, Line: i + 1})
 				}
+			}
+		}
+	case ext == ".rst":
+		// A target written on its own names what follows it. One with an
+		// address after it is a link's, not a place on the page.
+		for i, raw := range lines {
+			m := reRSTTarget.FindStringSubmatch(strings.TrimRight(raw, "\r\n"))
+			if m == nil {
+				continue
+			}
+			id := strings.Trim(reRSTID.ReplaceAllString(strings.ToLower(m[1]), "-"), "-")
+			if id == "" {
+				continue
+			}
+			// The converter has the id, and not the line it is written on.
+			at := slices.IndexFunc(set.Anchors, func(a core.Anchor) bool { return a.ID == id })
+			switch {
+			case at < 0:
+				set.Anchors = append(set.Anchors, core.Anchor{ID: id, Line: i + 1})
+			case set.Anchors[at].Level == 0:
+				set.Anchors[at].Line = i + 1
 			}
 		}
 	case ext == ".org":

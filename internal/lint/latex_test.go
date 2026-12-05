@@ -121,8 +121,8 @@ func TestTeXHTML(t *testing.T) {
 		{
 			"a figure holds its caption",
 			"\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=3cm]{file.png}\n\\caption[Short]{The caption.}\n\\end{figure}\n",
-			[]string{"<figure>", "<figcaption>The caption.</figcaption>", "</figure>"},
-			[]string{"htbp", "file", "3cm", "Short"},
+			[]string{"<figure>", `<img src="file.png" alt="">`, "<figcaption>The caption.</figcaption>", "</figure>"},
+			[]string{"htbp", "3cm", "Short"},
 		},
 		{
 			"an unknown environment is a classed block",

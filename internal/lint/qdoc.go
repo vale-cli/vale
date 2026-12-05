@@ -331,13 +331,15 @@ func qdocInline(text string) string {
 			out.WriteString("<" + name + ">" + qdocEsc(qdocArg(arg)) + "</" + name + ">")
 		case "l":
 			label := qdocArg(arg)
+			// Where the link goes is the page's data, for a rule on `meta`.
+			target := label
 			if strings.HasPrefix(arg, "{") {
 				if m := qdocLinkText.FindString(rest); m != "" {
 					label = qdocArg(strings.TrimSpace(m))
 					rest = rest[len(m):]
 				}
 			}
-			out.WriteString(`<a href="#">` + qdocEsc(label) + "</a>")
+			out.WriteString(`<a href="` + qdocEsc(target) + `">` + qdocEsc(label) + "</a>")
 		case "span":
 			// `\span {class="x"} {text}`: the attribute names a class a rule
 			// can be scoped to, the braced text that follows is prose.

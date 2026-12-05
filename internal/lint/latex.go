@@ -26,7 +26,7 @@ var texSigs = map[string]string{
 	"documentclass": "om", "usepackage": "om", "RequirePackage": "om",
 	"input": "m", "include": "m", "includeonly": "m", "subfile": "m",
 	"bibliography": "m", "bibliographystyle": "m", "addbibresource": "om",
-	"printbibliography": "o", "label": "m", "includegraphics": "om",
+	"printbibliography": "o", "label": "m",
 	"graphicspath": "m", "vspace": "m", "hspace": "m", "setlength": "mm",
 	"addtolength": "mm", "setcounter": "mm", "addtocounter": "mm",
 	"newcounter": "mo", "stepcounter": "m", "refstepcounter": "m",
@@ -609,6 +609,12 @@ func (c *texConv) command(end int) { //nolint:gocyclo // one case per command fa
 		a, b := c.arg(end)
 		c.w("<figcaption>" + c.capture(a, b) + "</figcaption>\n")
 		c.closePara()
+	case name == "includegraphics":
+		// The file is the image's source, which a rule on `meta` reads.
+		c.opt(end)
+		a, b := c.arg(end)
+		c.open()
+		c.w(`<img src="` + texEsc(strings.TrimSpace(c.src[a:b])) + `" alt="">`)
 	case name == "href":
 		a, b := c.arg(end)
 		ta, tb := c.arg(end)

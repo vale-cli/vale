@@ -50,3 +50,22 @@ func TestExplicitIDs(t *testing.T) {
 		t.Errorf("got %+v", set.Anchors)
 	}
 }
+
+// A reStructuredText target written on its own is an anchor on its line;
+// one with an address after it is a link's.
+func TestRSTTargets(t *testing.T) {
+	src := "Title\n=====\n\n.. _my target:\n\nPara here.\n\n.. _docs: https://example.com\n"
+	html := `<h1 id="title">Title</h1><p id="my-target">Para here.</p>`
+	set := Collect([]byte(html), strings.SplitAfter(src, "\n"), ".rst")
+
+	lines := map[string]int{}
+	for _, a := range set.Anchors {
+		lines[a.ID] = a.Line
+	}
+	if lines["my-target"] != 4 {
+		t.Errorf("my-target is on line %d, want 4", lines["my-target"])
+	}
+	if _, found := lines["docs"]; found {
+		t.Error("a target with an address is not an anchor")
+	}
+}

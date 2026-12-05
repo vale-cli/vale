@@ -81,14 +81,14 @@ func TestQdocHTML(t *testing.T) {
 		{
 			"a bare link keeps its target as text",
 			"See \\l QWidget for details.\n",
-			[]string{`<a href="#">QWidget</a>`},
+			[]string{`<a href="QWidget">QWidget</a>`},
 			[]string{"\\l"},
 		},
 		{
 			"a two-part link keeps its text, not its target",
 			"See \\l {target-page.html} {the linked text} for details.\n",
-			[]string{`<a href="#">the linked text</a>`},
-			[]string{"target-page"},
+			[]string{`<a href="target-page.html">the linked text</a>`},
+			[]string{">target-page"},
 		},
 		{
 			"lists become lists",

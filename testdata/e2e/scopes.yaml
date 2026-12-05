@@ -1917,6 +1917,51 @@ cases:
       test.md:5:54:C.Fragment:No heading on this page is 'not-here'.
       test.md:15:2:C.Unused:Nothing links to 'unused'.
 
+  - name: meta-in-other-formats
+    about: "a page's data is read where each format writes it: the file a
+      LaTeX page includes as an image, a reStructuredText target written
+      on its own as an anchor on its line, and where a QDoc link goes."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = M
+      styles/M/Image.yml: |
+        extends: existence
+        message: "image: '%s'"
+        level: warning
+        nonword: true
+        scope: meta.class.image
+        tokens:
+          - '\S+'
+      styles/M/Anchor.yml: |
+        extends: existence
+        message: "anchor: '%s'"
+        level: warning
+        nonword: true
+        scope: meta.class.anchor
+        tokens:
+          - 'named[\w-]*'
+      styles/M/Insecure.yml: |
+        extends: existence
+        message: "Link to the 'https' address."
+        level: warning
+        nonword: true
+        scope: meta.class.url
+        tokens:
+          - '^http:'
+      test.tex: "Text.\n\n\\includegraphics[width=1cm]{img/plot.png}\n"
+      test.rst: "Title\n=====\n\n.. _named target:\n\nA paragraph.\n"
+      test.qdoc: "/*!\n    \\page test.html\n    \\title Title\n\n    A \\l{http://example.com/a}{link}.\n*/\n"
+    args: test.tex test.rst test.qdoc
+    exit: 0
+    want: |
+      test.qdoc:5:10:M.Insecure:Link to the 'https' address.
+      test.rst:4:1:M.Anchor:anchor: 'named-target'
+      test.tex:3:29:M.Image:image: 'img/plot.png'
+
   - name: raw-blocks-formats
     about: "`raw & doc(...)` is a page's blocks as written in the other
       formats too, each placed by its text: a rule reaches a heading, leaves
