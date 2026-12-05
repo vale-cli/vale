@@ -1100,6 +1100,38 @@ cases:
       test.md:9:1:M.Whole:A fence is in the file.
       test.md:19:6:M.Trailing:Remove the trailing space.
 
+  - name: raw-blocks-beside-selection
+    about: "a rule on a selection reads the prose, so it reports where the
+      only other rule reads the page as written."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Hash.yml: |
+        extends: existence
+        message: "Write headings with '#'."
+        level: error
+        nonword: true
+        scope: raw & doc(h1)
+        tokens:
+          - '^=+$'
+      styles/M/Title.yml: |
+        extends: existence
+        message: "'%s' is in the title."
+        level: warning
+        scope: doc(h1)
+        tokens:
+          - Guide
+      test.md: "The Guide\n=========\n\nA Guide is prose here.\n"
+    args: test.md
+    exit: 1
+    want: |
+      test.md:1:5:M.Title:'Guide' is in the title.
+      test.md:2:1:M.Hash:Write headings with '#'.
+
   - name: raw-blocks-nested
     about: "a line belongs to the innermost block written on it, so code
       inside a list item is left out with the rest of the code; and a block

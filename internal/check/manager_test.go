@@ -113,3 +113,23 @@ func TestRuleForAlert(t *testing.T) {
 		}
 	}
 }
+
+// A selection is of the converted page, so a rule scoped to one reads the
+// prose; narrowed to `raw`, it reads the file as written.
+func TestReadsProse(t *testing.T) {
+	cases := map[string]bool{
+		"doc(h1)":            true,
+		"~doc(pre)":          true,
+		"text & doc(h2 + p)": true,
+		"heading":            true,
+		"raw":                false,
+		"raw & doc(h1)":      false,
+		"raw & ~doc(pre)":    false,
+		"meta":               false,
+	}
+	for scope, want := range cases {
+		if got := readsProse(scope); got != want {
+			t.Errorf("readsProse(%q) = %v, want %v", scope, got, want)
+		}
+	}
+}
