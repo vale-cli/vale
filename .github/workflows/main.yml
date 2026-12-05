@@ -61,9 +61,11 @@ jobs:
             -f event_type=vale-release \
             -F 'client_payload[version]=${{ github.ref_name }}'
 
-      # A blog post written for this release (`release:` in its front
-      # matter) leads the draft's notes with its banner, title, and summary.
-      - name: Link the release post
+      # The site writes the notes above the changelog: the posts written for
+      # this release, its packages and links, and its highlights (see
+      # script/release-post.mjs in vale-cli/vale.sh). It also sorts the
+      # changelog by kind. Running it again rewrites the same notes.
+      - name: Write the release notes
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -71,13 +73,9 @@ jobs:
         run: |-
           site="$RUNNER_TEMP/vale.sh"
           git clone --quiet --depth 1 --branch svelte https://github.com/vale-cli/vale.sh "$site"
-          header=$(node "$site/script/release-post.mjs" --notes "$TAG")
-          if [ -z "$header" ]; then
-            echo "no post for $TAG"
-            exit 0
-          fi
-          body=$(gh release view "$TAG" --json body --jq .body)
-          printf '%s\n\n%s\n' "$header" "$body" | gh release edit "$TAG" --notes-file -
+          gh release view "$TAG" --json body --jq .body |
+            node "$site/script/release-post.mjs" --body "$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
   lint:
     name: runner / vale
