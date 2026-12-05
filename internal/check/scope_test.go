@@ -205,6 +205,13 @@ func TestStandardSelector(t *testing.T) {
 		{`:first-blocks`, `:first-blocks`},
 		{`section > :heading:has(em)`, `section > :not(:not(h1, h2, h3, h4, h5, h6)):has(em)`},
 		{`h2:contains(":heading")`, `h2:contains(":heading")`},
+		{`h1:has(+ section > h2)`, `h1:has(+ section:has(> h2))`},
+		{`section:has(> h2 em, ~ p)`, `section:has(> h2:has(em), ~ p)`},
+		{`section:has(> h2 > em + b)`, `section:has(> h2:has(> em:has(+ b)))`},
+		{`section:has(h2 em)`, `section:has(h2 em)`},
+		{`li:has(> p:nth-child(2n+1) > a[href~="x y"])`, `li:has(> p:nth-child(2n+1):has(> a[href~="x y"]))`},
+		{`p:has(> a:contains("a > b") + em)`, `p:has(> a:contains("a > b"):has(+ em))`},
+		{`:heading:has(+ section > :heading:first-child)`, `:not(:not(h1, h2, h3, h4, h5, h6)):has(+ section:has(> :not(:not(h1, h2, h3, h4, h5, h6)):first-child))`},
 	} {
 		if got := standardSelector(tt.in); got != tt.want {
 			t.Errorf("standardSelector(%q) = %q, want %q", tt.in, got, tt.want)
@@ -241,6 +248,10 @@ func TestCompileSelectorLevel4(t *testing.T) {
 		{`section:has(> :is(h2, h3) + p)`, []string{"a", "b"}},
 		{`section:has(> :heading + p)`, []string{"a", "b"}},
 		{`section:has(> p + :heading)`, []string{"c"}},
+		{`section:has(+ section > h3)`, []string{"a"}},
+		{`section:has(~ section > h2)`, []string{"a", "b"}},
+		{`section:has(+ section > p + h2)`, []string{"b"}},
+		{`section:has(> h2 em)`, nil},
 	} {
 		m, cErr := compileSelector(tt.sel)
 		if cErr != nil {

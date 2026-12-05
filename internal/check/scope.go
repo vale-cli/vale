@@ -555,6 +555,145 @@ func standardSelector(sel string) string {
 	next:
 	}
 
+	return nestRelative(out.String())
+}
+
+// nestRelative writes a relative selector of more than one step, inside
+// `:has()`, as one step that has the rest: `:has(+ section > h2)` is
+// `:has(+ section:has(> h2))`. The two say the same, and the parser's
+// `:has()` asks its whole argument of the first element it reaches.
+func nestRelative(sel string) string {
+	const name = ":has("
+	var out strings.Builder
+	var quote rune
+	for i := 0; i < len(sel); i++ {
+		r := rune(sel[i])
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '"' || r == '\'':
+			quote = r
+		case r == ':' && len(sel)-i >= len(name) && strings.EqualFold(sel[i:i+len(name)], name):
+			end := closingParen(sel, i+len(name))
+			if end < 0 {
+				break
+			}
+			var rels []string
+			for _, rel := range splitOutside(sel[i+len(name):end], ',') {
+				rels = append(rels, nestSteps(relativeSteps(nestRelative(strings.TrimSpace(rel)))))
+			}
+			out.WriteString(name + strings.Join(rels, ", ") + ")")
+			i = end
+			continue
+		}
+		out.WriteByte(sel[i])
+	}
+	return out.String()
+}
+
+// closingParen is where the parenthesis open before from closes, or -1.
+func closingParen(sel string, from int) int {
+	depth := 1
+	var quote rune
+	for i := from; i < len(sel); i++ {
+		r := rune(sel[i])
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '"' || r == '\'':
+			quote = r
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// A relativeStep is one compound of a relative selector and the combinator
+// before it: 0 for none, a space for a descendant.
+type relativeStep struct {
+	combinator byte
+	compound   string
+}
+
+// relativeSteps divides a relative selector at its combinators.
+func relativeSteps(rel string) []relativeStep {
+	var steps []relativeStep
+	var quote rune
+	var pending byte
+	depth, start := 0, 0
+	flush := func(end int) {
+		if compound := strings.TrimSpace(rel[start:end]); compound != "" {
+			steps = append(steps, relativeStep{pending, compound})
+			pending = 0
+		}
+	}
+	for i := 0; i < len(rel); i++ {
+		r := rune(rel[i])
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '"' || r == '\'':
+			quote = r
+		case r == '(' || r == '[':
+			depth++
+		case r == ')' || r == ']':
+			depth--
+		case depth == 0 && (r == '>' || r == '+' || r == '~'):
+			flush(i)
+			pending, start = rel[i], i+1
+		case depth == 0 && (r == ' ' || r == '\t' || r == '\n'):
+			flush(i)
+			if pending == 0 && len(steps) > 0 {
+				pending = ' '
+			}
+			start = i + 1
+		}
+	}
+	flush(len(rel))
+	return steps
+}
+
+// nestSteps writes steps as the first one, which has the rest. A selector
+// that opens with no combinator is left as it is: a descendant is asked
+// for as a whole.
+func nestSteps(steps []relativeStep) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	write := func(step relativeStep) {
+		if step.combinator != 0 && step.combinator != ' ' {
+			out.WriteString(string(step.combinator) + " ")
+		}
+		out.WriteString(step.compound)
+	}
+	if first := steps[0].combinator; first == 0 || first == ' ' {
+		for i, step := range steps {
+			if i > 0 {
+				out.WriteByte(' ')
+			}
+			write(step)
+		}
+		return out.String()
+	}
+	for i, step := range steps {
+		if i > 0 {
+			out.WriteString(":has(")
+		}
+		write(step)
+	}
+	out.WriteString(strings.Repeat(")", len(steps)-1))
 	return out.String()
 }
 
