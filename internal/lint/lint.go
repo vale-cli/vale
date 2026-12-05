@@ -397,7 +397,8 @@ func (l *Linter) lintFile(src string) lintResult {
 		return lintResult{err: err, path: src}
 	}
 	res := l.lintPreparedFile(file)
-	if res.err == nil && res.file != nil {
+	// A file a rule was skipped on is linted again next time.
+	if res.err == nil && res.file != nil && !check.Unfinished(src) {
 		l.Cache.keep(key, res.file)
 	}
 	return res

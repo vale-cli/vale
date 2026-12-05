@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
@@ -104,6 +105,31 @@ func TestScriptRunTimeoutNamesTheRule(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "context deadline exceeded") {
 		t.Errorf("error still reports Go's internal wording:\n%v", err)
+	}
+}
+
+// A file a script runs out of time on is passed over, so the run keeps what
+// every other rule finds; a rule that does so on file after file ends it.
+func TestScriptTimeoutSkipsTheFile(t *testing.T) {
+	s := Script{compiled: compileScript(t, "matches := []\nfor { }"), Timeout: 0.05}
+	s.Name = "Slow.Loop"
+
+	for i := range maxTimeouts {
+		f := &core.File{Path: fmt.Sprintf("skipped-%d.md", i)}
+		if _, err := s.Run(nlp.Block{Text: "some text"}, f, nil); err != nil {
+			t.Fatalf("file %d: %v", i, err)
+		}
+		if !Unfinished(f.Path) {
+			t.Errorf("%s is not marked as unfinished", f.Path)
+		}
+	}
+
+	_, err := s.Run(nlp.Block{Text: "some text"}, &core.File{Path: "one-too-many.md"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "did not finish within 50ms") {
+		t.Errorf("want the run ended past %d files, got: %v", maxTimeouts, err)
+	}
+	if Unfinished("clean.md") {
+		t.Error("a file no rule was skipped on is marked as unfinished")
 	}
 }
 

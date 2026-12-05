@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/d5/tengo/v2"
@@ -23,7 +25,48 @@ import (
 //
 // Generous on purpose: a script matches against a single block and a formula
 // evaluates once per file, so this sits well above what a working rule needs.
+// A script rule sets its own with `timeout`, in seconds.
 const tengoTimeout = 2 * time.Second
+
+// maxTimeouts is how many files a script may run out of time on before the
+// run ends: a slow file is passed over, and a rule that never returns isn't
+// waited on for every file.
+const maxTimeouts = 3
+
+var (
+	// timedOut holds each file a script was skipped on, by rule.
+	timedOut sync.Map
+	// timeouts counts those files, by rule.
+	timeouts sync.Map
+	// unfinished holds each file some script was skipped on.
+	unfinished sync.Map
+)
+
+// Unfinished reports whether a rule was skipped on the file at path, so
+// that what was found there is not all there is to find.
+func Unfinished(path string) bool {
+	_, skipped := unfinished.Load(path)
+	return skipped
+}
+
+// skipTimedOut records that the rule ran out of time on the file at path,
+// and warns of it once. It reports false when the rule has done so on too
+// many files to go on.
+func skipTimedOut(name, path string, limit time.Duration) bool {
+	if _, seen := timedOut.LoadOrStore(name+"\x00"+path, true); seen {
+		return true
+	}
+	unfinished.Store(path, true)
+
+	n, _ := timeouts.LoadOrStore(name, new(atomic.Int32))
+	if count, ok := n.(*atomic.Int32); ok && count.Add(1) > maxTimeouts {
+		return false
+	}
+	core.Warn(fmt.Sprintf(
+		"Skipped %s on %s, where it did not finish within %s. To give it longer: %s[timeout] = %g",
+		name, path, limit, name, 5*limit.Seconds()))
+	return true
+}
 
 // ruleError reports a rule's runtime failure against the rule itself.
 //
@@ -35,10 +78,14 @@ const tengoTimeout = 2 * time.Second
 // A deadline is also restated: `context deadline exceeded` is Go's wording for
 // an internal mechanism, and a style author reading it has no reason to connect
 // it to a rule of theirs that never returns.
-func ruleError(name, field, path string, err error, timedOut bool) error {
+func ruleError(name, field, path string, err error, timedOut bool, limit ...time.Duration) error {
 	msg := err.Error()
 	if timedOut {
-		msg = fmt.Sprintf("did not finish within %s", tengoTimeout)
+		given := tengoTimeout
+		if len(limit) > 0 {
+			given = limit[0]
+		}
+		msg = fmt.Sprintf("did not finish within %s", given)
 	}
 	if name != "" {
 		msg = name + ": " + msg
@@ -59,6 +106,10 @@ type Script struct {
 	// rule that extends this one sets its own with `params+`. So one
 	// script serves every way of a rule, where each way was a copy of it.
 	Params map[string]interface{}
+	// Timeout is how long the script may run on one block, in seconds, in
+	// place of tengoTimeout. A configuration sets it as it sets any rule's
+	// number: `Style.Rule[timeout] = 10`.
+	Timeout float64
 
 	// compiled is the parsed program, built once with the rule.
 	//
@@ -119,16 +170,24 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 }
 
 // Run executes the given script and returns its Alerts.
-func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert, error) {
+func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert, error) {
 	var alerts []core.Alert
 
 	set := map[string]tengo.Object{"scope": &tengo.String{Value: blk.Text}}
 	scriptLines(s.compiled, blk.Text, set)
 	scriptRows(s.compiled, blk.Text, set)
 	scriptBlock(s.compiled, blk, set)
-	out, err := s.compiled.run(tengoTimeout, set, "matches")
+	limit := tengoTimeout
+	if s.Timeout > 0 {
+		limit = time.Duration(s.Timeout * float64(time.Second))
+	}
+	out, err := s.compiled.run(limit, set, "matches")
+	if errors.Is(err, errProgramTimeout) && f != nil && skipTimedOut(s.Name, f.Path, limit) {
+		// One slow file doesn't cost the run what every other rule finds.
+		return alerts, nil
+	}
 	if err != nil {
-		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout))
+		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout), limit)
 	}
 	found, _ := out[0].([]interface{})
 
