@@ -43,6 +43,16 @@ func TestBlocksKeepMarkupWithTheirBlock(t *testing.T) {
 	})
 }
 
+// Code written right under a paragraph, with no blank line between them,
+// keeps the line that opens it.
+func TestCodeKeepsItsOpenerUnderAParagraph(t *testing.T) {
+	src := "Run this:\n[source,sh]\n----\nvale sync\n----\n\nThen this:\n```sh\nvale docs\n```\n"
+	html := `<p>Run this:</p><pre><code>vale sync</code></pre><p>Then this:</p><pre><code>vale docs</code></pre>`
+	check(t, blocksOf(t, html, src), []want{
+		{"paragraph", 1, 1}, {"code", 2, 5}, {"paragraph", 7, 7}, {"code", 8, 10},
+	})
+}
+
 func TestBlocksDontSwallowTheNextOne(t *testing.T) {
 	// The table's last word is also the image's alt text: the table ends
 	// with its rows, and the emphasis in `_XXX_` is still the word XXX.

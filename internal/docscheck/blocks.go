@@ -491,6 +491,11 @@ func place(blocks []*found, containers []*container, lines []string) []core.Bloc
 		for _, nx := range placed[i+1:] {
 			if nx.start >= 0 {
 				ceil = nx.start
+				// What opens code is the code's, though it is written right
+				// under this block: a fence, `[source,sh]`, a directive.
+				for nx.b.kind == "code" && ceil-1 > s.end && delimiter(strings.TrimSpace(lineText(src, loc, ceil-1))) {
+					ceil--
+				}
 				break
 			}
 		}
