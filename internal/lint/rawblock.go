@@ -872,11 +872,15 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 	// Every block asked every emphasis on the page whether it held it.
 	inOrder := sort.SliceIsSorted(p.marked, func(i, j int) bool { return p.marked[i].Begin < p.marked[j].Begin })
 	for i, b := range p.blocks {
-		if b.code {
+		switch {
+		case b.code:
 			// Code holds no spans but what a fence says of it, and the
 			// addresses written in it.
 			inline[i] = bareURLs(b.text, fenceInfo(b.text))
-		} else {
+		case !markdownExts[f.NormedExt]:
+			// Each format writes these its own way.
+			inline[i] = formatSpans(f.NormedExt, b.text)
+		default:
 			inline[i] = inlineSpans(b.text, b.table)
 			marked := p.marked
 			if inOrder {
@@ -900,7 +904,9 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 			}
 		}
 	}
-	resolveLinks(p.blocks, inline)
+	if markdownExts[f.NormedExt] {
+		resolveLinks(p.blocks, inline)
+	}
 	if fm := p.frontMatter; fm != nil && l.readsSpan("frontmatter") {
 		blk := nlp.NewLinedBlock(src, fm.text, check.RawSpan+".frontmatter"+f.RealExt, -1)
 		blk.Offset = fm.offset

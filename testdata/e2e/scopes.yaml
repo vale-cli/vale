@@ -1917,6 +1917,52 @@ cases:
       test.md:5:54:C.Fragment:No heading on this page is 'not-here'.
       test.md:15:2:C.Unused:Nothing links to 'unused'.
 
+  - name: raw-spans-formats
+    about: "what a block holds is read as each format writes it: strong is
+      `*bold*` in AsciiDoc and `**bold**` in reStructuredText, and code is
+      `~code~` in Org. A scope the format has no way of writing, such as a
+      pair of markers that made no emphasis, finds nothing there."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = M
+      styles/M/Strong.yml: |
+        extends: existence
+        message: "strong: %s"
+        level: warning
+        nonword: true
+        scope: raw & strong
+        tokens:
+          - '(?s)\A.+\z'
+      styles/M/Code.yml: |
+        extends: existence
+        message: "code: %s"
+        level: warning
+        nonword: true
+        scope: raw & code
+        tokens:
+          - '(?s)\A.+\z'
+      styles/M/Markers.yml: |
+        extends: existence
+        message: "Remove the spaces inside these markers."
+        level: warning
+        scope: raw & delimiter
+      test.adoc: "= Title\n\nA *bold* word and `code` here.\n"
+      test.rst: "Title\n=====\n\nA **bold** word and ``code`` here.\n"
+      test.org: "* Title\n\nA *bold* word and ~code~ here.\n"
+    args: test.adoc test.rst test.org
+    exit: 0
+    want: |
+      test.adoc:3:3:M.Strong:strong: *bold*
+      test.adoc:3:19:M.Code:code: `code`
+      test.org:3:3:M.Strong:strong: *bold*
+      test.org:3:19:M.Code:code: ~code~
+      test.rst:4:3:M.Strong:strong: **bold**
+      test.rst:4:21:M.Code:code: ``code``
+
   - name: meta-in-other-formats
     about: "a page's data is read where each format writes it: the file a
       LaTeX page includes as an image, a reStructuredText target written
