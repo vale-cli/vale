@@ -26,7 +26,7 @@ type conformanceCase struct {
 }
 
 // conformanceFormats are the formats the corpus is written in.
-var conformanceFormats = []string{"md", "mdx", "qmd", "myst", "mdoc", "Rmd", "adoc", "rst", "org", "html", "typ", "tex"}
+var conformanceFormats = []string{"md", "mdx", "qmd", "myst", "mdoc", "Rmd", "adoc", "rst", "org", "html", "typ", "tex", "qdoc"}
 
 // rawParity is the constructs a page is built from to see whether
 // `raw & doc(...)` hands a rule each one as it is written, in every format:
@@ -83,7 +83,7 @@ func rawParityPage(t *testing.T, format string, cases map[string]conformanceCase
 				got = append(got, b.Text)
 			}
 		}
-		if _, err = l.LintStringAs(page.String(), "t."+format); err != nil {
+		if _, err = l.LintStringAs(asPage(format, page.String()), "t."+format); err != nil {
 			out[p.construct] = "error"
 			continue
 		}
@@ -272,6 +272,15 @@ func TestRawParity(t *testing.T) {
 	}
 }
 
+// asPage is src as a file of format holds it: a QDoc file's document is
+// what its `/*! ... */` comments hold.
+func asPage(format, src string) string {
+	if format == "qdoc" {
+		return "/*!\n" + src + "*/\n"
+	}
+	return src
+}
+
 // paritySep is a paragraph in each format, written between two constructs.
 var paritySep = map[string]string{"html": "<p>Next.</p>", "tex": "Next."}
 
@@ -297,6 +306,7 @@ var nestedCode = map[string]string{
 	"html": "<ul>\n<li>item\n<pre>\ncode\n</pre>\n</li>\n</ul>\n",
 	"typ":  "- item\n  ```\n  code\n  ```\n",
 	"tex":  "\\begin{itemize}\n\\item item\n\\begin{verbatim}\ncode\n\\end{verbatim}\n\\end{itemize}\n",
+	"qdoc": "\\list\n\\li item\n\\code\ncode\n\\endcode\n\\endlist\n",
 }
 
 // rawBlocksOf returns what a rule scoped `raw & <terms>` is handed for src.
@@ -319,7 +329,7 @@ func rawBlocksOf(t *testing.T, format, src, terms string) []string {
 			got = append(got, b.Text)
 		}
 	}
-	if _, err = l.LintStringAs(src, "t."+format); err != nil {
+	if _, err = l.LintStringAs(asPage(format, src), "t."+format); err != nil {
 		return nil
 	}
 	return got
@@ -365,7 +375,7 @@ func metaCell(t *testing.T, format, src, class string) string {
 			got = append(got, b.Text)
 		}
 	}
-	if _, err = l.LintStringAs(src, "t."+format); err != nil {
+	if _, err = l.LintStringAs(asPage(format, src), "t."+format); err != nil {
 		return "error"
 	}
 	switch {
@@ -389,25 +399,28 @@ var inlineParity = []struct {
 	{"a code span", "code", map[string]string{
 		"md": "`vale sync`", "adoc": "`vale sync`", "rst": "``vale sync``", "org": "~vale sync~",
 		"html": "<code>vale sync</code>", "typ": "`vale sync`", "tex": `\texttt{vale sync}`,
+		"qdoc": `\c {vale sync}`,
 	}},
 	{"emphasis", "emphasis", map[string]string{
 		"md": "*very*", "adoc": "_very_", "rst": "*very*", "org": "/very/",
 		"html": "<em>very</em>", "typ": "_very_", "tex": `\emph{very}`,
+		"qdoc": `\e very`,
 	}},
 	{"strong", "strong", map[string]string{
 		"md": "**very**", "adoc": "*very*", "rst": "**very**", "org": "*very*",
 		"html": "<strong>very</strong>", "typ": "*very*", "tex": `\textbf{very}`,
+		"qdoc": `\b very`,
 	}},
 	{"a link", "link", map[string]string{
 		"md": "[the guide](https://example.com/g)", "adoc": "https://example.com/g[the guide]",
 		"rst": "`the guide <https://example.com/g>`_", "org": "[[https://example.com/g][the guide]]",
 		"html": `<a href="https://example.com/g">the guide</a>`, "typ": `#link("https://example.com/g")[the guide]`,
-		"tex": `\href{https://example.com/g}{the guide}`,
+		"tex": `\href{https://example.com/g}{the guide}`, "qdoc": `\l {https://example.com/g}{the guide}`,
 	}},
 	{"an address on its own", "url.bare", map[string]string{
 		"md": "https://example.com/g", "adoc": "https://example.com/g", "rst": "https://example.com/g",
 		"org": "https://example.com/g", "html": "https://example.com/g", "typ": "https://example.com/g",
-		"tex": "https://example.com/g",
+		"tex": "https://example.com/g", "qdoc": "https://example.com/g",
 	}},
 }
 
@@ -446,7 +459,7 @@ func spanCell(t *testing.T, format, scope, written string) string {
 			got = append(got, b.Text)
 		}
 	}
-	if _, err = l.LintStringAs(src, "t."+format); err != nil {
+	if _, err = l.LintStringAs(asPage(format, src), "t."+format); err != nil {
 		return "error"
 	}
 	switch {
@@ -463,4 +476,5 @@ func spanCell(t *testing.T, format, scope, written string) string {
 var namedCode = map[string]string{
 	"html": "<pre><code class=\"language-sh\">vale sync</code></pre>\n",
 	"tex":  "\\begin{minted}{sh}\nvale sync\n\\end{minted}\n",
+	"qdoc": "\\qml\nItem {}\n\\endqml\n",
 }

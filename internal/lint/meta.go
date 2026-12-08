@@ -37,6 +37,10 @@ type metaDoc struct {
 // lines each block is on.
 var markdownExts = map[string]bool{".md": true, ".mdx": true, ".myst": true, ".mdoc": true, ".qmd": true}
 
+// linedExts are the other formats whose reader says which lines each block
+// is on, when it read the file as written.
+var linedExts = map[string]bool{".qdoc": true}
+
 // readMeta reads f's `meta` values, or nothing when no rule that runs on f
 // asks for `meta`. tree is raw parsed, when it has been; p is the page's
 // blocks, when they have been placed.
@@ -271,6 +275,8 @@ var openers = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`^\s*\\begin\{lstlisting\}(?:\[[^\]]*?language=\{?([\w+#.-]+)[^\]]*\]|\[[^\]]*\]|)()?`),
 	},
 	".html": {regexp.MustCompile(`class="[^"]*\blang(?:uage)?-([\w+#.-]+)`)},
+	// QDoc names a language by the command a block opens with.
+	".qdoc": {regexp.MustCompile(`^\s*\\(qml|js|css)\b`)},
 }
 
 // fencedFormats write a block of code between fences.

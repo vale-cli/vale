@@ -85,6 +85,13 @@ var spanForms = map[string][]spanForm{
 		form("strong", `(\\textbf\{[^{}\n]*\})`),
 		form("emphasis", `(\\(?:emph|textit)\{[^{}\n]*\})`),
 	},
+	".qdoc": {
+		form("code", `(\\(?:c|tt|a)\b\s*(?:\{[^{}\n]*\}|[^\s{\\][^\s]*))`),
+		form("link", `(\\l\b\s*(?:\[[^\]\n]*\]\s*)?\{([^{}\n]*)\}(?:\s*\{[^{}\n]*\})?)`),
+		form("link", `(\\l\s+([^\s{\\][^\s]*))`),
+		form("strong", `(\\(?:b|bold|uicontrol)\b\s*(?:\{[^{}\n]*\}|[^\s{\\][^\s]*))`),
+		form("emphasis", `(\\(?:e|i)\b\s*(?:\{[^{}\n]*\}|[^\s{\\][^\s]*))`),
+	},
 }
 
 // formatSpans is what a block as written holds, in a format other than

@@ -350,3 +350,42 @@ Trailing text outside any comment.
 		}
 	}
 }
+
+// TestQdocBlockLines checks that a rule on `raw & doc(...)` is handed each
+// QDoc block as the file writes it: no comment delimiter, topic command or
+// line of code outside the comments.
+func TestQdocBlockLines(t *testing.T) {
+	src := "// Copyright header\n" +
+		"/*!\n" +
+		"    \\page intro.html\n" +
+		"    \\title Getting Started\n" +
+		"\n" +
+		"    Some prose.\n" +
+		"\n" +
+		"    \\list a\n" +
+		"    \\li one\n" +
+		"    \\li two\n" +
+		"    \\endlist\n" +
+		"*/\n" +
+		"int main() {}\n" +
+		"/*!\n" +
+		"    \\code\n" +
+		"    run();\n" +
+		"*/\n"
+	cases := []struct {
+		terms string
+		want  []string
+	}{
+		{"doc(h1)", []string{"    \\title Getting Started"}},
+		{"doc(p)", []string{"    Some prose."}},
+		{"doc(ol)", []string{"    \\list a", "    \\li one", "    \\li two", "    \\endlist"}},
+		// A code block the comment's end cuts short ends on the line before.
+		{"doc(pre)", []string{"    \\code\n    run();"}},
+	}
+	for _, c := range cases {
+		got := rawBlocksOf(t, "qdoc", src, c.terms)
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%s: got %q, want %q", c.terms, got, c.want)
+		}
+	}
+}

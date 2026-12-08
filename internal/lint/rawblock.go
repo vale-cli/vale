@@ -128,7 +128,7 @@ var reLineCode = regexp.MustCompile("`+[^`]*`+")
 // walk, which masks the lines it has read.
 func placeBlocks(f *core.File, tree *html.Node) *placed {
 	p := ownedLines(tree, len(f.Lines))
-	if p == nil || !markdownExts[f.NormedExt] {
+	if p == nil || !markdownExts[f.NormedExt] && !linedExts[f.NormedExt] {
 		exact := p
 		if p = claimedLines(f, tree); p == nil {
 			return nil
@@ -426,7 +426,8 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		if o != nil {
 			in = o.in
 			if o.code {
-				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: o.exact && !o.fenced})
+				// Code Markdown places with no fence is indented.
+				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: o.exact && !o.fenced && markdownExts[f.NormedExt]})
 			}
 		}
 		mb := slice(first, last, in)

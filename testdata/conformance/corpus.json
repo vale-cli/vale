@@ -14,7 +14,8 @@
       "org": "** Install it\n",
       "html": "<h2>Install it</h2>\n",
       "typ": "== Install it\n",
-      "tex": "\\section{Install it}\n"
+      "tex": "\\section{Install it}\n",
+      "qdoc": "\\section1 Install it\n"
     }
   },
   {
@@ -32,7 +33,8 @@
       "org": "Some plain prose here.\n",
       "html": "<p>Some plain prose here.</p>\n",
       "typ": "Some plain prose here.\n",
-      "tex": "Some plain prose here.\n"
+      "tex": "Some plain prose here.\n",
+      "qdoc": "Some plain prose here.\n"
     }
   },
   {
@@ -50,7 +52,8 @@
       "org": "- one\n- two\n",
       "html": "<ul><li>one</li><li>two</li></ul>\n",
       "typ": "- one\n- two\n",
-      "tex": "\\begin{itemize}\n\\item one\n\\item two\n\\end{itemize}\n"
+      "tex": "\\begin{itemize}\n\\item one\n\\item two\n\\end{itemize}\n",
+      "qdoc": "\\list\n\\li one\n\\li two\n\\endlist\n"
     }
   },
   {
@@ -68,7 +71,8 @@
       "org": "1. one\n2. two\n",
       "html": "<ol><li>one</li><li>two</li></ol>\n",
       "typ": "+ one\n+ two\n",
-      "tex": "\\begin{enumerate}\n\\item one\n\\item two\n\\end{enumerate}\n"
+      "tex": "\\begin{enumerate}\n\\item one\n\\item two\n\\end{enumerate}\n",
+      "qdoc": "\\list 1\n\\li one\n\\li two\n\\endlist\n"
     }
   },
   {
@@ -118,7 +122,8 @@
       "org": "| A | B |\n|---+---|\n| 1 | 2 |\n",
       "html": "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>\n",
       "typ": "#table(\n  columns: 2,\n  [A], [B],\n  [1], [2],\n)\n",
-      "tex": "\\begin{tabular}{ll}\nA & B \\\\\n1 & 2 \\\\\n\\end{tabular}\n"
+      "tex": "\\begin{tabular}{ll}\nA & B \\\\\n1 & 2 \\\\\n\\end{tabular}\n",
+      "qdoc": "\\table\n\\header\n    \\li A\n    \\li B\n\\row\n    \\li 1\n    \\li 2\n\\endtable\n"
     }
   },
   {
@@ -136,7 +141,8 @@
       "org": "#+begin_src sh\nvale sync\n#+end_src\n",
       "html": "<pre><code>vale sync</code></pre>\n",
       "typ": "```sh\nvale sync\n```\n",
-      "tex": "\\begin{verbatim}\nvale sync\n\\end{verbatim}\n"
+      "tex": "\\begin{verbatim}\nvale sync\n\\end{verbatim}\n",
+      "qdoc": "\\code\nvale sync\n\\endcode\n"
     }
   },
   {
@@ -154,7 +160,8 @@
       "org": "#+begin_quote\nQuoted words here.\n#+end_quote\n",
       "html": "<blockquote><p>Quoted words here.</p></blockquote>\n",
       "typ": "#quote(block: true)[Quoted words here.]\n",
-      "tex": "\\begin{quote}\nQuoted words here.\n\\end{quote}\n"
+      "tex": "\\begin{quote}\nQuoted words here.\n\\end{quote}\n",
+      "qdoc": "\\quotation\nQuoted words here.\n\\endquotation\n"
     }
   },
   {
@@ -172,7 +179,8 @@
       "org": "[[file:plot.png]]\n",
       "html": "<img src=\"plot.png\" alt=\"A plot\">\n",
       "typ": "#image(\"plot.png\", alt: \"A plot\")\n",
-      "tex": "\\includegraphics{plot.png}\n"
+      "tex": "\\includegraphics{plot.png}\n",
+      "qdoc": "\\image plot.png A plot\n"
     }
   },
   {
@@ -187,7 +195,8 @@
       "org": "#+caption: The plot\n[[file:plot.png]]\n",
       "html": "<figure><img src=\"plot.png\" alt=\"A plot\"><figcaption>The plot</figcaption></figure>\n",
       "typ": "#figure(\n  image(\"plot.png\", alt: \"A plot\"),\n  caption: [The plot],\n)\n",
-      "tex": "\\begin{figure}\n\\includegraphics{plot.png}\n\\caption{The plot}\n\\end{figure}\n"
+      "tex": "\\begin{figure}\n\\includegraphics{plot.png}\n\\caption{The plot}\n\\end{figure}\n",
+      "qdoc": "\\image plot.png\n\\caption The plot\n"
     }
   },
   {
@@ -201,7 +210,8 @@
       "mdoc": "{% callout type=\"note\" %}\nMind this.\n{% /callout %}\n",
       "adoc": "NOTE: Mind this.\n",
       "rst": ".. note::\n\n   Mind this.\n",
-      "org": "#+begin_note\nMind this.\n#+end_note\n"
+      "org": "#+begin_note\nMind this.\n#+end_note\n",
+      "qdoc": "\\note Mind this.\n"
     }
   },
   {
@@ -271,7 +281,8 @@
       "org": "# hidden\n\nText.\n",
       "html": "<!-- hidden --><p>Text.</p>\n",
       "typ": "// hidden\n\nText.\n",
-      "tex": "% hidden\n\nText.\n"
+      "tex": "% hidden\n\nText.\n",
+      "qdoc": "\\omit\nhidden\n\\endomit\n\nText.\n"
     }
   },
   {
@@ -316,7 +327,8 @@
       "mdx": "import Part from './part.mdx'\n\n<Part />\n",
       "org": "#+include: part.org\n",
       "typ": "#include \"part.typ\"\n",
-      "tex": "\\input{part}\n"
+      "tex": "\\input{part}\n",
+      "qdoc": "\\include part.qdocinc\n"
     }
   },
   {
@@ -334,7 +346,8 @@
       "org": "See [[file:guide.org::*Setup][the guide]].\n",
       "html": "<p>See <a href=\"guide.html#setup\">the guide</a>.</p>\n",
       "typ": "See #link(\"guide.typ\")[the guide].\n",
-      "tex": "See \\href{guide.pdf}{the guide}.\n"
+      "tex": "See \\href{guide.pdf}{the guide}.\n",
+      "qdoc": "See \\l {guide.html}{the guide}.\n"
     }
   },
   {
@@ -382,7 +395,8 @@
       "org": "** Setup\n:PROPERTIES:\n:CUSTOM_ID: custom\n:END:\n",
       "html": "<h2 id=\"custom\">Setup</h2>\n",
       "typ": "== Setup <custom>\n",
-      "tex": "\\section{Setup}\\label{custom}\n"
+      "tex": "\\section{Setup}\\label{custom}\n",
+      "qdoc": "\\target custom\n\\section1 Setup\n"
     }
   },
   {

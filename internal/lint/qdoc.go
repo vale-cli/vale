@@ -157,6 +157,8 @@ var (
 	qdocClassAttr = regexp.MustCompile(`class\s*=\s*"([^"]*)"`)
 	// A table cell's `{rows,cols}` span, which precedes the cell's prose.
 	qdocCellSpan = regexp.MustCompile(`^\{\d+\s*,\s*\d+\}\s*`)
+	// What makes a `\list` numbered: `1`, `a`, `A`, `i` or `I`.
+	qdocNumbered = regexp.MustCompile(`^(?:\d+|[aAiI])(?:\s|$)`)
 	// The `[since]` qualifier that may open a `\deprecated` line.
 	qdocSinceQual = regexp.MustCompile(`^\[[^\]\n]*\]\s*`)
 )
@@ -374,8 +376,11 @@ func qdocInline(text string) string {
 // qdocContext is one open `\list` or `\table`.
 type qdocContext struct {
 	kind   string // "list" or "table"
+	tag    string // the element it is written as: ul, ol or table
 	inItem bool
 	header bool
+	// id and item are its own lines and its open item's (see mark).
+	id, item int
 }
 
 // qdocConv converts one QDoc document.
@@ -387,6 +392,11 @@ type qdocConv struct {
 	stack    []qdocContext
 	verbatim string // the \end command that closes the open verbatim block
 	omitted  bool
+
+	// pre, divID and quotes are the open code block's, \note's and
+	// quotations' lines (see mark).
+	pre, divID int
+	quotes     []int
 
 	// inComment says whether the reader is inside a `/*! ... */` block, the
 	// only place QDoc looks. A comment body extracted from a source file
@@ -403,6 +413,59 @@ type qdocConv struct {
 	// open paragraph started on.
 	lines            bool
 	lineNo, paraLine int
+
+	// srcs is the lines each block was written on, by the id its element
+	// holds until the document is done; last is the last line read that
+	// held anything.
+	srcs [][2]int
+	last int
+}
+
+// srcMark is what an element holds in place of its lines until they are
+// known.
+var srcMark = regexp.MustCompile("\x00(\\d+)\x00")
+
+// mark has an element say which lines it was written on (see srcAttr), from
+// first to where close says it ends: its attribute, and the id to close it
+// by, or -1.
+func (c *qdocConv) mark(first int) (string, int) {
+	if !c.lines || first <= 0 {
+		return "", -1
+	}
+	c.srcs = append(c.srcs, [2]int{first, 0})
+	id := len(c.srcs) - 1
+	return ` ` + srcAttr + `="` + "\x00" + strconv.Itoa(id) + "\x00" + `"`, id
+}
+
+// markEnd ends what mark began, on line last.
+func (c *qdocConv) markEnd(id, last int) {
+	if id >= 0 && id < len(c.srcs) {
+		c.srcs[id][1] = max(last, c.srcs[id][0])
+	}
+}
+
+// on is the attributes of a block written on its own line.
+func (c *qdocConv) on(line int) string {
+	attr, id := c.mark(line)
+	c.markEnd(id, line)
+	return c.at(line) + attr
+}
+
+// placed is the converted document with each element's lines filled in. One
+// never closed ends where the reading did.
+func (c *qdocConv) placed() string {
+	out := c.html.String()
+	if len(c.srcs) == 0 {
+		return out
+	}
+	return srcMark.ReplaceAllStringFunc(out, func(m string) string {
+		id, _ := strconv.Atoi(m[1 : len(m)-1])
+		at := c.srcs[id]
+		if at[1] == 0 {
+			at[1] = max(c.last, at[0])
+		}
+		return strconv.Itoa(at[0]) + "-" + strconv.Itoa(at[1])
+	})
 }
 
 // at is the attribute that says a block starts on line.
@@ -431,7 +494,9 @@ func (c *qdocConv) flush() {
 		c.html.WriteString(text + "\n")
 		return
 	}
-	c.html.WriteString("<p" + c.at(line) + ">" + text + "</p>\n")
+	attr, id := c.mark(line)
+	c.markEnd(id, c.last)
+	c.html.WriteString("<p" + c.at(line) + attr + ">" + text + "</p>\n")
 }
 
 // closeDiv ends an open \note-style paragraph.
@@ -440,6 +505,7 @@ func (c *qdocConv) closeDiv() {
 	if c.div != "" {
 		c.html.WriteString("</div>\n")
 		c.div = ""
+		c.markEnd(c.divID, c.last)
 	}
 }
 
@@ -465,7 +531,9 @@ func (c *qdocConv) item(rest string) {
 			tag = "th"
 		}
 	}
-	c.html.WriteString("<" + tag + c.at(c.lineNo) + ">")
+	attr, id := c.mark(c.lineNo)
+	top.item = id
+	c.html.WriteString("<" + tag + c.at(c.lineNo) + attr + ">")
 	if rest != "" {
 		c.para = append(c.para, rest)
 	}
@@ -488,6 +556,7 @@ func (c *qdocConv) endItem() {
 	}
 	c.html.WriteString("</" + tag + ">\n")
 	top.inItem = false
+	c.markEnd(top.item, c.last)
 }
 
 // qdocBlankDelims blanks the comment delimiters of a standalone .qdoc file,
@@ -536,13 +605,18 @@ func (c *qdocConv) line(raw string) {
 		if c.verbatim != "" {
 			c.html.WriteString("</code></pre>\n")
 			c.verbatim = ""
+			c.markEnd(c.pre, c.last)
 		}
 		c.omitted = false
 	}
 
 	if c.inComment || qdocOpensComment(raw) {
 		c.inComment = true
-		c.content(qdocBlankDelims(raw))
+		blanked := qdocBlankDelims(raw)
+		c.content(blanked)
+		if strings.TrimSpace(blanked) != "" {
+			c.last = c.lineNo
+		}
 	}
 	// A paragraph that this line opened starts on it.
 	if len(c.para) > 0 && c.paraLine == 0 {
@@ -564,6 +638,7 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		if m := qdocBlockCmd.FindStringSubmatch(raw); m != nil && c.endsVerbatim(m[1]) {
 			c.verbatim = ""
 			c.html.WriteString("</code></pre>\n")
+			c.markEnd(c.pre, c.lineNo)
 		}
 		// The content itself is dropped: it was never prose.
 		return
@@ -622,23 +697,27 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 	case func() bool { _, ok := qdocVerbatim[name]; return ok }():
 		c.flush()
 		c.verbatim = name
-		c.html.WriteString("<pre><code>")
+		var attr string
+		attr, c.pre = c.mark(c.lineNo)
+		c.html.WriteString("<pre" + attr + "><code>")
 	case func() bool { _, ok := qdocSkipLine[name]; return ok }():
 		c.flush()
 		c.open = max(parenDepth(rest), 0)
 	case func() bool { _, ok := qdocDivs[name]; return ok }():
 		c.closeDiv()
 		c.div = name
-		c.html.WriteString(`<div class="` + name + "\">\n")
+		var attr string
+		attr, c.divID = c.mark(c.lineNo)
+		c.html.WriteString(`<div class="` + name + `"` + attr + ">\n")
 		if rest != "" {
 			c.para = append(c.para, rest)
 		}
 	case name == "title":
 		c.flush()
-		c.html.WriteString("<h1" + c.at(c.lineNo) + ">" + qdocInline(rest) + "</h1>\n")
+		c.html.WriteString("<h1" + c.on(c.lineNo) + ">" + qdocInline(rest) + "</h1>\n")
 	case name == "subtitle":
 		c.flush()
-		c.html.WriteString(`<h2 class="subtitle"` + c.at(c.lineNo) + `>` + qdocInline(rest) + "</h2>\n")
+		c.html.WriteString(`<h2 class="subtitle"` + c.on(c.lineNo) + `>` + qdocInline(rest) + "</h2>\n")
 	case name == "deprecated":
 		// `\deprecated [6.0] Use \l Foo instead.`: the version is markup,
 		// the replacement advice that may follow it is prose.
@@ -649,27 +728,33 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 	case strings.HasPrefix(name, "section") && len(name) == 8 && name[7] >= '1' && name[7] <= '4':
 		c.closeDiv()
 		level := string('1' + name[7] - '0')
-		c.html.WriteString("<h" + level + c.at(c.lineNo) + ">" + qdocInline(rest) + "</h" + level + ">\n")
+		c.html.WriteString("<h" + level + c.on(c.lineNo) + ">" + qdocInline(rest) + "</h" + level + ">\n")
 	case name == "list":
 		c.flush()
-		c.stack = append(c.stack, qdocContext{kind: "list"})
-		c.html.WriteString("<ul>\n")
-	case name == "endlist":
-		c.endItem()
-		if n := len(c.stack); n > 0 {
-			c.stack = c.stack[:n-1]
+		// `\list 1`, `\list a` and `\list i` are numbered.
+		tag := "ul"
+		if qdocNumbered.MatchString(rest) {
+			tag = "ol"
 		}
-		c.html.WriteString("</ul>\n")
+		attr, id := c.mark(c.lineNo)
+		c.stack = append(c.stack, qdocContext{kind: "list", tag: tag, id: id})
+		c.html.WriteString("<" + tag + attr + ">\n")
+	case name == "endlist", name == "endtable":
+		c.endItem()
+		tag := "ul"
+		if n := len(c.stack); n > 0 {
+			tag = c.stack[n-1].tag
+			c.markEnd(c.stack[n-1].id, c.lineNo)
+			c.stack = c.stack[:n-1]
+		} else if name == "endtable" {
+			tag = "table"
+		}
+		c.html.WriteString("</" + tag + ">\n")
 	case name == "table":
 		c.flush()
-		c.stack = append(c.stack, qdocContext{kind: "table"})
-		c.html.WriteString("<table>\n")
-	case name == "endtable":
-		c.endItem()
-		if n := len(c.stack); n > 0 {
-			c.stack = c.stack[:n-1]
-		}
-		c.html.WriteString("</table>\n")
+		attr, id := c.mark(c.lineNo)
+		c.stack = append(c.stack, qdocContext{kind: "table", tag: "table", id: id})
+		c.html.WriteString("<table" + attr + ">\n")
 	case name == "header", name == "row":
 		c.endItem()
 		if n := len(c.stack); n > 0 {
@@ -683,14 +768,20 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		c.flush()
 		fields := strings.Fields(rest)
 		if len(fields) > 1 {
-			c.html.WriteString("<p><code>" + qdocEsc(fields[0]) + "</code> " +
+			c.html.WriteString("<p" + c.on(c.lineNo) + "><code>" + qdocEsc(fields[0]) + "</code> " +
 				qdocInline(strings.Join(fields[1:], " ")) + "</p>\n")
 		}
 	case name == "quotation":
 		c.flush()
-		c.html.WriteString("<blockquote>\n")
+		attr, id := c.mark(c.lineNo)
+		c.quotes = append(c.quotes, id)
+		c.html.WriteString("<blockquote" + attr + ">\n")
 	case name == "endquotation":
 		c.flush()
+		if n := len(c.quotes); n > 0 {
+			c.markEnd(c.quotes[n-1], c.lineNo)
+			c.quotes = c.quotes[:n-1]
+		}
 		c.html.WriteString("</blockquote>\n")
 	case name == "div":
 		c.openDiv(rest)
@@ -699,7 +790,7 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		c.flush()
 		c.html.WriteString(`<div class="details">` + "\n")
 		if summary := qdocArg(rest); summary != "" {
-			c.html.WriteString(`<p class="summary">` + qdocInline(summary) + "</p>\n")
+			c.html.WriteString(`<p class="summary"` + c.on(c.lineNo) + `>` + qdocInline(summary) + "</p>\n")
 		}
 	case name == "enddiv", name == "enddetails":
 		c.flush()
@@ -712,7 +803,7 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		c.html.WriteString("</div>\n")
 	case name == "caption":
 		c.flush()
-		c.html.WriteString("<figcaption>" + qdocInline(rest) + "</figcaption>\n")
+		c.html.WriteString("<figcaption" + c.on(c.lineNo) + ">" + qdocInline(rest) + "</figcaption>\n")
 	case name == "target", name == "keyword":
 		// The anchor a link points at: a name, reachable under `meta` for a
 		// rule about naming and invisible to one about prose.
@@ -724,7 +815,7 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		fields := strings.Fields(rest)
 		c.imageMeta(fields)
 		if len(fields) > 1 {
-			c.html.WriteString("<figcaption>" +
+			c.html.WriteString("<figcaption" + c.on(c.lineNo) + ">" +
 				qdocInline(strings.Join(fields[1:], " ")) + "</figcaption>\n")
 		}
 	default:
@@ -751,7 +842,7 @@ func qdocConvert(content string, inComment bool, lines ...bool) string {
 	}
 	conv.closeDiv()
 	conv.flush()
-	return conv.html.String()
+	return conv.placed()
 }
 
 // lintQDoc lints a QDoc source: Qt's documentation markup.
