@@ -100,6 +100,12 @@ func TestMdxHTML(t *testing.T) {
 			[]string{"mdxNode"},
 		},
 		{
+			"an inline HTML block element is a div, not a span",
+			"<p>Ready</p><p>Ready</p>\n",
+			[]string{`<div class="p">Ready</div><div class="p">Ready</div>`},
+			[]string{`<span class="p">`, "</span>"},
+		},
+		{
 			"a member-expression component",
 			"Use the <myComponents.thisOne /> component.\n",
 			[]string{`<code class="mdxNode mdxJsxTextElement">`},

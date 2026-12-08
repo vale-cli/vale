@@ -977,7 +977,7 @@ type mdxInline struct {
 	text []byte
 
 	form int    // 0 code, 1 an open tag, 2 a close tag
-	name string // the tag's name, for form 1
+	name string // the tag's name, for forms 1 and 2
 
 	span [2]int // the source range of the tag or expression
 }
@@ -1070,6 +1070,12 @@ func mdxInlineTag(collected []byte, jsx *mdxJsxScan) *mdxInline {
 	switch {
 	case bytes.HasPrefix(collected, []byte("</")):
 		node.form = 2
+		name := bytes.TrimLeft(collected[2:], " \t\n")
+		end := 0
+		for end < len(name) && mdxTagName(name[end]) {
+			end++
+		}
+		node.name = string(name[:end])
 	case !jsx.done:
 		node.form = 1
 		node.name = jsx.stack[len(jsx.stack)-1]
@@ -1147,6 +1153,20 @@ func renderMdxBlock(w util.BufWriter, source []byte, node ast.Node, entering boo
 	return ast.WalkContinue, nil
 }
 
+// mdxHTMLBlockTags are the HTML elements that hold a block of their own. An
+// inline one, `<td>Yes</td><td>Yes</td>`, renders as a div rather than a
+// span, so its text is not read together with its sibling's.
+var mdxHTMLBlockTags = map[string]bool{
+	"address": true, "article": true, "aside": true, "blockquote": true,
+	"caption": true, "dd": true, "details": true, "dialog": true, "div": true,
+	"dl": true, "dt": true, "fieldset": true, "figcaption": true, "figure": true,
+	"footer": true, "form": true, "h1": true, "h2": true, "h3": true, "h4": true,
+	"h5": true, "h6": true, "header": true, "hgroup": true, "li": true,
+	"main": true, "nav": true, "ol": true, "p": true, "section": true,
+	"summary": true, "table": true, "tbody": true, "td": true, "tfoot": true,
+	"th": true, "thead": true, "tr": true, "ul": true,
+}
+
 func renderMdxInline(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	n, ok := node.(*mdxInline)
 	if !ok || !entering {
@@ -1155,13 +1175,21 @@ func renderMdxInline(w util.BufWriter, _ []byte, node ast.Node, entering bool) (
 
 	switch n.form {
 	case 1:
+		tag := "span"
+		if mdxHTMLBlockTags[n.name] {
+			tag = "div"
+		}
 		if cls := mdxClassName(n.name); cls != "" {
-			_, _ = w.WriteString(`<span class="` + cls + `">`)
+			_, _ = w.WriteString("<" + tag + ` class="` + cls + `">`)
 		} else {
 			_, _ = w.WriteString("<span>")
 		}
 	case 2:
-		_, _ = w.WriteString("</span>")
+		if mdxHTMLBlockTags[n.name] {
+			_, _ = w.WriteString("</div>")
+		} else {
+			_, _ = w.WriteString("</span>")
+		}
 	case 0:
 		if n.typ == "mdxTextExpression" && isMdxComment(n.text) {
 			_, _ = w.WriteString("<!--")

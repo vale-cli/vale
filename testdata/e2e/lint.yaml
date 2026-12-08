@@ -1871,6 +1871,42 @@ cases:
       test.mdx:21:9:Vale.Spelling:Did you really mean 'localee'?
       test.mdx:23:4:Vale.Spelling:Did you really mean 'Localee'?
 
+  - name: mdx/sibling-html-elements
+    about: "#1246 -- HTML elements on one line are inline JSX in a paragraph,
+      but each holds a block of its own: a word that ends one cell and
+      starts the next is not repeated. A repetition inside one cell is."
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+
+        [*.mdx]
+        BasedOnStyles = Vale
+      test.mdx: |
+        <table>
+          <tr><th>Linux</th><td>Available</td><td>Available</td></tr>
+        </table>
+
+        <table>
+          <tr>
+            <th>Linux</th>
+            <td>Available</td>
+            <td>Available</td>
+          </tr>
+        </table>
+
+        <dl>
+          <dd>Removed in the 2025 release of Linux</dd>
+          <dd>Linux guidance: no action.</dd>
+        </dl>
+
+        <p>Ready</p><p>Ready</p>
+
+        <p>Ready</p><p>the the end</p>
+    args: --output=line test.mdx
+    exit: 1
+    want: |
+      test.mdx:20:16:Vale.Repetition:'the' is repeated!
+
   - name: repeated-match-after-substring
     about: "A reported match is masked where it was found. It used to be
       masked at its first occurrence, which could sit inside another word;
