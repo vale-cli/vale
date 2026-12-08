@@ -3,7 +3,10 @@ package check
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -61,11 +64,23 @@ func nounsIn(text string, info *nlp.Info) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var words []string
 	for _, t := range tokens {
 		if t.Tag == "NOUN" || t.Tag == "PROPN" {
-			out = append(out, t.Text)
+			words = append(words, t.Text)
 		}
 	}
-	return out, nil
+	return asExceptions(words), nil
+}
+
+// asExceptions turns tagged words into exception patterns: each quoted, and
+// any without a letter (masked code, punctuation) dropped.
+func asExceptions(words []string) []string {
+	var out []string
+	for _, w := range words {
+		if strings.IndexFunc(w, unicode.IsLetter) >= 0 {
+			out = append(out, regexp.QuoteMeta(w))
+		}
+	}
+	return out
 }
