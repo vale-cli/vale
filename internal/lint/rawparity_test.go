@@ -1439,7 +1439,7 @@ var summaryParity = []struct {
 		"myst": "paragraphs=1 sentences=1 words=3", "mdoc": "paragraphs=1 sentences=1 words=3",
 		"Rmd": "paragraphs=1 sentences=1 words=3",
 	}},
-	{"table", "", nil},
+	{"table", "sentences=4 words=4", nil},
 	{"code block", "pre=1", nil},
 	// rST needs a paragraph above an indented quote.
 	{"quote", "blockquote=1 sentences=1 words=3", map[string]string{"rst": "blockquote=1 paragraphs=1 sentences=2 words=5"}},

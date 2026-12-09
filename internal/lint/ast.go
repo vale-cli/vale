@@ -497,7 +497,8 @@ func (l *Linter) lintScope(f *core.File, state *walker, txt string) error {
 	for _, tag := range state.tagHistory {
 		scope, match := tagToScope[tag]
 		if (match && !core.StringInSlice(tag, inlineTags)) || heading.MatchString(tag) {
-			summarized := scope == "text.blockquote" || scope == "text.list"
+			// A table's cells are words a reader reads, as an item's are.
+			summarized := scope == "text.blockquote" || scope == "text.list" || strings.HasPrefix(scope, "text.table")
 
 			if !match {
 				scope = "text.heading." + tag

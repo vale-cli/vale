@@ -12,29 +12,29 @@ cases:
     exit: 0
     want: |
       {
-          "automated_readability": 1.64,
+          "automated_readability": 0.68,
           "blockquote": 1,
-          "characters": 113,
-          "coleman_liau": 2.49,
+          "characters": 128,
+          "coleman_liau": -1.07,
           "complex_words": 4,
-          "dale_chall": 9.65,
-          "flesch_kincaid": 4.68,
-          "flesch_reading_ease": 67.85,
-          "gunning_fog": 7.83,
+          "dale_chall": 9.93,
+          "flesch_kincaid": 3.75,
+          "flesch_reading_ease": 72.88,
+          "gunning_fog": 6.57,
           "heading_h1": 1,
           "heading_h2": 2,
           "heading_h3": 1,
           "list": 2,
-          "lix": 27.57,
+          "lix": 23.33,
           "long_words": 6,
           "paragraphs": 3,
           "polysyllabic_words": 5,
           "quote_words": 0,
           "sentence_length_sd": 2.06,
-          "sentences": 7,
-          "smog": 7.96,
-          "syllables": 40,
-          "words": 25
+          "sentences": 11,
+          "smog": 6.98,
+          "syllables": 45,
+          "words": 29
       }
 
   - name: text
@@ -189,7 +189,7 @@ cases:
     exit: 0
     want: |
       test.md:1:1:M.Counts:counts: 221.00
-      test.md:1:1:M.Grade:grade: 4.70
+      test.md:1:1:M.Grade:grade: 3.70
 
   - name: scoped
     about: "a `metric` or `readability` rule measures whatever block its scope
