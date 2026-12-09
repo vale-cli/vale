@@ -2,6 +2,8 @@ package lint
 
 import (
 	"errors"
+	gohtml "html"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -99,8 +101,15 @@ func (l *Linter) lintTypstHTML(f *core.File, html string) error {
 	if err := l.lintMetadata(f); err != nil {
 		return err
 	}
+	// The document's title is its heading, as LaTeX's `\title` is.
+	if m := reTypTitle.FindStringSubmatch(f.Content); m != nil {
+		html = `<h1 class="title">` + gohtml.EscapeString(m[1]) + "</h1>\n" + html
+	}
 	return l.lintHTMLTokens(f, []byte(html), 0)
 }
+
+// reTypTitle is the title `#set document(title: "...")` gives.
+var reTypTitle = regexp.MustCompile(`(?m)^#set document\([^)\n]*\btitle:\s*"([^"\n]*)"`)
 
 // callTypst converts one document, over a pooled process when the installed
 // typst2vast supports it.

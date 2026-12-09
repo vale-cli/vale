@@ -183,6 +183,10 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		}
 		commented[i+1] = strings.Trim(rest, "> \t\r\n") == "" && strings.TrimSpace(line) != ""
 	}
+	// A line is a comment too where the format's comment is all it holds.
+	for _, n := range commentLines(f.NormedExt, p.src, starts) {
+		commented[n] = true
+	}
 	// between is a line that separates two blocks: an empty one, a
 	// blockquote's `>` on its own, or a comment on its own. A reader sees
 	// nothing there.
@@ -194,10 +198,11 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 	}
 
 	// An empty line is between blocks wherever it is, as is a blockquote's
-	// `>` with nothing after it. Only code holds its own.
+	// `>` with nothing after it. Only code holds its own, and a table, which
+	// may set its rows apart with one.
 	skip := make([]bool, len(f.Lines)+2)
 	for n := 1; n <= len(f.Lines); n++ {
-		if o := owned[n]; o != nil && o.code {
+		if o := owned[n]; o != nil && (o.code || o.table) {
 			continue
 		}
 		if blank(n) {
@@ -209,7 +214,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 
 	// Front matter the parser never saw is nobody's lines: it ends at the
 	// line that closes it.
-	frontMatterEnd := 0
+	frontMatterStart, frontMatterEnd := 1, 0
 	if len(f.Lines) > 0 {
 		if mark := strings.TrimSpace(f.Lines[0]); mark == "---" || mark == "+++" {
 			for n := 2; n <= len(f.Lines) && owned[n] == nil; n++ {
@@ -220,6 +225,9 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			}
 		}
 	}
+	if frontMatterEnd == 0 {
+		frontMatterStart, frontMatterEnd = headerLines(f.NormedExt, f.Lines)
+	}
 
 	if frontMatterEnd > 0 {
 		// How it is laid out is what follows it: the empty lines under
@@ -229,16 +237,22 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			after++
 		}
 		lay := &nlp.Layout{}
-		lay.Put(nlp.LayoutLine, 1)
-		lay.Put(nlp.LayoutLines, frontMatterEnd)
-		lay.Put(nlp.LayoutFirst, 1)
+		lay.Put(nlp.LayoutLine, frontMatterStart)
+		lay.Put(nlp.LayoutLines, frontMatterEnd-frontMatterStart+1)
+		lay.Put(nlp.LayoutFirst, btoi(frontMatterStart == 1))
 		lay.Put(nlp.LayoutBlankAfter, after)
 		lay.Put(nlp.LayoutBlankAfterLine, frontMatterEnd)
 		lay.Put(nlp.LayoutLast, btoi(frontMatterEnd+after >= len(f.Lines)))
 		p.frontMatter = &markupBlock{
-			text:   strings.TrimRight(strings.Join(f.Lines[:frontMatterEnd], ""), "\r\n"),
+			text:   strings.TrimRight(strings.Join(f.Lines[frontMatterStart-1:frontMatterEnd], ""), "\r\n"),
+			offset: starts[frontMatterStart-1],
 			layout: lay,
 		}
+	}
+
+	frontMatterLines := 0
+	if frontMatterEnd > 0 {
+		frontMatterLines = frontMatterEnd - frontMatterStart + 1
 	}
 
 	slice := func(first, last int, in string) markupBlock {
@@ -298,8 +312,13 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			if shape.loose < 0 {
 				shape.loose = 0
 				for i, line := range shape.items[1:] {
+					// Past what only closes the item above: `</li>`.
+					above := line - 1
+					for above > shape.first && reListOnly.MatchString(f.Lines[above-1]) {
+						above--
+					}
 					switch {
-					case !between(line - 1):
+					case !between(above):
 						shape.tight++
 					case !shape.nested[i]:
 						// The blank line under a list an item ends with is
@@ -365,7 +384,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		// Whether the item above this one ends with a list of its own.
 		lay.Put(nlp.LayoutListAfterList, listAfterList)
 		// How many lines of front matter the page opens with.
-		lay.Put(nlp.LayoutFrontMatter, frontMatterEnd)
+		lay.Put(nlp.LayoutFrontMatter, frontMatterLines)
 		lay.Put(nlp.LayoutIndent, indentAfter(head, p.inlineAt[first]))
 		lay.Put(nlp.LayoutBlankBefore, before)
 		lay.Put(nlp.LayoutBlankAfter, after)
@@ -412,7 +431,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			first = last + 1
 			continue
 		}
-		if o == nil && first <= frontMatterEnd {
+		if o == nil && first >= frontMatterStart && first <= frontMatterEnd {
 			// Front matter is not written on the page.
 			first = frontMatterEnd + 1
 			continue
@@ -458,6 +477,9 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 			// Whether a fence is closed by a line of its own: one left open
 			// runs to the end of what holds it.
 			mb.layout.Put(nlp.LayoutFenceClosed, btoi(last > first && reFenceMark.MatchString(strings.TrimRight(f.Lines[last-1], "\r\n"))))
+		} else if closer := codeClosers[f.NormedExt]; o != nil && o.code && closer != nil {
+			// The same of a format that closes code its own way.
+			mb.layout.Put(nlp.LayoutFenceClosed, btoi(last > first && closer.MatchString(strings.TrimRight(f.Lines[last-1], "\r\n"))))
 		}
 		blocks = append(blocks, mb)
 		first = last + 1
@@ -517,7 +539,22 @@ func ownedLines(tree *html.Node, n int) *placed {
 			b, errB := strconv.Atoi(last)
 			if ok && errA == nil && errB == nil && a >= 1 && b <= n && b >= a {
 				if isList && nested == 0 {
+					// From its first item to its last: a format may write a
+					// list between lines of its own.
 					top = [2]int{a, b}
+					if first := firstItem(node); first != nil {
+						if from, _, placed := writtenOn(first, n); placed {
+							top[0] = from
+						}
+					}
+					for item := node.LastChild; item != nil; item = item.PrevSibling {
+						if item.Type == html.ElementNode && item.Data == "li" {
+							if _, to, placed := writtenOn(item, n); placed {
+								top[1] = to
+							}
+							break
+						}
+					}
 				}
 				if nested >= 0 {
 					for i := a; i <= b; i++ {
@@ -582,6 +619,21 @@ func ownedLines(tree *html.Node, n int) *placed {
 			// list nested in an item is one block of that item.
 			shape := &listShape{loose: -1}
 			shape.first, shape.last, _ = writtenOn(node, n)
+			// From its first item to its last: a format may write a list
+			// between lines of its own.
+			if first := firstItem(node); first != nil {
+				if from, _, placed := writtenOn(first, n); placed {
+					shape.first = from
+				}
+			}
+			for item := node.LastChild; item != nil; item = item.PrevSibling {
+				if item.Type == html.ElementNode && item.Data == "li" {
+					if _, to, placed := writtenOn(item, n); placed {
+						shape.last = to
+					}
+					break
+				}
+			}
 			for item := node.FirstChild; item != nil; item = item.NextSibling {
 				at, _, ok := writtenOn(item, n)
 				if !ok || item.Data != "li" {
@@ -644,7 +696,17 @@ func claimedLines(f *core.File, tree *html.Node) *placed {
 	if err := html.Render(&raw, tree); err != nil {
 		return nil
 	}
-	p := &placed{owned: make([]*owner, len(f.Lines)+2), firstAt: map[int]string{}, itemAt: map[int]int{}}
+	p := &placed{owned: make([]*owner, len(f.Lines)+2), firstAt: map[int]string{}, itemAt: map[int]int{}, inlineAt: map[int]int{}, listInlineAt: map[int]int{}, listAt: map[int][2]int{}, lists: map[int][3]int{}, shapeAt: map[int]itemShape{}}
+
+	// open is the lists the blocks being claimed are in, outermost first:
+	// how each is set out, whether it is numbered, and the lines of the
+	// outermost one's items.
+	type openList struct {
+		shape   *listShape
+		ordered bool
+		top     [2]int
+	}
+	var open []*openList
 
 	var claim func(blocks []core.Block, base, depth int, within string)
 	claim = func(blocks []core.Block, base, depth int, within string) {
@@ -665,15 +727,19 @@ func claimedLines(f *core.File, tree *html.Node) *placed {
 			// Text with no element of its own (an item's first line) is in
 			// whatever the block around it is in.
 			o := &owner{kind: b.Kind, in: within, code: b.Kind == "code"}
-			open := -1
-			if strings.HasPrefix(b.HTML, "<") {
-				open = strings.IndexByte(b.HTML, '>')
+			if b.Kind == "heading" && b.Level >= 1 && b.Level <= 6 {
+				o.heading = b.Level
 			}
-			if open > 0 {
-				if m := reInAttr.FindStringSubmatch(b.HTML[:open]); m != nil {
+			o.table = b.Kind == "table"
+			tagEnd := -1
+			if strings.HasPrefix(b.HTML, "<") {
+				tagEnd = strings.IndexByte(b.HTML, '>')
+			}
+			if tagEnd > 0 {
+				if m := reInAttr.FindStringSubmatch(b.HTML[:tagEnd]); m != nil {
 					o.in = m[1]
 				}
-				if m := reFirstAttr.FindStringSubmatch(b.HTML[:open]); m != nil {
+				if m := reFirstAttr.FindStringSubmatch(b.HTML[:tagEnd]); m != nil {
 					p.firstAt[first] = strings.TrimSpace(p.firstAt[first] + " " + m[1])
 				}
 			}
@@ -683,13 +749,183 @@ func claimedLines(f *core.File, tree *html.Node) *placed {
 			for i := first; i <= last; i++ {
 				p.owned[i] = o
 			}
-			if inner := innerBlocks(b.HTML, open); inner != "" && depth < 8 {
-				claim(docscheck.Inside([]byte(inner), f.Lines[first-1:last]), first-1, depth+1, o.in)
+			var held []core.Block
+			inner := innerBlocks(b.HTML, tagEnd)
+			// A table is one block, as Markdown's is: its cells are not.
+			if inner != "" && depth < 8 && b.Kind != "table" {
+				held = docscheck.Inside([]byte(inner), f.Lines[first-1:last])
+			}
+			list := b.Kind == "list" && (strings.HasPrefix(b.HTML, "<ul") || strings.HasPrefix(b.HTML, "<ol"))
+			if list {
+				// A list is its items, wherever its own lines begin and end:
+				// a format may write it between lines of its own.
+				// A line that only opens or closes the list, or closes the
+				// item above, is not an item's: `<ul>`, `</li>`.
+				for k := range held {
+					if held[k].Kind != "item" {
+						continue
+					}
+					for held[k].End > held[k].Start && reListOnly.MatchString(f.Lines[first-2+held[k].Start]) {
+						held[k].Start++
+					}
+					if at := first - 1 + held[k].End; at == last && held[k].End > held[k].Start && reListOnly.MatchString(f.Lines[last-1]) {
+						held[k].End--
+					}
+				}
+				shape := &listShape{loose: -1, first: first, last: last}
+				end := 0
+				for _, it := range held {
+					if it.Kind == "item" {
+						shape.items = append(shape.items, first-1+it.Start)
+						end = first - 1 + it.End
+					}
+				}
+				if len(shape.items) > 0 {
+					shape.first, shape.last = shape.items[0], end
+				}
+				shape.nested = make([]bool, len(shape.items))
+				if len(shape.items) > 0 {
+					top := [2]int{shape.items[0], end}
+					if len(open) > 0 {
+						top = open[0].top
+					}
+					for i := first; i <= last; i++ {
+						p.lists[i] = [3]int{len(open), top[0], top[1]}
+					}
+					open = append(open, &openList{shape: shape, ordered: strings.HasPrefix(b.HTML, "<ol"), top: top})
+				} else {
+					list = false
+				}
+			}
+			if b.Kind == "item" && len(open) > 0 {
+				in := open[len(open)-1]
+				if nth := slices.Index(in.shape.items, first); nth >= 0 {
+					at := [2]int{in.shape.items[0], 0}
+					if len(in.shape.items) > 1 {
+						at[1] = in.shape.items[1]
+					}
+					p.listAt[first] = at
+					p.shapeAt[first] = itemShape{list: in.shape, nth: nth}
+					if in.ordered {
+						p.itemAt[first] = nth + 1
+					}
+					// What the item holds below its first line, and whether
+					// it ends with a list.
+					for _, part := range held {
+						if part.Kind != "raw" && first-1+part.Start > first {
+							in.shape.parts = append(in.shape.parts, first-1+part.Start)
+						}
+					}
+					for k := len(held) - 1; k >= 0; k-- {
+						if held[k].Kind != "raw" {
+							in.shape.nested[nth] = held[k].Kind == "list"
+							break
+						}
+					}
+				}
+			}
+			if len(held) > 0 {
+				claim(held, first-1, depth+1, o.in)
+			}
+			if list {
+				open = open[:len(open)-1]
 			}
 		}
 	}
 	claim(docscheck.Blocks(raw.Bytes(), f.Lines, f.NormedExt), 0, 0, "")
 	return p
+}
+
+// headerForms are the lines a format's front matter is written in, from
+// the top of the page: AsciiDoc's attribute entries (under its title),
+// reStructuredText's fields, Org's keywords, and the rules a Typst page
+// sets before it begins.
+var headerForms = map[string]*regexp.Regexp{
+	".adoc": regexp.MustCompile(`^:!?[\w-]+!?:`),
+	".rst":  regexp.MustCompile(`^:[\w -]+:`),
+	".org":  regexp.MustCompile(`(?i)^#\+\w+:`),
+	".typ":  regexp.MustCompile(`^#(?:set|show|import|let)\b`),
+}
+
+// headerLines is where a page's front matter is written, other than
+// between `---` lines, from the first line to the last; 0 for the last
+// when there is none.
+func headerLines(ext string, lines []string) (int, int) {
+	// LaTeX's is its preamble, and an HTML page's its head.
+	if closer := map[string]string{".tex": `\begin{document}`, ".html": "</head>"}[ext]; closer != "" {
+		for n, line := range lines {
+			if strings.Contains(line, closer) {
+				return 1, n + 1
+			}
+		}
+		return 1, 0
+	}
+	re := headerForms[ext]
+	if re == nil || len(lines) == 0 {
+		return 1, 0
+	}
+	start := 1
+	if ext == ".adoc" && strings.HasPrefix(lines[0], "= ") {
+		// The title is a heading; the entries are under it.
+		start = 2
+	}
+	end := start - 1
+	for end < len(lines) && re.MatchString(lines[end]) {
+		end++
+	}
+	if end < start {
+		return 1, 0
+	}
+	return start, end
+}
+
+// reListOnly is a line that opens or closes a list, or closes an item, and
+// holds nothing else.
+var reListOnly = regexp.MustCompile(`^\s*(?:</?[uo]l\b[^>]*>|</li\s*>|\\(?:begin|end)\{(?:itemize|enumerate|description)\}(?:\[[^\]]*\])?|\\list\b.*|\\endlist)\s*$`)
+
+// codeClosers are the lines a block of code is closed by, in the formats
+// that close it with a line of its own and not with a fence.
+var codeClosers = map[string]*regexp.Regexp{
+	".adoc": regexp.MustCompile(`^(?:-{4,}|\.{4,}|\+{4,})\s*$`),
+	".org":  regexp.MustCompile(`(?i)^\s*#\+end_\w+`),
+	".tex":  regexp.MustCompile(`\\end\{[^}]*\}\s*$`),
+	".typ":  regexp.MustCompile("^\\s*`{3,}\\s*$"),
+	".html": regexp.MustCompile(`(?i)</pre>\s*$`),
+	".qdoc": regexp.MustCompile(`^\s*\\end\w*\s*$`),
+}
+
+// commentLines are the lines of src that hold nothing but a comment as the
+// format writes one, other than Markdown's `<!-- -->`.
+func commentLines(ext, src string, starts []int) []int {
+	var forms []spanForm
+	for _, f := range append(spanForms[ext], dialectForms[ext]...) {
+		if f.scope == "comment" {
+			forms = append(forms, f)
+		}
+	}
+	if len(forms) == 0 {
+		return nil
+	}
+	covered := make([]bool, len(src))
+	for _, in := range readForms(forms, src, nil) {
+		for i := in.Begin; i < in.End; i++ {
+			covered[i] = true
+		}
+	}
+	var lines []int
+	for n := 1; n < len(starts); n++ {
+		line, all := src[starts[n-1]:starts[n]], strings.TrimSpace(src[starts[n-1]:starts[n]]) != ""
+		for i := range len(line) {
+			if !covered[starts[n-1]+i] && !strings.ContainsRune(" \t\r\n", rune(line[i])) {
+				all = false
+				break
+			}
+		}
+		if all {
+			lines = append(lines, n)
+		}
+	}
+	return lines
 }
 
 // reDirective opens a block of code in reStructuredText: `.. code-block:: sh`.
@@ -764,7 +1000,12 @@ func indentOf(line string) int {
 }
 
 // reMarker is a list marker a line opens with, and the space after it.
-var reMarker = regexp.MustCompile(`^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+`)
+var reMarker = regexp.MustCompile(`^[ \t]*(?:` + itemMarkers + `)[ \t]+`)
+
+// itemMarkers are the ways an item is opened: Markdown's and Org's `-`, `*`,
+// `+`, `1.` and `1)`; AsciiDoc's `**` and `..`; reStructuredText's `#.`
+// and `(1)`; LaTeX's `\item` and QDoc's `\li`.
+const itemMarkers = `[-*+]|[0-9]{1,9}[.)]|\*{2,5}|\.{1,5}|#\.|\([0-9]{1,9}\)|\\item\b(?:\[[^\]]*\])?|\\li\b`
 
 // indentAfter is how far in a line's text is once k list markers have
 // been read off it: where an item written after another's marker starts.
@@ -812,7 +1053,7 @@ func firstItem(list *html.Node) *html.Node {
 
 // reLeadingNumber is the number a line opens with, after its indentation
 // and any quote markers.
-var reLeadingNumber = regexp.MustCompile(`^[ \t>]*(\d+)`)
+var reLeadingNumber = regexp.MustCompile(`^[ \t>]*\(?(\d+)`)
 
 // numberEnd is the column the number a line opens with ends in, and
 // numberWidth how many digits it is written with: 0 when it opens with none.
@@ -828,7 +1069,7 @@ func numberWidth(line string) int {
 }
 
 // reMarkerSpace is the space after the list marker a line opens with.
-var reMarkerSpace = regexp.MustCompile(`^[ \t>]*(?:[-*+]|\d{1,9}[.)])([ \t]+)\S`)
+var reMarkerSpace = regexp.MustCompile(`^[ \t>]*(?:` + itemMarkers + `)([ \t]+)\S`)
 
 // markerSpace is how many characters of space follow the list marker a
 // line opens with: 0 when it opens with none, or nothing follows it.
@@ -842,7 +1083,7 @@ func markerSpace(line string) int {
 // leadingNumber is the number a line opens with, after its indentation and
 // any quote markers: an ordered list item's. -1 when it opens with none.
 func leadingNumber(line string) int {
-	line = strings.TrimLeft(line, " \t>")
+	line = strings.TrimPrefix(strings.TrimLeft(line, " \t>"), "(")
 	end := 0
 	for end < len(line) && end < 9 && line[end] >= '0' && line[end] <= '9' {
 		end++
@@ -877,7 +1118,11 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 		case b.code:
 			// Code holds no spans but what a fence says of it, and the
 			// addresses written in it.
-			inline[i] = bareURLs(b.text, fenceInfo(b.text))
+			info := fenceInfo(b.text)
+			if !markdownExts[f.NormedExt] {
+				info = openerInfo(f.NormedExt, b.text)
+			}
+			inline[i] = bareURLs(b.text, info)
 		case !markdownExts[f.NormedExt]:
 			// Each format writes these its own way.
 			inline[i] = formatSpans(f.NormedExt, b.text)
@@ -903,11 +1148,13 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 			if l.readsSpan("delimiter") {
 				inline[i] = append(inline[i], delimiterSpans(b.text, inline[i], b.table)...)
 			}
+			if forms := dialectForms[f.NormedExt]; forms != nil {
+				inline[i] = append(inline[i], readForms(forms, b.text, inline[i])...)
+				sort.SliceStable(inline[i], func(j, k int) bool { return inline[i][j].Begin < inline[i][k].Begin })
+			}
 		}
 	}
-	if markdownExts[f.NormedExt] {
-		resolveLinks(p.blocks, inline)
-	}
+	resolveLinks(f.NormedExt, p.blocks, inline)
 	if fm := p.frontMatter; fm != nil && l.readsSpan("frontmatter") {
 		blk := nlp.NewLinedBlock(src, fm.text, check.RawSpan+".frontmatter"+f.RealExt, -1)
 		blk.Offset = fm.offset
@@ -1296,6 +1543,10 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 					kind = "link.definition"
 				}
 			}
+			if kind == "link.shortcut" && i+1 < n && text[i+1] == '^' {
+				// A footnote's reference, which is no link.
+				continue
+			}
 			add(kind, i, end)
 			if end > shut+1 {
 				tails[shut+1] = end
@@ -1602,8 +1853,35 @@ func mathSpans(text string, code []nlp.Inline, table bool) []nlp.Inline {
 //
 // A label is matched as a reader's is: whatever its case, with any run of
 // space as one. A footnote's is not a link's, and is given neither.
-func resolveLinks(blocks []markupBlock, inline [][]nlp.Inline) {
+func resolveLinks(ext string, blocks []markupBlock, inline [][]nlp.Inline) {
 	label := func(kind, text string) string {
+		switch ext {
+		case ".rst":
+			return rstLabel(kind, text)
+		case ".adoc":
+			// `:name: url`, and `{name}[text]`.
+			if kind == "link.definition" || kind == "link.full" {
+				name, _, _ := strings.Cut(strings.TrimLeft(text, ":{"), ":")
+				name, _, _ = strings.Cut(name, "}")
+				return refLabel(name)
+			}
+			return ""
+		case ".org":
+			// `#+LINK: name url`, and `[[name:tag][text]]`.
+			switch kind {
+			case "link.definition":
+				if fields := strings.Fields(text); len(fields) > 1 {
+					return refLabel(fields[1])
+				}
+			case "link.full":
+				name, _, _ := strings.Cut(strings.TrimPrefix(text, "[["), ":")
+				return refLabel(name)
+			}
+			return ""
+		}
+		if !markdownExts[ext] {
+			return ""
+		}
 		switch kind {
 		case "link.definition":
 			return linkLabel(text[:strings.Index(text, "]:")+1])
@@ -1656,6 +1934,37 @@ func resolveLinks(blocks []markupBlock, inline [][]nlp.Inline) {
 }
 
 // linkLabel is a label as it is matched, from `[label]` as written.
+// rstLabel is the name a reStructuredText reference or target is known by:
+// `the guide`_, `text <the guide_>`_, guide_, and `.. _the guide: url`.
+func rstLabel(kind, text string) string {
+	switch kind {
+	case "link.definition":
+		name, _, _ := strings.Cut(strings.TrimPrefix(text, ".. _"), ":")
+		return refLabel(strings.Trim(name, "`"))
+	case "link.full":
+		at := strings.LastIndexByte(text, '<')
+		return refLabel(strings.TrimSuffix(text[at+1:strings.LastIndexByte(text, '>')], "_"))
+	case "link.shortcut":
+		return refLabel(strings.Trim(strings.TrimSuffix(text, "_"), "`"))
+	}
+	return ""
+}
+
+// openerInfo is what the line a block of code opens with says of it, in a
+// format that writes its language there: `[source,sh]`, `#+begin_src sh`.
+func openerInfo(ext, text string) []nlp.Inline {
+	if fencedFormats[ext] {
+		return fenceInfo(text)
+	}
+	line, _, _ := strings.Cut(text, "\n")
+	for _, re := range openers[ext] {
+		if m := re.FindStringSubmatchIndex(line); m != nil && len(m) >= 4 && m[2] >= 0 && m[3] > m[2] {
+			return []nlp.Inline{{Scope: "info", Begin: m[2], End: m[3]}}
+		}
+	}
+	return nil
+}
+
 func linkLabel(s string) string {
 	s = strings.TrimPrefix(strings.TrimPrefix(s, "!"), "[")
 	s = strings.TrimSuffix(s, "]")

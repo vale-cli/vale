@@ -2,6 +2,7 @@ package lint
 
 import (
 	"bytes"
+	"path"
 	"slices"
 	"strings"
 	"unicode"
@@ -22,6 +23,17 @@ var defaultSkipTags = []string{"script", "style", "pre", "noscript", "iframe"}
 //     case, could be things like file-insertion URLs.
 //   - `pre` is added by rst2html to code spans.
 var defaultSkipClasses = []string{"problematic", "pre", "code"}
+
+// formatSkipClasses are what a converter writes that is no prose: display
+// math, and the labels, numbers and front matter it sets out.
+var formatSkipClasses = map[string][]string{
+	".adoc": {"stemblock"},
+	".rst":  {"formula", "admonition-title", "docinfo", "footnote-reference"},
+	".md":   mdNoteMarks, ".mdx": mdNoteMarks, ".myst": mdNoteMarks, ".mdoc": mdNoteMarks, ".qmd": mdNoteMarks,
+}
+
+// mdNoteMarks are the number and the arrow a Markdown footnote is given.
+var mdNoteMarks = []string{"footnote-ref", "footnote-backref"}
 var inlineTags = []string{
 	"b", "big", "i", "small", "abbr", "acronym", "cite", "dfn", "em", "kbd",
 	"strong", "a", "br", "img", "span", "sub", "sup", "code", "tt", "del", "q",
@@ -83,7 +95,8 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	if len(l.Manager.Config.SkippedScopes) > 0 {
 		skipTags = l.Manager.Config.SkippedScopes
 	}
-	skipClasses := append(slices.Clip(defaultSkipClasses), l.Manager.Config.IgnoredClasses...)
+	skipClasses := append(slices.Clip(defaultSkipClasses), formatSkipClasses[f.NormedExt]...)
+	skipClasses = append(skipClasses, l.Manager.Config.IgnoredClasses...)
 
 	skipped := []string{"tt", "code", "kbd", "samp"}
 	if len(l.Manager.Config.IgnoredScopes) > 0 {
@@ -199,8 +212,12 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 			(core.StringInSlice(txt, skipTags) || blockSkip) {
 			walker.setCls(txt, blockSkip)
 			inBlock = true
-			f.Metrics[txt]++
-			walker.count(txt)
+			// Counted by its tag: a `div` or `p` a class skips is the
+			// converter's, and display math is no code block.
+			if core.StringInSlice(txt, skipTags) && !checkClasses(class, uncounted) {
+				f.Metrics[txt]++
+				walker.count(txt)
+			}
 		} else if inBlock && (closed || tokt == html.EndTagToken &&
 			!isInline && core.StringInSlice(txt, skipTags)) {
 			// Only a block's own end tag closes it: the `<code>` inside a
@@ -465,6 +482,13 @@ func (l *Linter) lintScope(f *core.File, state *walker, txt string) error {
 	if core.StringInSlice("data", state.tagHistory) {
 		f.Metrics["meta"]++
 		state.count("meta")
+		// Known to a rule that asks through `in`, as lintMeta's values are.
+		if f.Scoped == nil {
+			f.Scoped = map[string][]string{}
+		}
+		for _, class := range state.classes() {
+			f.Scoped["meta.class."+class] = append(f.Scoped["meta.class."+class], strings.TrimSpace(txt))
+		}
 
 		b := state.block(txt, withClasses("meta", state)+metaScope(f)+f.RealExt, 0)
 		return l.lintBlock(f, b, state.lines, 0, false)
@@ -523,7 +547,10 @@ func (l *Linter) lintScope(f *core.File, state *walker, txt string) error {
 	// Counted here, and not from the summary: quotes and list items share the
 	// summary so that readability metrics see all of a document's prose, but
 	// `paragraphs` means what the `paragraph` scope reaches -- this branch.
-	f.Metrics["paragraphs"]++
+	// One that holds only what was masked, code or math, is none.
+	if strings.Trim(txt, "* \n\t") != "" {
+		f.Metrics["paragraphs"]++
+	}
 	if state.lean {
 		return nil
 	}
@@ -731,8 +758,11 @@ func (l *Linter) lintSummary(f *core.File) error {
 func (l *Linter) lintTags(f *core.File, state *walker, tok html.Token) error {
 	ignored := core.StringInSlice("alt", l.Manager.Config.SkippedScopes)
 	if tok.Data == "img" {
+		src := getAttribute(tok, "src")
 		for _, a := range tok.Attr {
-			if a.Key == "alt" && !ignored {
+			// Alt text that is the file's name was made up by the converter,
+			// not written: Org and reST give an image with none its source.
+			if a.Key == "alt" && !ignored && (src == "" || a.Val != src && a.Val != path.Base(src)) {
 				err := l.lintBlock(
 					f,
 					state.block(a.Val, "text.attr."+a.Key, 0), state.lines, 0, false)
@@ -770,6 +800,9 @@ func checkClasses(attr string, ignore []string) bool {
 	}
 	return false
 }
+
+// uncounted are the classes of a skipped block that is no code block.
+var uncounted = []string{"math", "uncounted"}
 
 // HACK: We need to look for inserted `spans` within `tt` tags.
 //
@@ -853,7 +886,9 @@ func clean(txt, attr string, skip, inline bool, sep string, closedInline bool) (
 	first, _ := utf8.DecodeRuneInString(txt)
 	starter := core.StringInSlice(string(first), punct) && !skip
 
-	if skip || attr == txt {
+	// A link whose text is its target is an address written out, unless
+	// the target is a word: Org's `[[Guide]]` is a page's name.
+	if skip || attr == txt && strings.ContainsAny(txt, ":/.@#") {
 		txt, _ = core.Substitute(txt, txt, '*')
 		skip = false
 	}

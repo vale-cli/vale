@@ -311,23 +311,59 @@ func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
 	if !(perLine || test) || o.Condition != "" || (perLine && o.Max == nil && o.Min == nil) || blk.Offset < 0 {
 		return nil, false
 	}
+	// What the rule is asked of, in order: each line, or each row of a
+	// table where its format's rows are not lines.
+	type unit struct {
+		text      string
+		n, at     int // which it is, from 1, and where it starts, in runes
+		cells, by int // its cells, and the header's
+	}
+	var units []unit
+	rows := []tableRow(nil)
+	if readsRow(formula) {
+		rows = tableRows(blk.Scope, blk.Text)
+	}
+	if rows != nil {
+		for k, r := range rows {
+			line, _, _ := strings.Cut(blk.Text[r.at:], "\n")
+			units = append(units, unit{strings.TrimRight(line, "\r"), k + 1, utf8.RuneCountInString(blk.Text[:r.at]), r.cells, rows[0].cells})
+		}
+	} else {
+		lines := strings.SplitAfter(blk.Text, "\n")
+		header := tableCells(strings.TrimRight(lines[0], "\r\n"))
+		at := 0
+		for n, line := range lines {
+			text := strings.TrimRight(line, "\r\n")
+			units = append(units, unit{text, n + 1, at, tableCells(text), header})
+			at += utf8.RuneCountInString(line)
+		}
+	}
 	alerts := []core.Alert{}
-	at := 0
-	lines := strings.SplitAfter(blk.Text, "\n")
-	for n, line := range lines {
-		text := strings.TrimRight(line, "\r\n")
+	for _, u := range units {
+		text, n, at := u.text, u.n-1, u.at
 		var v float64
 		var held bool
 		if perLine {
 			v = float64(count(text, n+1))
+			switch formula {
+			case "cells":
+				v = float64(u.cells)
+			case "row":
+				v = float64(u.n)
+			}
 			held = o.Max != nil && v > *o.Max || o.Min != nil && v < *o.Min
 		} else {
 			got, ok := plainMathOf(formula, func(name string) (float64, bool) {
+				switch name {
+				case "cells":
+					return float64(u.cells), true
+				case "row":
+					return float64(u.n), true
+				case "header_cells":
+					return float64(u.by), true
+				}
 				if c, isLine := lineCounts[name]; isLine {
 					return float64(c(text, n+1)), true
-				}
-				if name == "header_cells" {
-					return float64(tableCells(strings.TrimRight(lines[0], "\r\n"))), true
 				}
 				if m, isLayout := blk.Layout.Get(name); isLayout {
 					return float64(m), true
@@ -352,7 +388,6 @@ func (o Metric) runLines(blk nlp.Block) ([]core.Alert, bool) {
 			anchor(&a, blk)
 			alerts = append(alerts, a)
 		}
-		at += utf8.RuneCountInString(line)
 	}
 	return alerts, true
 }

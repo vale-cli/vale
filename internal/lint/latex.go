@@ -202,8 +202,21 @@ type texConv struct {
 
 	// places has each block say where in the source it starts; see posAttr.
 	places bool
+	// cmd is where the command being read starts.
+	cmd int
 	// brk is where the last block ended: a paragraph starts at or after it.
 	brk int
+}
+
+// lines is the attribute that says a block is written from pos to last,
+// as lines (see srcAttr): what a block with no text is placed by.
+func (c *texConv) lines(pos, last int) string {
+	if !c.places || pos < 0 || last > len(c.src) || last < pos {
+		return ""
+	}
+	a := strings.Count(c.src[:pos], "\n") + 1
+	b := a + strings.Count(c.src[pos:last], "\n")
+	return ` ` + srcAttr + `="` + strconv.Itoa(a) + `-` + strconv.Itoa(b) + `"`
 }
 
 // at is the attribute that says a block starts at pos.
@@ -543,6 +556,7 @@ func (c *texConv) sig(sig string, end int) {
 
 // command reads the command at the cursor.
 func (c *texConv) command(end int) { //nolint:gocyclo // one case per command family
+	c.cmd = c.i
 	c.i++
 	if c.i >= end {
 		return
@@ -601,6 +615,9 @@ func (c *texConv) command(end int) { //nolint:gocyclo // one case per command fa
 		c.end(strings.TrimSuffix(c.src[a:b], "*"))
 	case name == "item":
 		c.item(end)
+	case name == "hrule":
+		c.closePara()
+		c.w("<hr" + c.lines(c.cmd, c.i) + ">\n")
 	case name == "par":
 		c.closePara()
 	case name == "caption":
@@ -611,10 +628,16 @@ func (c *texConv) command(end int) { //nolint:gocyclo // one case per command fa
 		c.closePara()
 	case name == "includegraphics":
 		// The file is the image's source, which a rule on `meta` reads.
-		c.opt(end)
+		// Its `alt` key, where the options give one, is its alt text.
+		alt := ""
+		if oa, ob, ok := c.opt(end); ok {
+			if m := reTexAlt.FindStringSubmatch(c.src[oa:ob]); m != nil {
+				alt = strings.Trim(strings.TrimSpace(m[1]), "{}")
+			}
+		}
 		a, b := c.arg(end)
 		c.open()
-		c.w(`<img src="` + texEsc(strings.TrimSpace(c.src[a:b])) + `" alt="">`)
+		c.w(`<img src="` + texEsc(strings.TrimSpace(c.src[a:b])) + `" alt="` + texEsc(alt) + `">`)
 	case name == "href":
 		a, b := c.arg(end)
 		ta, tb := c.arg(end)
@@ -825,9 +848,10 @@ func (c *texConv) item(end int) {
 func (c *texConv) begin(name string, end int) {
 	if code, raw := texRaw[name]; raw {
 		c.closePara()
+		at := c.cmd
 		c.skipEnv(name, end)
 		if code {
-			c.w("<pre><code></code></pre>\n")
+			c.w("<pre" + c.lines(at, c.i) + "><code></code></pre>\n")
 		}
 		return
 	}
@@ -945,3 +969,6 @@ func (l *Linter) lintLaTeX(f *core.File) error {
 	// Places are the file's only when nothing was rewritten before reading.
 	return l.lintHTMLTokens(f, []byte(texToHTML(s, s == f.Content)), 0)
 }
+
+// reTexAlt is the `alt` key of `\includegraphics`'s options.
+var reTexAlt = regexp.MustCompile(`(?:^|,)\s*alt\s*=\s*(\{[^{}]*\}|[^,]*)`)

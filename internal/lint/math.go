@@ -266,7 +266,7 @@ func renderMathBlock(w util.BufWriter, source []byte, node ast.Node, entering bo
 		return ast.WalkContinue, nil
 	}
 	if entering {
-		_, _ = w.WriteString("<pre>")
+		_, _ = w.WriteString(`<pre class="math">`)
 		for i := 0; i < n.Lines().Len(); i++ {
 			line := n.Lines().At(i)
 			_, _ = w.Write(line.Value(source))

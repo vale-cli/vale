@@ -19,10 +19,10 @@ var orgConverter = org.New()
 var reOrgAttribute = regexp.MustCompile(`(#(?:\+| )[^\s]+:.+)`)
 
 // orgProseKeys are the keywords whose value is prose: the document's title,
-// its author, and what it says about itself. Every other keyword holds a
-// setting, and is hidden from the converter as verbatim text.
+// its author, what it says about itself, and a caption. Every other keyword
+// holds a setting, and is hidden from the converter as verbatim text.
 var orgProseKeys = map[string]bool{
-	"TITLE": true, "SUBTITLE": true, "AUTHOR": true, "DESCRIPTION": true,
+	"TITLE": true, "SUBTITLE": true, "AUTHOR": true, "DESCRIPTION": true, "CAPTION": true,
 }
 
 // reOrgTags matches the tags at the end of a headline, `:work:urgent:`.
@@ -34,7 +34,6 @@ func orgKeywordKey(line string) string {
 	return strings.ToUpper(strings.TrimLeft(key, "#+ "))
 }
 
-var reOrgProps = regexp.MustCompile(`(:PROPERTIES:\n.+\n:END:)`)
 var reOrgSrc = regexp.MustCompile(`(?i)#\+BEGIN_SRC .+`)
 
 type ExtendedHTMLWriter struct {
@@ -64,6 +63,12 @@ func (w *ExtendedHTMLWriter) WriteKeyword(k org.Keyword) {
 	} else {
 		w.HTMLWriter.WriteString(`<p class="` + strings.ToLower(key) + `">` + value + "</p>\n")
 	}
+}
+
+// WriteLatexBlock writes a LaTeX environment as display math, which is no
+// prose: go-org writes it as it is.
+func (w *ExtendedHTMLWriter) WriteLatexBlock(b org.LatexBlock) {
+	w.HTMLWriter.WriteString(`<math display="block"><code>` + w.HTMLWriter.WriteNodesAsString(b.Content...) + "</code></math>\n")
 }
 
 // inline renders a keyword's value, which may carry markup of its own.
@@ -117,7 +122,6 @@ func (l *Linter) lintOrg(f *core.File) error {
 		}
 		return "\n=" + m + "=\n"
 	})
-	s = reOrgProps.ReplaceAllString(s, orgExample)
 
 	// A headline's tags are labels, not part of its text.
 	s = reOrgTags.ReplaceAllStringFunc(s, func(m string) string {
@@ -136,7 +140,8 @@ func (l *Linter) lintOrg(f *core.File) error {
 	if err != nil {
 		return err
 	}
-	f.Content = old
+	// The lines too: what is read below is placed on the file's own.
+	f.RestoreText(old)
 
 	// We don't want to find matches in `begin_src` lines.
 	body := reOrgSrc.ReplaceAllStringFunc(f.Content, func(m string) string {

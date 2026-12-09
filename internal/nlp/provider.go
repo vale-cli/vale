@@ -169,13 +169,41 @@ type summaryCache struct {
 func (b *Block) Summarize() *summarize.Document {
 	if b.summary == nil {
 		// Built without NewBlock, so there is nowhere to keep it.
-		return summarize.NewDocument(b.Text)
+		return summarize.NewDocument(unmasked(b.Text))
 	}
 	b.summary.once.Do(func() {
-		b.summary.doc = summarize.NewDocument(b.Text)
+		b.summary.doc = summarize.NewDocument(unmasked(b.Text))
 	})
 	return b.summary.doc
 }
+
+// unmasked is text without the runs of `*` that stand for what was masked,
+// code or a converter's mark, which are no words or sentences.
+func unmasked(text string) string {
+	if !strings.Contains(text, "*") {
+		return text
+	}
+	b := []byte(text)
+	for i := 0; i < len(b); {
+		if b[i] != '*' || (i > 0 && !isSpace(b[i-1]) && !(i > 1 && b[i-2] == 0xc2 && b[i-1] == 0xa0)) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(b) && b[j] == '*' {
+			j++
+		}
+		if j == len(b) || isSpace(b[j]) {
+			for k := i; k < j; k++ {
+				b[k] = ' '
+			}
+		}
+		i = j
+	}
+	return string(b)
+}
+
+func isSpace(c byte) bool { return c == ' ' || c == '\n' || c == '\t' }
 
 // A Run is a piece of a block's text and where it came from: At indexes the
 // block, Src the source, and N is how long both are.

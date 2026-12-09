@@ -16,12 +16,15 @@ import (
 //
 //	meta.class.url       a link's target
 //	meta.class.image     an image's source
+//	meta.class.noalt     the source of an image with no alt text
 //	meta.class.language  a code block's language
 //	meta.class.anchor    an id a link can point at
 //	meta.class.definition and meta.class.reference
-//	                     the labels a Markdown page defines, and uses
+//	                     the labels a page's links are defined by, and use
 //	meta.class.footnote and meta.class.footnote-reference
 //	                     the footnotes it defines, and refers to
+//	meta.class.<name>    a tag's, directive's or component's attribute of
+//	                     that name, as Markdoc's are
 //
 // Each is read as the page writes it. A link written with no target, and a
 // block that could name a language and doesn't, are empty blocks, which is
@@ -103,35 +106,28 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 					add("url", link.Target)
 				case "image":
 					add("image", link.Target)
+					if noAlt(f, link) {
+						add("noalt", link.Target)
+					}
 				}
 			}
 			for _, a := range m.links.Anchors {
 				add("anchor", a.ID)
 			}
 		}
-		for _, label := range f.Refs.Used {
-			add("reference", refLabel(label))
-		}
-		for _, label := range f.Refs.Defined {
-			add("definition", refLabel(label))
-		}
-
-		// An anchor is on the line of what it names; a definition is where
-		// the page writes its label.
+		// An anchor is where its id is written, or on the line of what it
+		// names.
 		if m.links != nil {
 			for _, a := range m.links.Anchors {
-				at := -1
-				if a.Line >= 1 && a.Line < len(p.starts) {
-					at = p.starts[a.Line-1]
-				}
-				if err := lint("anchor", a.ID, at); err != nil {
+				if err := lint("anchor", a.ID, anchorAt(p, a)); err != nil {
 					return err
 				}
 			}
 		}
-		// A footnote, where it is used and where it is defined. Both are
-		// written in the page's own text, so the page is read for them, code
-		// left out.
+
+		// Footnotes and labeled links, read where the page writes them, code
+		// left out. Every one is known before any is judged: a reference is
+		// read before the definition below it.
 		inCode := func(at int) bool {
 			line := sort.SearchInts(p.starts, at+1)
 			if line < 1 || line >= len(p.owned) {
@@ -140,55 +136,17 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 			o := p.owned[line]
 			return o != nil && o.code
 		}
-		type note struct {
-			kind, label string
-			at          int
+		labels := pageLabels(f.NormedExt, p.src, f.Refs.Defined, f.Refs.Used, inCode)
+		for _, l := range labels {
+			add(l.kind, refLabel(l.value))
 		}
-		var notes []note
-		var footnotes [][]int
-		if markdownExts[f.NormedExt] && strings.Contains(p.src, "[^") {
-			footnotes = reFootnote.FindAllStringSubmatchIndex(p.src, -1)
+		// An attribute's value is known as written: it is no label.
+		for _, a := range pageAttrs(f.NormedExt, p.src, inCode) {
+			add(a.name, a.value)
+			labels = append(labels, label{kind: a.name, value: a.value, at: a.at})
 		}
-		for _, loc := range footnotes {
-			lineStart := strings.LastIndexByte(p.src[:loc[0]], '\n') + 1
-			if inCode(loc[0]) || strings.Count(p.src[lineStart:loc[0]], "`")%2 == 1 {
-				// Shown as code, in a block or a span: not a footnote.
-				continue
-			}
-			n := note{kind: "footnote-reference", label: refLabel(p.src[loc[2]:loc[3]]), at: loc[2]}
-			if loc[1] < len(p.src) && p.src[loc[1]] == ':' && strings.TrimLeft(p.src[lineStart:loc[0]], " \t>") == "" {
-				n.kind = "footnote"
-			}
-			// Every one is known before any is judged: a reference is read
-			// before the definition below it.
-			add(n.kind, n.label)
-			notes = append(notes, n)
-		}
-		for _, n := range notes {
-			if err := lint(n.kind, n.label, n.at); err != nil {
-				return err
-			}
-		}
-
-		defined := map[string]bool{}
-		for _, label := range f.Refs.Defined {
-			defined[refLabel(label)] = true
-		}
-		var definitions [][]int
-		if strings.Contains(p.src, "]:") {
-			definitions = reDefinition.FindAllStringSubmatchIndex(p.src, -1)
-		}
-		for _, def := range definitions {
-			if line := sort.SearchInts(p.starts, def[2]+1); line >= 1 && line < len(p.owned) {
-				if o := p.owned[line]; o != nil && o.code {
-					continue
-				}
-			}
-			label := refLabel(p.src[def[2]:def[3]])
-			if !defined[label] {
-				continue // shown as code, or a footnote: not one the page defines
-			}
-			if err := lint("definition", label, def[2]); err != nil {
+		for _, l := range labels {
+			if err := lint(l.kind, l.value, l.at); err != nil {
 				return err
 			}
 		}
@@ -215,6 +173,11 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 			if err := lint(kind, link.Target, at); err != nil {
 				return err
 			}
+			if kind == "image" && noAlt(f, link) {
+				if err := lint("noalt", link.Target, at); err != nil {
+					return err
+				}
+			}
 		}
 	}
 
@@ -228,6 +191,87 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 		}
 	}
 	return nil
+}
+
+// noAlt says whether an image has no alt text. The formats whose converter
+// makes one up are read as written.
+func noAlt(f *core.File, link core.Link) bool {
+	if link.Kind != "image" {
+		return false
+	}
+	if link.Line < 1 || link.Line > len(f.Lines) {
+		return strings.TrimSpace(link.Text) == ""
+	}
+	line := f.Lines[link.Line-1]
+	switch f.NormedExt {
+	case ".adoc":
+		// `image::a.png[]`: no first attribute and no `alt=`.
+		i := strings.Index(line, link.Target+"[")
+		if i < 0 {
+			break
+		}
+		attrs, _, _ := strings.Cut(line[i+len(link.Target)+1:], "]")
+		first, _, _ := strings.Cut(attrs, ",")
+		return !strings.Contains(attrs, "alt=") && (strings.TrimSpace(first) == "" || strings.Contains(first, "="))
+	case ".rst":
+		// The directive's options, indented below it.
+		for _, next := range f.Lines[link.Line:] {
+			if strings.TrimSpace(next) == "" || next[0] != ' ' && next[0] != '\t' {
+				break
+			}
+			if strings.HasPrefix(strings.TrimSpace(next), ":alt:") {
+				return false
+			}
+		}
+		return true
+	case ".org":
+		// `#+ATTR_HTML: :alt text` above it.
+		for n := link.Line - 2; n >= 0 && strings.HasPrefix(strings.TrimSpace(f.Lines[n]), "#+"); n-- {
+			if strings.Contains(f.Lines[n], ":alt ") {
+				return false
+			}
+		}
+		return true
+	}
+	return strings.TrimSpace(link.Text) == ""
+}
+
+// anchorAt is where a's id is written: on the line of what it names or
+// near it, as `[#id]` above a heading or `:CUSTOM_ID:` below one. It is
+// the line's start when the id is made, not written, and -1 when a has no
+// line.
+func anchorAt(p *placed, a core.Anchor) int {
+	if a.Line < 1 || a.Line >= len(p.starts) {
+		return -1
+	}
+	word := func(b byte) bool {
+		return b == '-' || b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	}
+	// Written as an id first, as `#id`, `<id>` or `{id}`, then as a word.
+	for _, marked := range []bool{true, false} {
+		for _, d := range []int{0, -1, 1, -2, 2, -3, 3} {
+			line := a.Line + d
+			if line < 1 || line >= len(p.starts) {
+				continue
+			}
+			start, end := p.starts[line-1], p.starts[line]
+			for from := start; from < end; {
+				i := strings.Index(p.src[from:end], a.ID)
+				if i < 0 {
+					break
+				}
+				at := from + i
+				from = at + 1
+				if at > 0 && p.src[at-1] != '_' && word(p.src[at-1]) || at+len(a.ID) < len(p.src) && word(p.src[at+len(a.ID)]) {
+					continue
+				}
+				if !marked || at > 0 && strings.IndexByte("#_(<{\"'[=", p.src[at-1]) >= 0 {
+					return at
+				}
+			}
+		}
+	}
+	return p.starts[a.Line-1]
 }
 
 // targetOffset returns where a link's target is written, or -1. from is

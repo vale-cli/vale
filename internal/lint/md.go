@@ -115,6 +115,11 @@ func (l *Linter) lintMarkdownWith(f *core.File, md goldmark.Markdown) error {
 		f.Content = maskSpans(f.Content, mdxTagMasks(doc))
 	}
 	f.Content = prepMarkdown(f.Content)
+	if reFrontMatter.MatchString(f.Content) {
+		// The front matter was fenced so it isn't read as prose; it is no
+		// code block.
+		f.Metrics["pre"]--
+	}
 	return l.lintHTMLTokens(f, buf.Bytes(), 0)
 }
 

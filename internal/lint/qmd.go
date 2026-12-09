@@ -29,6 +29,7 @@ var goldQmd = goldmark.New(
 	goldmark.WithExtensions(
 		extension.GFM,
 		extension.Footnote,
+		extension.DefinitionList,
 		footnotesInPlace{},
 		sourceLines{},
 		mathExtension{},
@@ -193,6 +194,9 @@ func (*quartoDivParser) CanAcceptIndentedLine() bool { return false }
 // or an attribute set.
 type quartoInline struct {
 	ast.BaseInline
+
+	// attrs is what braced attributes say, as written.
+	attrs string
 }
 
 var kindQuartoInline = ast.NewNodeKind("QuartoInline")
@@ -219,13 +223,13 @@ func (*quartoInlineParser) Parse(_ ast.Node, block text.Reader, _ parser.Context
 	// {#id} / {.class} -- a heading's or span's attributes.
 	if m := quartoAttrs.Find(line); m != nil {
 		block.Advance(len(m))
-		return &quartoInline{}
+		return &quartoInline{attrs: string(m)}
 	}
 	// [text]{lang="fr"} -- any attributes directly after a bracket.
 	if block.PrecendingCharacter() == ']' {
 		if m := quartoAttrsAfter.Find(line); m != nil {
 			block.Advance(len(m))
-			return &quartoInline{}
+			return &quartoInline{attrs: string(m)}
 		}
 	}
 
@@ -237,6 +241,116 @@ type quartoRenderer struct{}
 func (quartoRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindQuartoDiv, renderQuartoDiv)
 	reg.Register(kindQuartoInline, renderMystNothing)
+	reg.Register(ast.KindParagraph, renderQuartoParagraph)
+	reg.Register(ast.KindImage, renderQuartoImage)
+}
+
+// reFigAlt is a figure's alt text, where its attributes give one.
+var reFigAlt = regexp.MustCompile(`\bfig-alt="([^"]*)"`)
+
+// quartoFigure is the image a paragraph is, when it holds only one with
+// words in its brackets: Pandoc's figure, whose words are its caption. Its
+// alt text is what its attributes give as `fig-alt`, or else the caption.
+func quartoFigure(p ast.Node) (*ast.Image, string, bool) {
+	var img *ast.Image
+	alt := ""
+	for c := p.FirstChild(); c != nil; c = c.NextSibling() {
+		switch t := c.(type) {
+		case *ast.Image:
+			if img != nil || !t.HasChildren() {
+				return nil, "", false
+			}
+			img = t
+		case *quartoInline:
+			if img == nil {
+				return nil, "", false
+			}
+			if m := reFigAlt.FindStringSubmatch(t.attrs); m != nil {
+				alt = m[1]
+			}
+		case *ast.Text:
+			if !t.SoftLineBreak() && t.Segment.Len() > 0 {
+				return nil, "", false
+			}
+		default:
+			return nil, "", false
+		}
+	}
+	return img, alt, img != nil
+}
+
+func renderQuartoParagraph(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+	tag := "p"
+	if _, _, ok := quartoFigure(n); ok {
+		tag = "figure"
+	}
+	if entering {
+		_, _ = w.WriteString("<" + tag)
+		if n.Attributes() != nil {
+			grh.RenderAttributes(w, n, grh.ParagraphAttributeFilter)
+		}
+		_ = w.WriteByte('>')
+	} else {
+		_, _ = w.WriteString("</" + tag + ">\n")
+	}
+	return ast.WalkContinue, nil
+}
+
+// renderQuartoImage writes an image, and a figure's with its words as its
+// caption.
+func renderQuartoImage(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	n := node.(*ast.Image)
+	img, alt, figure := quartoFigure(n.Parent())
+	figure = figure && img == n
+	if !entering {
+		if figure {
+			_, _ = w.WriteString("</figcaption>")
+		}
+		return ast.WalkContinue, nil
+	}
+	_, _ = w.WriteString(`<img src="`)
+	if !grh.IsDangerousURL(n.Destination) {
+		_, _ = w.Write(util.EscapeHTML(util.URLEscape(n.Destination, true)))
+	}
+	_, _ = w.WriteString(`" alt="`)
+	if !figure || alt == "" {
+		// A figure with no `fig-alt` has its caption for alt text.
+		alt = imageText(n, source)
+	}
+	_, _ = w.Write(util.EscapeHTML([]byte(alt)))
+	_ = w.WriteByte('"')
+	if n.Title != nil {
+		_, _ = w.WriteString(` title="`)
+		_, _ = w.Write(util.EscapeHTML(n.Title))
+		_ = w.WriteByte('"')
+	}
+	if n.Attributes() != nil {
+		grh.RenderAttributes(w, n, grh.ImageAttributeFilter)
+	}
+	_ = w.WriteByte('>')
+	if !figure {
+		return ast.WalkSkipChildren, nil
+	}
+	_, _ = w.WriteString("<figcaption>")
+	return ast.WalkContinue, nil
+}
+
+// imageText is an image's words, as its alt text.
+func imageText(n ast.Node, source []byte) string {
+	var b strings.Builder
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch t := c.(type) {
+		case *ast.Text:
+			b.Write(t.Segment.Value(source))
+		case *ast.String:
+			b.Write(t.Value)
+		}
+		return ast.WalkContinue, nil
+	})
+	return b.String()
 }
 
 func renderQuartoDiv(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {

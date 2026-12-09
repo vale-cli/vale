@@ -47,6 +47,11 @@ var mystLiteral = map[string]struct{}{
 	"toctree":        {},
 }
 
+// mystNotCode are the literal directives that are no code block.
+var mystNotCode = map[string]struct{}{
+	"csv-table": {}, "eval-rst": {}, "highlight": {}, "include": {}, "math": {}, "raw": {}, "toctree": {},
+}
+
 var (
 	// {name}, the info string that makes a fence a directive.
 	mystName = regexp.MustCompile(`^\{([A-Za-z0-9:._+-]+)\}`)
@@ -439,6 +444,7 @@ type mystRenderer struct{}
 
 func (mystRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMystDirective, renderMystDirective)
+	reg.Register(ast.KindParagraph, renderMystParagraph)
 	reg.Register(kindMystMarkup, renderMystNothing)
 	reg.Register(kindMystInline, renderMystNothing)
 }
@@ -451,7 +457,11 @@ func renderMystDirective(w util.BufWriter, source []byte, node ast.Node, enterin
 
 	if n.literal {
 		if entering {
-			_, _ = w.WriteString("<pre>")
+			if _, notCode := mystNotCode[n.name]; notCode {
+				_, _ = w.WriteString(`<pre class="uncounted">`)
+			} else {
+				_, _ = w.WriteString("<pre>")
+			}
 			for i := 0; i < n.Lines().Len(); i++ {
 				line := n.Lines().At(i)
 				_, _ = w.Write(util.EscapeHTML(line.Value(source)))
@@ -468,6 +478,25 @@ func renderMystDirective(w util.BufWriter, source []byte, node ast.Node, enterin
 		_, _ = w.WriteString("\">\n")
 	} else {
 		_, _ = w.WriteString("</div>\n")
+	}
+	return ast.WalkContinue, nil
+}
+
+// renderMystParagraph writes a paragraph, and a figure's first as its
+// caption.
+func renderMystParagraph(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+	tag := "p"
+	if d, ok := n.Parent().(*mystDirective); ok && d.name == "figure" && d.FirstChild() == n {
+		tag = "figcaption"
+	}
+	if entering {
+		_, _ = w.WriteString("<" + tag)
+		if n.Attributes() != nil {
+			grh.RenderAttributes(w, n, grh.ParagraphAttributeFilter)
+		}
+		_ = w.WriteByte('>')
+	} else {
+		_, _ = w.WriteString("</" + tag + ">\n")
 	}
 	return ast.WalkContinue, nil
 }

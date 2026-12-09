@@ -46,6 +46,8 @@ struct Emitter {
     places: bool,
     at: usize,
     para_at: Option<usize>,
+    // Vale: footnotes waiting for their paragraph to close.
+    notes: Vec<String>,
 }
 
 impl Emitter {
@@ -68,6 +70,9 @@ impl Emitter {
         }
         self.para.clear();
         self.para_at = None;
+        for note in self.notes.drain(..) {
+            self.html.push_str(&note);
+        }
     }
 
     fn close_list(&mut self) {
@@ -138,10 +143,11 @@ impl Emitter {
                 }
                 SyntaxKind::ListItem => self.item("ul", child),
                 SyntaxKind::EnumItem => self.item("ol", child),
-                SyntaxKind::TermItem => self.item("ul", child),
+                SyntaxKind::TermItem => self.term(child),
+                // Vale: a blank line between items keeps them one list, set
+                // apart; what follows that is no item ends it.
                 SyntaxKind::Parbreak => {
                     self.flush();
-                    self.close_list();
                 }
                 SyntaxKind::Raw if is_block_raw(child) => {
                     self.flush();
@@ -151,6 +157,12 @@ impl Emitter {
                         .push_str(&format!("<pre><code>{}</code></pre>\n", escape(&body)));
                 }
                 _ => {
+                    if !matches!(
+                        child.kind(),
+                        SyntaxKind::Space | SyntaxKind::Linebreak | SyntaxKind::LineComment | SyntaxKind::BlockComment
+                    ) {
+                        self.close_list();
+                    }
                     // Vale: a paragraph starts at its first child that is
                     // not space.
                     if self.para_at.is_none()
@@ -177,10 +189,54 @@ impl Emitter {
     fn item(&mut self, tag: &'static str, node: &SyntaxNode) {
         self.flush();
         self.open_list(tag);
-        let body = self.collect_inline(node);
+        let body = self.item_body(node);
         let pos = self.pos();
         self.html
             .push_str(&format!("<li{pos}>{}</li>\n", body.trim()));
+    }
+
+    /// Vale: `/ Term: description`, a term and what it means.
+    fn term(&mut self, node: &SyntaxNode) {
+        self.flush();
+        self.open_list("dl");
+        let mut at = self.at;
+        for child in node.children() {
+            if child.kind() == SyntaxKind::Markup {
+                let tag = if self.html.ends_with("</dt>\n") { "dd" } else { "dt" };
+                let mut inner = Emitter::default();
+                inner.markup(child);
+                let body = if inner.html.is_empty() && inner.list.is_none() {
+                    self.notes.append(&mut inner.notes);
+                    inner.para
+                } else {
+                    inner.finish()
+                };
+                let pos = if self.places { format!(" data-vale-pos=\"{at}\"") } else { String::new() };
+                self.html.push_str(&format!("<{tag}{pos}>{}</{tag}>\n", body.trim()));
+            }
+            at += child.len();
+        }
+        for note in self.notes.drain(..) {
+            self.html.push_str(&note);
+        }
+    }
+
+    /// Vale: an item's content. What it holds below its first line, a list
+    /// set under it among that, is blocks; an item of text alone is that
+    /// text, as it was.
+    fn item_body(&mut self, node: &SyntaxNode) -> String {
+        let mut inner = Emitter::default();
+        for child in node.children() {
+            if child.kind() == SyntaxKind::Markup {
+                inner.markup(child);
+            } else {
+                inner.inline(child);
+            }
+        }
+        if inner.html.is_empty() && inner.list.is_none() && inner.notes.is_empty() {
+            return inner.para;
+        }
+        inner.finish()
     }
 
     /// Emit node's inline content into a fresh buffer and hand it back.
@@ -191,6 +247,7 @@ impl Emitter {
         }
         // A nested block construct (a list inside a term item, say) flushed
         // into inner.html; inline content remains in inner.para.
+        self.notes.append(&mut inner.notes);
         let mut body = inner.html;
         body.push_str(&inner.para);
         body
@@ -344,6 +401,16 @@ impl Emitter {
                     self.para.push_str(&format!("<q>{}</q>", body.trim()));
                 }
             }
+            // Vale: a note is prose of its own, written after the paragraph
+            // that refers to it; `#footnote(<label>)` only refers.
+            "footnote" => {
+                let body = self.content_of(args);
+                if body.trim().is_empty() {
+                    return self.code(node);
+                }
+                self.notes
+                    .push(format!("<div class=\"footnote\"><p>{}</p></div>\n", body.trim()));
+            }
             "line" => {
                 self.flush();
                 self.html.push_str("<hr>\n");
@@ -375,6 +442,7 @@ impl Emitter {
                 inner.code(a);
             }
         }
+        self.notes.append(&mut inner.notes);
         inner.into_inline()
     }
 

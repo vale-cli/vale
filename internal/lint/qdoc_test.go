@@ -109,10 +109,9 @@ func TestQdocHTML(t *testing.T) {
 			[]string{"\\value"},
 		},
 		{
-			"an image's caption is prose, its file name metadata",
-			"\\image diagram.png A caption sentence.\n",
-			[]string{`<data class="image">diagram.png</data>`,
-				"<figcaption>A caption sentence.</figcaption>"},
+			"an image's alt text is the rest of its line",
+			"\\image diagram.png A diagram of it.\n",
+			[]string{`<img src="diagram.png" alt="A diagram of it.">`},
 			nil,
 		},
 		{

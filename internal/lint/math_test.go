@@ -65,7 +65,7 @@ func TestMathInline(t *testing.T) {
 		{
 			description: "display math is a block",
 			content:     "Intro.\n\n$$\ng_i = g(p)_i\n$$\n",
-			expected:    "<p>Intro.</p>\n<pre>g_i = g(p)_i\n</pre>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">g_i = g(p)_i\n</pre>\n",
 		},
 		{
 			description: "code span is untouched",
@@ -101,42 +101,42 @@ func TestMathDisplay(t *testing.T) {
 		{
 			description: "closer alone on its line",
 			content:     "Intro.\n\n$$\nx = 1\n$$\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>x = 1\n</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">x = 1\n</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "opening and closing on one line",
 			content:     "Intro.\n\n$$x = 1$$\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>x = 1</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">x = 1</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "closer ending a content line",
 			content:     "Intro.\n\n$$\\begin{aligned}\nx &= 1\n\\end{aligned}$$\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>\\begin{aligned}\nx &= 1\n\\end{aligned}</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">\\begin{aligned}\nx &= 1\n\\end{aligned}</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "label after the closer",
 			content:     "Intro.\n\n$$\nx = 1\n$$ {#eq-foo}\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>x = 1\n</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">x = 1\n</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "label after a one-line block",
 			content:     "Intro.\n\n$$x = 1$$ {#eq-foo}\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>x = 1</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">x = 1</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "content on the opening line",
 			content:     "Intro.\n\n$$ x =\n1\n$$\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre> x =\n1\n</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\"> x =\n1\n</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "unclosed block ends at a blank line",
 			content:     "Intro.\n\n$$\nx = 1\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>x = 1\n</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">x = 1\n</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "escaped dollars do not close",
 			content:     "Intro.\n\n$$\nx = \\$$\n$$\n\nAfter.",
-			expected:    "<p>Intro.</p>\n<pre>x = \\$$\n</pre>\n<p>After.</p>\n",
+			expected:    "<p>Intro.</p>\n<pre class=\"math\">x = \\$$\n</pre>\n<p>After.</p>\n",
 		},
 		{
 			// goldmark can open a block on a line before closing the one that
@@ -144,12 +144,12 @@ func TestMathDisplay(t *testing.T) {
 			// adjacent blocks crashed goldmark-mathjax's parser outright.
 			description: "back-to-back blocks",
 			content:     "$$\nx = 1\n$$\n$$\ny = 2\n$$\n\nAfter.",
-			expected:    "<pre>x = 1\n</pre>\n<pre>y = 2\n</pre>\n<p>After.</p>\n",
+			expected:    "<pre class=\"math\">x = 1\n</pre>\n<pre class=\"math\">y = 2\n</pre>\n<p>After.</p>\n",
 		},
 		{
 			description: "one-line block followed by another block",
 			content:     "$$x = 1$$\n$$\ny = 2\n$$\n\nAfter.",
-			expected:    "<pre>x = 1</pre>\n<pre>y = 2\n</pre>\n<p>After.</p>\n",
+			expected:    "<pre class=\"math\">x = 1</pre>\n<pre class=\"math\">y = 2\n</pre>\n<p>After.</p>\n",
 		},
 	}
 

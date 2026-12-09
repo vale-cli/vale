@@ -1,10 +1,14 @@
 package lint
 
 import (
+	"strconv"
+
 	"github.com/yuin/goldmark"
 	gast "github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
+	grh "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -26,6 +30,28 @@ func (footnotesInPlace) Extend(m goldmark.Markdown) {
 	m.Parser().AddOptions(parser.WithASTTransformers(
 		util.Prioritized(footnotePlacer{}, 1000),
 	))
+	m.Renderer().AddOptions(renderer.WithNodeRenderers(
+		util.Prioritized(noteRenderer{}, 1),
+	))
+}
+
+// noteRenderer writes a footnote as what it is where it is written, a note,
+// and not as an item of a list at the end of the page.
+type noteRenderer struct{}
+
+func (noteRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
+	reg.Register(east.KindFootnote, func(w util.BufWriter, _ []byte, n gast.Node, entering bool) (gast.WalkStatus, error) {
+		if !entering {
+			_, _ = w.WriteString("</div>\n")
+			return gast.WalkContinue, nil
+		}
+		_, _ = w.WriteString(`<div class="footnote" id="fn:` + strconv.Itoa(n.(*east.Footnote).Index) + `"`)
+		if n.Attributes() != nil {
+			grh.RenderAttributes(w, n, nil)
+		}
+		_, _ = w.WriteString(">\n")
+		return gast.WalkContinue, nil
+	})
 }
 
 type footnotePlacer struct{}

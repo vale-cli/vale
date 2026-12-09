@@ -34,6 +34,8 @@ func (l *Linter) rstOptions() rstgo.Options {
 		TocBacklinks:        "none",
 		NoFootnoteBacklinks: true,
 		NoSectionNumbering:  true,
+		// A section is a level under the title, as in every other format.
+		InitialHeaderLevel: 2,
 		UnknownDirective: func(name string) rstgo.DirectiveFallback {
 			norm := strings.ToLower(name)
 			if code[norm] || strings.HasPrefix(norm, "auto") {

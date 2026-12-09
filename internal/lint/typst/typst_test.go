@@ -26,6 +26,22 @@ func TestConvert(t *testing.T) {
 	}
 }
 
+// A term list is one, and a note is a block after the paragraph it is in.
+func TestConvertTermsAndNotes(t *testing.T) {
+	for doc, want := range map[string]string{
+		"/ Term: Its meaning.\n":                 "<dl>\n<dt>Term</dt>\n<dd>Its meaning.</dd>\n</dl>\n",
+		"A claim.#footnote[The source.] More.\n": "<p>A claim. More.</p>\n<div class=\"footnote\"><p>The source.</p></div>\n",
+	} {
+		got, err := Convert(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", doc, got, want)
+		}
+	}
+}
+
 func TestConvertEmptyAndMalformed(t *testing.T) {
 	for _, doc := range []string{"", "#let x = (", "*unclosed", "\xff\xfe"} {
 		if _, err := Convert(doc); err != nil {

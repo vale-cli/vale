@@ -191,7 +191,7 @@ func TestInlineSpans(t *testing.T) {
 		"[b]: https://c.d and more":     "link.shortcut 0-3, url.bare 5-16",
 		"a \"http://b.c\" (http://d.e)": "url.bare 16-26",
 		"> [!NOTE]: \n> text":           "link.shortcut 2-9",
-		"[^n]: [a](b)":                  "link.shortcut 0-4, url 9-12, link.inline 6-12",
+		"[^n]: [a](b)":                  "url 9-12, link.inline 6-12",
 		"a <https://b.c> d":             "link.autolink 2-15, url 2-15",
 		"a <b class=\"c\"> d </b>":      "html 2-15, html 18-22",
 		"a <!-- [b](c) --> [d](e)":      "comment 2-17, url 21-24, link.inline 18-24",
@@ -227,7 +227,7 @@ func TestResolveLinks(t *testing.T) {
 	for i, b := range blocks {
 		inline[i] = inlineSpans(b.text, false)
 	}
-	resolveLinks(blocks, inline)
+	resolveLinks(".md", blocks, inline)
 
 	var got []string
 	for _, spans := range inline {
@@ -238,7 +238,7 @@ func TestResolveLinks(t *testing.T) {
 		}
 	}
 	want := "full.defined full.undefined collapsed.defined shortcut.undefined " +
-		"definition.used definition.duplicate definition.used definition.unused shortcut"
+		"definition.used definition.duplicate definition.used definition.unused"
 	if strings.Join(got, " ") != want {
 		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
 	}

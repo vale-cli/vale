@@ -80,7 +80,7 @@ func TestMystHTML(t *testing.T) {
 		{
 			"YAML options are markup",
 			"```{figure} img.png\n---\nheight: 150px\nname: fig-target\n---\nThe caption is prose.\n```\n",
-			[]string{`<div class="figure">`, "<p>The caption is prose.</p>"},
+			[]string{`<div class="figure">`, "<figcaption>The caption is prose.</figcaption>"},
 			[]string{"150px", "fig-target"},
 		},
 		{
@@ -92,7 +92,7 @@ func TestMystHTML(t *testing.T) {
 		{
 			"a literal colon directive stays skipped",
 			":::{math}\na^2 + b^2\n:::\n",
-			[]string{"<pre>", "a^2 + b^2"},
+			[]string{`<pre class="uncounted">`, "a^2 + b^2"},
 			[]string{"<p>"},
 		},
 		{

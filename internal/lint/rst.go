@@ -88,7 +88,27 @@ func (l *Linter) lintRSTHTML(f *core.File, html string) error {
 	if err := l.lintMetadata(f); err != nil {
 		return err
 	}
-	return l.lintHTMLTokens(f, []byte(markSubstitutions(html)), 0)
+	return l.lintHTMLTokens(f, []byte(markSubstitutions(rstAsWritten(html))), 0)
+}
+
+var (
+	// reRSTNote is a footnote or a citation as Docutils sets it out: a
+	// table of its label and its text.
+	reRSTNote = regexp.MustCompile(`(?s)<table class="docutils (footnote|citation)"([^>]*)>.*?<td class="label">.*?</td>\s*<td>(.*?)</td>\s*</tr>\s*</tbody>\s*</table>`)
+	// reRSTCaption is a figure's caption.
+	reRSTCaption = regexp.MustCompile(`(?s)<p class="caption"([^>]*)>(.*?)</p>`)
+)
+
+// rstAsWritten is Docutils' HTML with a footnote as its text, not a table,
+// and a figure's caption as one.
+func rstAsWritten(html string) string {
+	if strings.Contains(html, `<td class="label">`) {
+		html = reRSTNote.ReplaceAllString(html, `<div class="$1"$2>$3</div>`)
+	}
+	if strings.Contains(html, `class="caption"`) {
+		html = reRSTCaption.ReplaceAllString(html, `<figcaption$1>$2</figcaption>`)
+	}
+	return html
 }
 
 // A substitution Docutils couldn't resolve, one a Sphinx project defines in

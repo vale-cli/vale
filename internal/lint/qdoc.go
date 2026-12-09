@@ -192,28 +192,8 @@ func (c *qdocConv) meta(kind, value string, extra ...string) {
 	c.html.WriteString(`<data class="` + class + `">` + qdocEsc(value) + "</data>\n")
 }
 
-// imageMeta writes an image's file name, marked `noalt` when nothing followed
-// it.
-//
-// The file name is published either way, so a rule about naming still sees
-// every image. Dropping the node when alt text is present -- the obvious way
-// to make "image without alt text" detectable -- would have made naming rules
-// blind to exactly the images that are documented properly. A second class
-// says the same thing without taking anything away: `meta.class.image` is
-// every image, `meta.class.noalt` is the ones missing alt text. See #784.
-func (c *qdocConv) imageMeta(fields []string) {
-	if len(fields) == 0 {
-		return
-	}
-	if len(fields) == 1 {
-		c.meta("image", fields[0], "noalt")
-		return
-	}
-	c.meta("image", fields[0])
-}
-
-// imageMetaHTML is imageMeta for the inline path, which builds a string
-// rather than writing to the document.
+// imageMetaHTML is an inline image's file name, marked `noalt` when
+// nothing follows it.
 //
 // Whether an inline image has alt text is a softer question than for the block
 // form: `\inlineimage foo.png` sits mid-sentence, and the words after it are
@@ -531,7 +511,11 @@ func (c *qdocConv) item(rest string) {
 			tag = "th"
 		}
 	}
-	attr, id := c.mark(c.lineNo)
+	// A table's cells are its own lines, as a list's items are not.
+	attr, id := "", -1
+	if top.kind == "list" {
+		attr, id = c.mark(c.lineNo)
+	}
 	top.item = id
 	c.html.WriteString("<" + tag + c.at(c.lineNo) + attr + ">")
 	if rest != "" {
@@ -810,13 +794,12 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		c.flush()
 		c.meta("anchor", qdocArg(rest))
 	case name == "image", name == "inlineimage":
-		// `\image file.png An optional caption of prose.`
+		// `\image file.png Its alt text.`: an image, read as every format's.
 		c.flush()
 		fields := strings.Fields(rest)
-		c.imageMeta(fields)
-		if len(fields) > 1 {
-			c.html.WriteString("<figcaption" + c.on(c.lineNo) + ">" +
-				qdocInline(strings.Join(fields[1:], " ")) + "</figcaption>\n")
+		if len(fields) > 0 {
+			c.html.WriteString(`<img src="` + qdocEsc(fields[0]) + `" alt="` +
+				qdocEsc(strings.Join(fields[1:], " ")) + `">` + "\n")
 		}
 	default:
 		// An unknown block command: the command is markup, the rest prose.

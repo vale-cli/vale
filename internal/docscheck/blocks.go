@@ -499,10 +499,11 @@ func place(blocks []*found, containers []*container, lines []string) []core.Bloc
 				break
 			}
 		}
-		for s.start-1 > floor && !blank(s.start-1) {
+		// A comment on a line of its own is nobody's.
+		for s.start-1 > floor && !blank(s.start-1) && !isComment(lineText(src, loc, s.start-1)) {
 			s.start--
 		}
-		for s.end+1 < ceil && !blank(s.end+1) {
+		for s.end+1 < ceil && !blank(s.end+1) && !isComment(lineText(src, loc, s.end+1)) {
 			s.end++
 		}
 	}
@@ -673,6 +674,12 @@ func group(out []core.Block, owners []int, containers []*container, line func(in
 		i = last
 	}
 	return result
+}
+
+// isComment is whether a line holds an HTML comment and nothing else.
+func isComment(line string) bool {
+	line = strings.TrimSpace(line)
+	return strings.HasPrefix(line, "<!--") && strings.HasSuffix(line, "-->")
 }
 
 // closing is whether a line only closes a block: a bare fence (```, :::,

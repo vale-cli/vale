@@ -90,6 +90,7 @@ func (l *Linter) lintADocHTML(f *core.File, html string) error {
 	}
 
 	html = adocSanitizer.Replace(html)
+	html = adocAsWritten(html)
 	body := reSource.ReplaceAllStringFunc(f.Content, func(m string) string {
 		offset := 0
 		if strings.HasSuffix(m, ",]") {
@@ -137,4 +138,37 @@ func adocCLIAttributes(attrs map[string]string) []string {
 		}
 	}
 	return out
+}
+
+var (
+	// reAdocAdmonition is an admonition as Asciidoctor sets it out: a table
+	// of its label and its content.
+	reAdocAdmonition = regexp.MustCompile(`(?s)<table>\s*<tr>\s*<td class="icon">.*?</td>\s*<td([^>]*)class="content">(.*?)</td>\s*</tr>\s*</table>`)
+	// reAdocCheck is the box Asciidoctor draws before a checklist item.
+	reAdocCheck = regexp.MustCompile(`(<li>\s*<p>)&#(?:10063|10003); `)
+	// reAdocNoteMark is the number Asciidoctor gives a footnote, where it
+	// is referred to and where it is defined.
+	reAdocNoteMark = regexp.MustCompile(`<sup class="footnote(?:ref)?">\[<a[^>]*>[^<]*</a>\]</sup>|(<div class="footnote" id="_footnotedef_[^"]*">\s*)<a href="#_footnoteref_[^"]*">[^<]*</a>\. `)
+	// reAdocImageTitle is an image's title, which is its caption.
+	reAdocImageTitle = regexp.MustCompile(`(class="imageblock[^"]*">\s*<div class="content">\s*(?:<a[^>]*>)?<img[^>]*>(?:</a>)?\s*</div>\s*)<div class="title">((?:[^<]|<[^d/]|</[^d])*)</div>`)
+)
+
+// adocAsWritten is Asciidoctor's HTML with what it adds taken out: an
+// admonition is its content, not a table with a label no one wrote; a
+// checklist item is its text, not a box drawn before it; a footnote has no
+// number; and an image's title is its caption.
+func adocAsWritten(html string) string {
+	if strings.Contains(html, "admonitionblock") {
+		html = reAdocAdmonition.ReplaceAllString(html, `<div${1}class="content">${2}</div>`)
+	}
+	if strings.Contains(html, "checklist") {
+		html = reAdocCheck.ReplaceAllString(html, "$1")
+	}
+	if strings.Contains(html, `class="footnote`) {
+		html = reAdocNoteMark.ReplaceAllString(html, "$1")
+	}
+	if strings.Contains(html, "imageblock") {
+		html = reAdocImageTitle.ReplaceAllString(html, "${1}<figcaption>${2}</figcaption>")
+	}
+	return html
 }
