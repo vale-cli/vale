@@ -292,15 +292,6 @@ func TestRawParity(t *testing.T) {
 	}
 }
 
-// asPage is src as a file of format holds it: a QDoc file's document is
-// what its `/*! ... */` comments hold.
-func asPage(format, src string) string {
-	if format == "qdoc" {
-		return "/*!\n" + src + "*/\n"
-	}
-	return src
-}
-
 // paritySep is a paragraph in each format, written between two constructs.
 var paritySep = map[string]string{"html": "<p>Next.</p>", "tex": "Next."}
 
@@ -327,32 +318,6 @@ var nestedCode = map[string]string{
 	"typ":  "- item\n  ```\n  code\n  ```\n",
 	"tex":  "\\begin{itemize}\n\\item item\n\\begin{verbatim}\ncode\n\\end{verbatim}\n\\end{itemize}\n",
 	"qdoc": "\\list\n\\li item\n\\code\ncode\n\\endcode\n\\endlist\n",
-}
-
-// rawBlocksOf returns what a rule scoped `raw & <terms>` is handed for src.
-func rawBlocksOf(t *testing.T, format, src, terms string) []string {
-	t.Helper()
-	fs := system.NewMemFS()
-	fs.AddFile("/styles/P/Block.yml", []byte("extends: existence\nmessage: m\nnonword: true\nscope: 'raw & "+terms+"'\ntokens: ['zzzz']\n"))
-	cfg, err := core.LoadConfigFromStringFS(fs, "StylesPath = /styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = P\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := NewLinter(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := check.NewScope([]string{"raw & " + terms})
-	var got []string
-	l.BlockHook = func(b nlp.Block) {
-		if want.Matches(b) {
-			got = append(got, b.Text)
-		}
-	}
-	if _, err = l.LintStringAs(asPage(format, src), "t."+format); err != nil {
-		return nil
-	}
-	return got
 }
 
 // nestedCell reports whether code inside a list item can be left out of a
