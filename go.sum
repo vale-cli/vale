@@ -67,8 +67,8 @@ github.com/huandu/xstrings v1.5.0 h1:2ag3IFq9ZDANvthTwTiqSSZLjDc+BedvHPAp5tJy2TI
 github.com/huandu/xstrings v1.5.0/go.mod h1:y5/lhBue+AyNmUVz9RLU9xbLR0o4KIIExikq4ovT0aE=
 github.com/jdkato/go-tree-sitter-julia v0.1.0 h1:z+6zTbd6PHMKAge7GJx9QIwPQX2NOKb4Pj5jteJvaYY=
 github.com/jdkato/go-tree-sitter-julia v0.1.0/go.mod h1:lXNEZorcvU63DcANEklLMbDRjwam4VQ44MIV1Cck0w8=
-github.com/jdkato/prose/v3 v3.3.7 h1:UiOuP9rbXOEoT8suMkH7bW39jK2nnGCPGFzWVGgN21E=
-github.com/jdkato/prose/v3 v3.3.7/go.mod h1:nPWUYnf5cl04JHq+eNftwpVl7ZfMpTufT4A4QPhoWIM=
+github.com/jdkato/prose/v3 v3.3.8 h1:LCa8altcw+yIJFfls/0dyHaoRrCBVpActz/otcLSzcI=
+github.com/jdkato/prose/v3 v3.3.8/go.mod h1:nPWUYnf5cl04JHq+eNftwpVl7ZfMpTufT4A4QPhoWIM=
 github.com/jdkato/regexp2/v2 v2.5.7 h1:x7uGNYW9EcDucrgII1EUWG6DOz1NHVKMlF0uq8it8Ec=
 github.com/jdkato/regexp2/v2 v2.5.7/go.mod h1:1n+mjFZuqC5X6WEkQsenuS9JbxTRoHL6Jzs1UzGLcPk=
 github.com/klauspost/cpuid/v2 v2.0.9/go.mod h1:FInQzS24/EEf25PyTYn52gqo7WaD8xa0213Md/qVLRg=
