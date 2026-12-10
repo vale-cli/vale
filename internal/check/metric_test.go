@@ -252,3 +252,19 @@ func TestPlainMathSums(t *testing.T) {
 		}
 	}
 }
+
+// A count a block as written hasn't is 0 to a formula: a paragraph has no
+// heading level, and a rule that names one still runs on it.
+func TestMetricMissingLayoutCountIsZero(t *testing.T) {
+	rule, err := NewMetric(nil, baseCheck{"formula": "heading_prev > 0 && heading_level > heading_prev + 1"}, "r.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blk := nlp.NewBlock("", "A paragraph.", "rawblock.md")
+	blk.Layout = &nlp.Layout{}
+	blk.Layout.Put(nlp.LayoutLine, 3)
+	alerts, err := rule.Run(blk, nil, nil)
+	if err != nil || len(alerts) != 0 {
+		t.Fatalf("got %v, %v", alerts, err)
+	}
+}

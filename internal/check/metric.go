@@ -121,8 +121,9 @@ func (o Metric) Run(blk nlp.Block, _ *core.File, _ *core.Config) ([]core.Alert, 
 	var parameters map[string]interface{}
 	if laidOut && o.layout {
 		// A rule about how a block is laid out reads none of its prose.
+		// A count the block hasn't is 0, as it is to a script.
 		parameters = make(map[string]interface{}, 40+len(variables)+2)
-		blk.Layout.Each(func(k string, v int) { parameters[k] = float64(v) })
+		blk.Layout.EachOrZero(func(k string, v int) { parameters[k] = float64(v) })
 	} else {
 		counts := blk.Metrics
 		if laidOut {

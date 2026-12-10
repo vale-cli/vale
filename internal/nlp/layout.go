@@ -213,6 +213,17 @@ func (l *Layout) Each(fn func(name string, n int)) {
 	}
 }
 
+// EachOrZero is Each over every count there is, with 0 for one the
+// block hasn't.
+func (l *Layout) EachOrZero(fn func(name string, n int)) {
+	if l == nil {
+		return
+	}
+	for key, name := range layoutNames {
+		fn(name, l.n[key])
+	}
+}
+
 // Map is the counts by name, for a reader that wants them all.
 func (l *Layout) Map() map[string]int {
 	if l == nil {
