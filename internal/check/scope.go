@@ -280,13 +280,24 @@ func (s Scope) partMatches(target, parent Selector, options []Selector) bool {
 		if tm || pm {
 			return false
 		}
-		if target.Has("raw") || target.Has("summary") || target.Has("doc") {
+		if !isFormat(part) && (target.Has("raw") || target.Has("summary") || target.Has("doc")) {
 			// This can't apply to sized scopes, nor to a selection, whose
-			// text is linted where it lies.
+			// text is linted where it lies. A format can: `raw & ~adoc`.
 			return false
 		}
 	}
 	return true
+}
+
+// isFormat reports whether a part names a file's format and nothing else,
+// as `adoc` does.
+func isFormat(part Selector) bool {
+	sections := part.Sections()
+	if len(sections) != 1 {
+		return false
+	}
+	_, kind := core.FormatFromExt("x."+sections[0], nil)
+	return kind != "unknown"
 }
 
 // Sections splits a Selector into its parts -- e.g., text.comment.line.py ->

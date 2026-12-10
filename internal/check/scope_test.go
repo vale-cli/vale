@@ -142,6 +142,24 @@ func TestScopeExcluded(t *testing.T) {
 	}
 }
 
+// A scope over the whole file can leave a format out, though it can't
+// leave out an element.
+func TestScopeExcludesFormat(t *testing.T) {
+	for _, scope := range []string{"raw & ~adoc", "summary & ~adoc"} {
+		s := NewScope([]string{scope})
+		name, _, _ := strings.Cut(scope, " ")
+		if !s.Matches(nlp.Block{Scope: name + ".md"}) {
+			t.Errorf("%q should reach a Markdown file", scope)
+		}
+		if s.Matches(nlp.Block{Scope: name + ".adoc"}) {
+			t.Errorf("%q should not reach an AsciiDoc file", scope)
+		}
+	}
+	if NewScope([]string{"raw & ~heading"}).Matches(nlp.Block{Scope: "raw.md"}) {
+		t.Error("raw & ~heading should match nothing")
+	}
+}
+
 // A named scope stands in for its expression wherever a term could go: alone,
 // negated, or in a chain. A chain has no opposite, so negating one is refused.
 func TestExpandScopes(t *testing.T) {
