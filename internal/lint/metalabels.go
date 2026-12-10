@@ -38,9 +38,9 @@ var labelForms = map[string][]labelForm{
 		{"reference", regexp.MustCompile(`\{([\w-]+)\}`)},
 	},
 	".rst": {
-		{"footnote", regexp.MustCompile(`(?m)^\.\. \[#?([\w-]+)\]`)},
+		{"footnote", regexp.MustCompile(`(?m)^[ \t]*\.\. \[#?([\w-]+)\]`)},
 		{"footnote-reference", regexp.MustCompile(`\[#?([\w-]+)\]_`)},
-		{"definition", regexp.MustCompile("(?m)^\\.\\. _`?([^:`\\n]+)`?:[ \\t]*\\S")},
+		{"definition", regexp.MustCompile("(?m)^[ \\t]*\\.\\. _`?([^:`\\n]+)`?:[ \\t]*\\S")},
 		{"reference", regexp.MustCompile("`([^`<\\n]+)`_(?:[^_]|$)")},
 		{"reference", regexp.MustCompile("`[^`<\\n]*<([^<>\\s]+)_>`_")},
 		{"reference", regexp.MustCompile(`(?:^|[\s(])([A-Za-z0-9][\w.+-]*[A-Za-z0-9])_(?:[\s.,;:!?)]|$)`)},

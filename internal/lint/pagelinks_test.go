@@ -49,3 +49,11 @@ func TestPageLinkedUnasked(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// A reST target written further in is a definition all the same.
+func TestPageLinkedIndentedTarget(t *testing.T) {
+	linked, _ := linkedOf(t, "rst", "Title\n=====\n\nSee inner_ here.\n\n  .. _inner: https://example.com/inner\n")
+	if linked == nil || len(linked.Definitions) != 1 || linked.Definitions[0].Label != "inner" || !linked.Definitions[0].Used {
+		t.Fatalf("got %+v", linked)
+	}
+}
