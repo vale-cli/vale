@@ -34,6 +34,11 @@ type Case struct {
 	// Input is the document to lint.
 	Input string `yaml:"input"`
 
+	// Script is a Tengo script run in place of linting an Input, for a
+	// case that tests a style's module: it imports as a rule beside the
+	// test file would, and its `result` is what Want is compared with.
+	Script string `yaml:"script"`
+
 	// Format is the extension Input is read as, with or without the dot.
 	// Defaults to `md`.
 	Format string `yaml:"format"`
@@ -121,6 +126,10 @@ func (c Case) validate(seen map[string]bool) error {
 	// worse than having no case at all: it reads as coverage.
 	if c.Want == nil && len(c.Contains) == 0 && len(c.Absent) == 0 {
 		return fmt.Errorf("%s: needs one of `want`, `contains`, or `absent`", where)
+	}
+
+	if c.Script != "" && c.Input != "" {
+		return fmt.Errorf("%s: `script` takes the place of `input`", where)
 	}
 
 	return nil

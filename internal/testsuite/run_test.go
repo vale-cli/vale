@@ -118,3 +118,28 @@ func TestLangAndTags(t *testing.T) {
 		t.Errorf("lang without rule: err = %v", res.Err)
 	}
 }
+
+// A module's case finds its style by the folder's name when no
+// configuration says where the styles are.
+func TestScriptCaseOffTheStylesPath(t *testing.T) {
+	root := t.TempDir()
+	mkdirs(t, root, "House/lib")
+	touch(t, filepath.Join(root, "House/lib/n.tengo"), "export { two: func() { return 2 } }\n")
+	path := filepath.Join(root, "House/lib/n.test.yml")
+	touch(t, path, "- name: two\n  script: |\n    n := import(\"House/lib/n\")\n    result := n.two()\n  want: 2\n"+
+		"- name: no result\n  script: x := 1\n  want: 1\n")
+
+	cases, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	r := NewRunner(&core.CLIFlags{})
+	defer r.Close()
+	if res := r.Run(cases[0]); res.Failed() {
+		t.Errorf("got %q, %v, %s", res.Got, res.Err, res.Reason)
+	}
+	if res := r.Run(cases[1]); res.Err == nil || !strings.Contains(res.Err.Error(), "sets no `result`") {
+		t.Errorf("got %v", res.Err)
+	}
+}

@@ -392,3 +392,63 @@ cases:
     exit: 2
     contains: |
       `lang` needs `rule`
+
+  - name: module-script
+    about: "a case with a `script` in place of an `input` tests a style's
+      module: the script imports as a rule of that style does, and its
+      `result` is compared with `want`, a list or a map as JSON"
+    files:
+      styles/T/lib/lists.tengo: |
+        text := import("text")
+
+        export {
+          indent: func(line) { return len(line) - len(text.trim_left(line, " ")) },
+          markers: func(s) { return text.re_find(`[-*+]`, s, -1) == undefined ? [] : ["-"] }
+        }
+      styles/T/lib/lists.test.yml: |
+        - name: a marker with two spaces
+          script: |
+            lists := import("T/lib/lists")
+            result := lists.indent("  - item")
+          want: 2
+
+        - name: a list
+          script: |
+            lists := import("T/lib/lists")
+            result := lists.markers("- a")
+          want: '["-"]'
+    args: test styles/T/lib
+    exit: 0
+    contains: |
+      2 passed
+
+  - name: module-script-fails
+    about: "a module's case that expects another value fails as a rule's
+      does"
+    files:
+      styles/T/lib/lists.tengo: |
+        export { one: func() { return 1 } }
+      styles/T/lib/lists.test.yml: |
+        - name: expects two
+          script: |
+            lists := import("T/lib/lists")
+            result := lists.one()
+          want: 2
+    args: test styles/T/lib
+    exit: 1
+    contains: |
+      expects two
+
+  - name: module-script-other-style
+    about: "a module's case imports from its own style only, as a rule does"
+    files:
+      styles/T/lib/lists.test.yml: |
+        - name: another style's
+          script: |
+            other := import("U/lib/lists")
+            result := other.one()
+          want: 1
+    args: test styles/T/lib
+    exit: 2
+    contains: |
+      a rule in 'T' imports from 'T' only

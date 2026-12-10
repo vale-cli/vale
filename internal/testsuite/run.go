@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/lint"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -93,6 +94,14 @@ func (r *Runner) Run(c Case) Result {
 			filepath.Base(c.Path), c.Name)}
 	}
 
+	if c.Script != "" {
+		got, err := r.script(c)
+		if err != nil {
+			return Result{Case: c, Err: err}
+		}
+		return Result{Case: c, Got: got, Reason: compare(c, got)}
+	}
+
 	got, sequence, err := r.lint(c)
 	if err != nil {
 		return Result{Case: c, Err: err}
@@ -103,6 +112,26 @@ func (r *Runner) Run(c Case) Result {
 		result.Tags = tagged(c)
 	}
 	return result
+}
+
+// script runs a case's script and returns its `result`.
+func (r *Runner) script(c Case) (string, error) {
+	cfg, err := r.config()
+	if err != nil {
+		// No configuration: the style is found by its folder.
+		if cfg, err = core.NewConfig(&core.CLIFlags{FS: r.fs}); err != nil {
+			return "", err
+		}
+	}
+	path, err := filepath.Abs(c.Path)
+	if err != nil {
+		return "", err
+	}
+	got, err := check.ScriptResult(cfg, path, c.Script)
+	if err != nil {
+		return "", fmt.Errorf("%s: %q: %w", filepath.Base(c.Path), c.Name, err)
+	}
+	return got, nil
 }
 
 // lint converts a case's input and returns its alerts, one per line, and
