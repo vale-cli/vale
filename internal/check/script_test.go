@@ -18,7 +18,7 @@ import (
 func compileScript(t *testing.T, src string) *program {
 	t.Helper()
 
-	compiled, err := compileProgram([]byte(src), []string{"text", "fmt", "math"}, map[string]interface{}{"scope": ""}, append([]string{scriptRowsName}, scriptLineNames...)...)
+	compiled, err := compileProgram([]byte(src), scriptModules, map[string]interface{}{"scope": ""}, append([]string{scriptRowsName}, scriptLineNames...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

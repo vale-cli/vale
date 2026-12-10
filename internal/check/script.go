@@ -160,7 +160,12 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 	//
 	// `scope` is declared now so the compiled program has a slot for it; the
 	// value is replaced per block.
-	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName)...)
+	modules := newStyleModules(cfg, path)
+	compiled, err := compileProgramFrom([]byte(rule.Script), modules, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName)...)
+	if err != nil && modules.err != nil {
+		// Why the import was refused, and not only that it was.
+		err = modules.err
+	}
 	if err != nil {
 		return rule, core.NewE201FromTarget(err.Error(), "script", path)
 	}
@@ -168,6 +173,9 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 
 	return rule, nil
 }
+
+// scriptModules are what a script may import: Tengo's own, and `vale`.
+var scriptModules = []string{"text", "fmt", "math", "vale"}
 
 // Run executes the given script and returns its Alerts.
 func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert, error) {
@@ -220,11 +228,15 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 			a.Action = core.Action{Name: "replace", Params: []string{fix}, Exact: readsRaw(s.Scope)}
 		}
 
-		if matchMsg, ok := match["message"].(string); ok {
-			a.Message, a.Description = formatMessages(matchMsg, s.Description, matchText)
-		} else {
-			a.Message, a.Description = formatMessages(s.Message, s.Description, matchText)
+		// A match's own message, or the rule's: filled with what the script
+		// gives it, or with the match.
+		message, parts := s.Message, []string{matchText}
+		if matchMsg, said := match["message"].(string); said {
+			message = matchMsg
+		} else if args, given := match["args"].([]string); given {
+			parts = args
 		}
+		a.Message, a.Description = formatMessages(message, s.Description, parts...)
 
 		if err = resolveFix(&a, cfg); err != nil {
 			return alerts, err
@@ -255,6 +267,13 @@ func parseMatches(a []interface{}, text string) []map[string]interface{} {
 		}
 		if fix, ok := m["fix"].(string); ok {
 			match["fix"] = fix
+		}
+		if args, ok := m["args"].([]interface{}); ok {
+			parts := make([]string, len(args))
+			for i, arg := range args {
+				parts[i] = fmt.Sprint(arg)
+			}
+			match["args"] = parts
 		}
 
 		matches = append(matches, match)

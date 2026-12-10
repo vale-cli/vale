@@ -52,6 +52,11 @@ var errProgramTimeout = errors.New("timed out")
 // that doesn't ask for one isn't given it, and one that has a variable of
 // its own by that name keeps it.
 func compileProgram(src []byte, modules []string, variables map[string]interface{}, offered ...string) (*program, error) {
+	return compileProgramFrom(src, moduleMap(modules...), variables, offered...)
+}
+
+// compileProgramFrom is compileProgram for a caller with modules of its own.
+func compileProgramFrom(src []byte, modules tengo.ModuleGetter, variables map[string]interface{}, offered ...string) (*program, error) {
 	var given []string
 	for {
 		p, err := compileProgramWith(src, modules, variables)
@@ -79,7 +84,7 @@ func compileProgram(src []byte, modules []string, variables map[string]interface
 // reUnresolved is the compiler's error for a name nothing declares.
 var reUnresolved = regexp.MustCompile(`unresolved reference '([^']+)'`)
 
-func compileProgramWith(src []byte, modules []string, variables map[string]interface{}) (*program, error) {
+func compileProgramWith(src []byte, modules tengo.ModuleGetter, variables map[string]interface{}) (*program, error) {
 	symbols := tengo.NewSymbolTable()
 	for idx, fn := range tengo.GetAllBuiltinFunctions() {
 		symbols.DefineBuiltin(idx, fn.Name)
@@ -101,7 +106,7 @@ func compileProgramWith(src []byte, modules []string, variables map[string]inter
 		return nil, err
 	}
 
-	c := tengo.NewCompiler(srcFile, symbols, nil, moduleMap(modules...), nil)
+	c := tengo.NewCompiler(srcFile, symbols, nil, modules, nil)
 	if err = c.Compile(file); err != nil {
 		return nil, err
 	}
@@ -179,6 +184,9 @@ func (p *program) run(timeout time.Duration, set map[string]tengo.Object, want .
 // it runs, and it runs on every block.
 func moduleMap(names ...string) *tengo.ModuleMap {
 	modules := stdlib.GetModuleMap(names...)
+	if slices.Contains(names, "vale") {
+		modules.AddBuiltinModule("vale", valeModule)
+	}
 	text, ok := stdlib.BuiltinModules["text"]
 	if !ok || modules.GetBuiltinModule("text") == nil {
 		return modules
