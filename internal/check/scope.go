@@ -161,6 +161,10 @@ const PageBlocks = "pageblocks"
 // page, those are the page's footnotes as written.
 const PageSpans = "pagespans"
 
+// PageLinks is what a script asks for when it reads `links`, `anchors` or
+// `definitions`: the page's, each where it is written.
+const PageLinks = "pagelinks"
+
 // RawSpan is the scope of one thing a block as written holds: a code span,
 // a link, where a link goes, a comment, a tag, a pair of emphasis markers
 // that made no emphasis. A rule writes it as `raw`

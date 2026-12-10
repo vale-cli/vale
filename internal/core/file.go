@@ -40,6 +40,9 @@ type File struct {
 	// Placed is the page's blocks as written, once its reader has placed
 	// them, for a rule on the whole page that asks for them.
 	Placed []nlp.Placed
+	// Linked is the page's links, anchors and definitions as written, when
+	// a script asks for them.
+	Linked *nlp.Linked
 
 	Alerts     []Alert           // all alerts associated with this file
 	BaseStyles []string          // base style assigned in .vale

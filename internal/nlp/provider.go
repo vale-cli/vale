@@ -66,6 +66,9 @@ type Block struct {
 	// Blocks is the page's blocks as written, on the block that is the
 	// whole page, when a rule asks for them.
 	Blocks []Placed
+	// Links is the page's links, anchors and definitions as written, on
+	// the block that is the whole page, when a script asks for them.
+	Links *Linked
 
 	// runes converts positions in Text from runes to bytes; see ByteSpan.
 	runes *runeIndex
@@ -84,6 +87,37 @@ type Placed struct {
 	Kind       string
 	Begin, End int
 	Counts     *Layout
+}
+
+// Linked is a page's links, anchors and definitions, each where the page
+// writes it.
+type Linked struct {
+	Links       []PageLink
+	Anchors     []PageAnchor
+	Definitions []PageDefinition
+}
+
+// A PageLink is a link as written. Kind is `link`, `image`, `autolink`,
+// `reference` or `footnote`; Text is a reference's or a footnote's label.
+// Begin and End are its target's place, or its label's. Line is from 0.
+type PageLink struct {
+	Kind, Target, Text string
+	Begin, End, Line   int
+}
+
+// A PageAnchor is an id a link can point at. Kind is `heading` or
+// `anchor`. An id the reader made is placed on the line of what it names.
+type PageAnchor struct {
+	Kind, ID         string
+	Begin, End, Line int
+}
+
+// A PageDefinition is a label the page defines: a link's (Kind `link`) or
+// a footnote's (`footnote`). Begin and End are the label's place.
+type PageDefinition struct {
+	Kind, Label, Target string
+	Begin, End, Line    int
+	Used                bool
 }
 
 // An Inline is a run of a block's Text that an inline element holds.

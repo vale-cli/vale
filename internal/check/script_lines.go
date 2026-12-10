@@ -121,9 +121,13 @@ func byteRange(begin, end int) tengo.Object {
 //     order, each as {kind, begin, end} and its counts: `kind` is the
 //     element it is (`p`, `h2`, `li`, `pre`, `table`).
 //
+//   - links, anchors, definitions: for a script on the whole page, what
+//     the page links to, the ids a link can point at, and the labels it
+//     defines, each with `begin` and `end` in the scope and its `line`.
+//
 // `lines` is the script's own, the scope's lines, and not the count.
 func scriptBlockNames() []string {
-	names := []string{"spans", "blocks"}
+	names := append([]string{"spans", "blocks"}, scriptLinkNames...)
 	for name := range layoutNames {
 		if !slices.Contains(scriptLineNames, name) && name != "row" && name != "cells" {
 			names = append(names, name)
@@ -131,6 +135,50 @@ func scriptBlockNames() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// scriptLinkNames are the names read off the page's links.
+var scriptLinkNames = []string{"links", "anchors", "definitions"}
+
+// placedAt is where a link, an anchor or a definition is, as a script
+// reads it.
+func placedAt(m map[string]tengo.Object, begin, end, line int) tengo.Object {
+	m["begin"] = &tengo.Int{Value: int64(begin)}
+	m["end"] = &tengo.Int{Value: int64(end)}
+	m["line"] = &tengo.Int{Value: int64(line)}
+	return &tengo.ImmutableMap{Value: m}
+}
+
+// scriptLinks is one of scriptLinkNames, from the page's links.
+func scriptLinks(name string, l *nlp.Linked) tengo.Object {
+	var out []tengo.Object
+	str := func(s string) tengo.Object { return &tengo.String{Value: s} }
+	switch {
+	case l == nil:
+	case name == "links":
+		for _, v := range l.Links {
+			out = append(out, placedAt(map[string]tengo.Object{
+				"kind": str(v.Kind), "target": str(v.Target), "text": str(v.Text),
+			}, v.Begin, v.End, v.Line))
+		}
+	case name == "anchors":
+		for _, v := range l.Anchors {
+			out = append(out, placedAt(map[string]tengo.Object{
+				"kind": str(v.Kind), "id": str(v.ID),
+			}, v.Begin, v.End, v.Line))
+		}
+	default:
+		for _, v := range l.Definitions {
+			used := tengo.FalseValue
+			if v.Used {
+				used = tengo.TrueValue
+			}
+			out = append(out, placedAt(map[string]tengo.Object{
+				"kind": str(v.Kind), "label": str(v.Label), "target": str(v.Target), "used": used,
+			}, v.Begin, v.End, v.Line))
+		}
+	}
+	return &tengo.ImmutableArray{Value: out}
 }
 
 // scriptBlock fills the names of scriptBlockNames a program was given.
@@ -152,6 +200,8 @@ func scriptBlock(p *program, blk nlp.Block, set map[string]tengo.Object) {
 				blocks[i] = &tengo.ImmutableMap{Value: m}
 			}
 			set[name] = &tengo.ImmutableArray{Value: blocks}
+		case slices.Contains(scriptLinkNames, name):
+			set[name] = scriptLinks(name, blk.Links)
 		case name == "spans":
 			spans := make([]tengo.Object, len(blk.Inline))
 			for i, in := range blk.Inline {

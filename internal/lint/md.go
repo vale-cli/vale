@@ -63,7 +63,7 @@ func (l *Linter) lintMarkdownWith(f *core.File, md goldmark.Markdown) error {
 	src := []byte(s)
 	ctx := l.mystContext()
 	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(ctx))
-	meta := l.Manager.HasScope("meta")
+	meta := l.Manager.HasScope("meta") || l.Manager.HasScope(check.PageLinks)
 	if meta {
 		// The labels the page defines, and the ones its links use.
 		for _, ref := range ctx.References() {

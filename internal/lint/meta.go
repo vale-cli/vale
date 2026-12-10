@@ -3,11 +3,11 @@ package lint
 import (
 	"bytes"
 	"regexp"
-	"sort"
 	"strings"
 
 	"golang.org/x/net/html"
 
+	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
@@ -34,6 +34,10 @@ import (
 type metaDoc struct {
 	links  *core.LinkSet
 	placed *placed
+	// lint is whether a rule on `meta` runs; linked, whether a script
+	// reads the page's links.
+	lint, linked bool
+	tree         *html.Node
 }
 
 // markdownExts are the formats read as Markdown, whose parser says which
@@ -48,7 +52,8 @@ var linedExts = map[string]bool{".qdoc": true}
 // asks for `meta`. tree is raw parsed, when it has been; p is the page's
 // blocks, when they have been placed.
 func (l *Linter) readMeta(f *core.File, raw []byte, tree *html.Node, p *placed) *metaDoc {
-	if !l.runsScoped(f, "meta") {
+	lint, linked := l.runsScoped(f, "meta"), l.runsScoped(f, check.PageLinks)
+	if !lint && !linked {
 		return nil
 	}
 	if tree == nil {
@@ -68,12 +73,18 @@ func (l *Linter) readMeta(f *core.File, raw []byte, tree *html.Node, p *placed) 
 			p.starts[i+1] = p.starts[i] + len(line)
 		}
 	}
-	return &metaDoc{links: collectLinks(f, tree), placed: p}
+	return &metaDoc{links: collectLinks(f, tree), placed: p, lint: lint, linked: linked, tree: tree}
 }
 
 // lintMeta lints each value as `meta.class.<kind>`, where it is written.
 func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 	if m == nil {
+		return nil
+	}
+	if m.linked {
+		f.Linked = pageLinked(f, m)
+	}
+	if !m.lint {
 		return nil
 	}
 	p := m.placed
@@ -128,14 +139,7 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 		// Footnotes and labeled links, read where the page writes them, code
 		// left out. Every one is known before any is judged: a reference is
 		// read before the definition below it.
-		inCode := func(at int) bool {
-			line := sort.SearchInts(p.starts, at+1)
-			if line < 1 || line >= len(p.owned) {
-				return false
-			}
-			o := p.owned[line]
-			return o != nil && o.code
-		}
+		inCode := p.inCode
 		labels := pageLabels(f.NormedExt, p.src, f.Refs.Defined, f.Refs.Used, inCode)
 		for _, l := range labels {
 			add(l.kind, refLabel(l.value))

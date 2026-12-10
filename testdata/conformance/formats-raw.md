@@ -15,6 +15,7 @@ The prose rows ask what a rule on a prose scope is handed from each construct: e
 scope, past its classes, and its text. The summary rows ask which counts a rule on the
 whole page is given, those a `metric` formula names and not 0. The meta rows ask whether a `meta.class.*` rule
 is handed each value, and only it, where the page writes it, and whether `in` knows it.
+The script rows ask whether a `script` on the page is given each by that name, placed where it is written.
 The lined counts are checked against what the page writes, not against Markdown.
 ✓: yes. Otherwise, what came back. Empty: the format has no way to write it.
 
@@ -83,6 +84,11 @@ The lined counts are checked against what the page writes, not against Markdown.
 | a tag's named attribute (`meta.class.title`) |  | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ | ✓ |  |  |
 | a link definition's label (`meta.class.definition`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |
 | a link reference's label (`meta.class.reference`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |
+| an anchor (script `anchors`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| a link definition's label (script `definitions`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |
+| a footnote's label (script `definitions`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
+| a link reference's label (script `links`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |
+| a footnote reference's label (script `links`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
 | a comment (`comment`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | math (`math`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | a footnote's reference (`footnote.reference`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
@@ -135,4 +141,4 @@ The lined counts are checked against what the page writes, not against Markdown.
 | `indent` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `cells != header_cells` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-1362 of 1362.
+1415 of 1415.

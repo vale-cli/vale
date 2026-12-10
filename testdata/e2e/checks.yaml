@@ -982,6 +982,120 @@ cases:
       W101 Skipped S.Slow on test.md, where it did not finish within 100ms. To give it longer: S.Slow[timeout] = 0.5
       test.md:1:3:S.Word:Found 'slow'.
 
+  - name: script-imports-and-vale-module
+    about: "a `script` rule imports its own style's functions by their place
+      under the styles path, `import(\"S/lib/names\")` for
+      `styles/S/lib/names.tengo`, and Vale's helpers from `import(\"vale\")`:
+      `pairs` returns what opens and never closes or is closed by another,
+      passing over the fenced code given it. A match's `args` fill the
+      rule's own message. The rule's own tests, run alone by `vale test`,
+      import the same way."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.tex]
+        BasedOnStyles = S
+      styles/S/lib/names.tengo: |
+        export {
+          said: func(m) { return m.open ? "nothing" : "\\end{" + m.name + "}" }
+        }
+      styles/S/Environments.yml: |
+        extends: script
+        message: "'%s' is closed by %s."
+        level: error
+        scope: raw
+        script: |
+          vale := import("vale")
+          names := import("S/lib/names")
+          matches := []
+          for m in vale.pairs(scope, `\\begin\{(\w+)\}`, `\\end\{(\w+)\}`) {
+            if m.open {
+              matches = append(matches, {begin: m.begin, end: m.end, args: [m.name, names.said(m)]})
+            } else if m.want != "" {
+              matches = append(matches, {begin: m.begin, end: m.end, args: [m.want, names.said(m)]})
+            }
+          }
+        tests:
+          - name: closed by another
+            format: tex
+            input: "\\begin{table}\nx\n\\end{figure}\n"
+            want: |
+              3:1:S.Environments:'table' is closed by \end{figure}.
+      test.tex: |
+        \begin{document}
+        \begin{table}
+        A cell.
+        \end{figure}
+        \begin{itemize}
+        \end{document}
+    args: test.tex
+    exit: 1
+    want: |
+      test.tex:4:1:S.Environments:'table' is closed by \end{figure}.
+      test.tex:5:1:S.Environments:'itemize' is closed by nothing.
+
+  - name: script-page-links
+    about: "a `script` rule on the page reads its `links`, `anchors` and
+      `definitions` by name, each placed where it is written: a label
+      nothing uses, a label nothing defines and an id written twice are
+      each a loop over a list. A link in a block of code is not one."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = S
+      styles/S/Links.yml: |
+        extends: script
+        message: "%s '%s'."
+        level: error
+        scope: raw
+        script: |
+          matches := []
+          for d in definitions {
+            if !d.used {
+              matches = append(matches, {begin: d.begin, end: d.end, args: ["Nothing uses", d.label]})
+            }
+          }
+          for l in links {
+            if l.kind == "reference" && l.target == "" {
+              matches = append(matches, {begin: l.begin, end: l.end, args: ["Nothing defines", l.text]})
+            }
+          }
+          seen := {}
+          for a in anchors {
+            if seen[a.id] {
+              matches = append(matches, {begin: a.begin, end: a.end, args: ["A second", a.id]})
+            }
+            seen[a.id] = true
+          }
+      test.md: |
+        # Guide {#top}
+
+        See [the guide][g], [more][missing] and [a page](https://example.com).[^1]
+
+        ## Again {#top}
+
+        ```md
+        [code][nowhere]
+        ```
+
+        [g]: https://example.com/g
+        [spare]: https://example.com/spare
+
+        [^1]: A note.
+        [^2]: Another.
+    args: test.md
+    exit: 1
+    want: |
+      test.md:3:28:S.Links:Nothing defines 'missing'.
+      test.md:5:12:S.Links:A second 'top'.
+      test.md:12:2:S.Links:Nothing uses 'spare'.
+      test.md:15:3:S.Links:Nothing uses '2'.
+
   - name: script-params
     about: "a `script` rule's `params` are values its script reads by name
       and does not declare: a limit, a choice of style. A configuration

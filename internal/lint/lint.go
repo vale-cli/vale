@@ -506,6 +506,7 @@ func (l *Linter) lintPrepared(file *core.File, built []byte) lintResult {
 		// See #248, #306.
 		raw := nlp.NewBlock("", strings.Join(file.Lines, ""), "raw"+file.RealExt)
 		raw.Blocks = file.Placed
+		raw.Links = file.Linked
 		if l.Manager.HasScope(check.PageSpans) {
 			// What a script on the page reads as `spans`.
 			raw.Inline = footnoteSpans(raw.Text)

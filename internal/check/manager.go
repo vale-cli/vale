@@ -590,6 +590,13 @@ func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) err
 		mgr.scopes[PageSpans] = struct{}{}
 	}
 
+	if s, ok := rule.(Script); ok && s.compiled != nil && slices.ContainsFunc(scriptLinkNames, func(n string) bool { return slices.Contains(s.compiled.given, n) }) {
+		mgr.scopes[PageLinks] = struct{}{}
+		if !core.StringInSlice(chkName, mgr.scopeRules[PageLinks]) {
+			mgr.scopeRules[PageLinks] = append(mgr.scopeRules[PageLinks], chkName)
+		}
+	}
+
 	if rule.Fields().Extends == "sequence" || taggedPOS {
 		mgr.needsTagging = true
 	}

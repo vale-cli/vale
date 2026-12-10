@@ -246,7 +246,7 @@ func TestRawParity(t *testing.T) {
 		b.WriteString("| " + strings.Join(held, " | ") + " |\n")
 	}
 
-	for _, rowsOf := range []func(*testing.T) ([][]string, int, int){proseRows, summaryRows, metaRows, scopeRows, layoutRows, linedRows, countRows, tableRuleRow} {
+	for _, rowsOf := range []func(*testing.T) ([][]string, int, int){proseRows, summaryRows, metaRows, linkedRows, scopeRows, layoutRows, linedRows, countRows, tableRuleRow} {
 		rows, rowsOK, rowsTotal := rowsOf(t)
 		for _, row := range rows {
 			b.WriteString("| " + strings.Join(row, " | ") + " |\n")
@@ -276,6 +276,7 @@ func TestRawParity(t *testing.T) {
 		"scope, past its classes, and its text. The summary rows ask which counts a rule on the\n" +
 		"whole page is given, those a `metric` formula names and not 0. The meta rows ask whether a `meta.class.*` rule\n" +
 		"is handed each value, and only it, where the page writes it, and whether `in` knows it.\n" +
+		"The script rows ask whether a `script` on the page is given each by that name, placed where it is written.\n" +
 		"The lined counts are checked against what the page writes, not against Markdown.\n" +
 		"✓: yes. Otherwise, what came back. Empty: the format has no way to write it.\n\n" + b.String() +
 		"\n" + strconv.Itoa(ok) + " of " + strconv.Itoa(total) + ".\n"
@@ -1251,6 +1252,130 @@ func metaRows(t *testing.T) ([][]string, int, int) {
 				cell = "✓"
 			}
 			row = append(row, cell)
+		}
+		rows = append(rows, row)
+	}
+	return rows, ok, total
+}
+
+// linkedOf is what a script on the page is given as `links`, `anchors` and
+// `definitions` for src.
+func linkedOf(t *testing.T, format, src string) (*nlp.Linked, string) {
+	t.Helper()
+	fs := system.NewMemFS()
+	fs.AddFile("/styles/P/Links.yml", []byte("extends: script\nmessage: m\nscope: raw\nscript: |\n  n := len(links) + len(anchors) + len(definitions)\n  matches := []\n"))
+	cfg, err := core.LoadConfigFromStringFS(fs, "StylesPath = /styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = P\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLinter(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := asPage(format, src)
+	var got *nlp.Linked
+	l.BlockHook = func(b nlp.Block) {
+		if strings.HasPrefix(b.Scope, "raw.") && b.Links != nil {
+			got = b.Links
+		}
+	}
+	if _, err = l.LintStringAs(page, "t."+format); err != nil {
+		return nil, page
+	}
+	return got, page
+}
+
+// linkedParity is, by the name a script reads, the metaParity pages that
+// write one and how to read what came back: each entry's kind and value,
+// and whether it is placed where the page writes the value.
+var linkedParity = []struct {
+	name, kind, from string
+}{
+	{"anchors", "", "an anchor"},
+	{"definitions", "link", "a link definition's label"},
+	{"definitions", "footnote", "a footnote's label"},
+	{"links", "reference", "a link reference's label"},
+	{"links", "footnote", "a footnote reference's label"},
+}
+
+// linkedCell reports whether a script is given want under name, placed.
+func linkedCell(t *testing.T, format, src, name, kind, want string) string {
+	t.Helper()
+	linked, page := linkedOf(t, format, src)
+	if linked == nil {
+		return "nothing"
+	}
+	var got []string
+	placed := true
+	add := func(entryKind, value string, begin, end int) {
+		if kind != "" && entryKind != kind {
+			return
+		}
+		got = append(got, value)
+		if strings.Contains(src, value) && (begin < 0 || end > len(page) || page[begin:end] != value) {
+			placed = false
+		}
+	}
+	switch name {
+	case "anchors":
+		for _, a := range linked.Anchors {
+			add(a.Kind, a.ID, a.Begin, a.End)
+		}
+	case "definitions":
+		for _, d := range linked.Definitions {
+			add(d.Kind, d.Label, d.Begin, d.End)
+			if kind == d.Kind && !d.Used {
+				return "unused"
+			}
+			if kind == "link" && d.Target == "" {
+				return "no target"
+			}
+		}
+	default:
+		for _, l := range linked.Links {
+			add(l.Kind, l.Text, l.Begin, l.End)
+		}
+	}
+	switch {
+	case len(got) == 0:
+		return "nothing"
+	case !slices.Equal(got, strings.Split(want, "|")):
+		return "`" + strings.Join(got, "` `") + "`"
+	case !placed:
+		return "misplaced"
+	}
+	return "ok"
+}
+
+// linkedRows is a row per linkedParity entry, and one for a link's target.
+func linkedRows(t *testing.T) ([][]string, int, int) {
+	t.Helper()
+	var rows [][]string
+	ok, total := 0, 0
+	count := func(cell string) string {
+		total++
+		if cell == "ok" {
+			ok++
+			return "✓"
+		}
+		return cell
+	}
+	for _, p := range linkedParity {
+		var from map[string][2]string
+		for _, m := range metaParity {
+			if m.name == p.from {
+				from = m.src
+			}
+		}
+		title := p.from + " (script `" + p.name + "`)"
+		row := []string{title}
+		for _, f := range conformanceFormats {
+			src, has := scopeSource(from, f)
+			if !has {
+				row = append(row, "")
+				continue
+			}
+			row = append(row, count(linkedCell(t, f, src[0], p.name, p.kind, src[1])))
 		}
 		rows = append(rows, row)
 	}
