@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -44,6 +45,8 @@ type found struct {
 	depth int
 	// owner is the container the block is in, by index; -1 for none.
 	owner int
+	// line is the line the reader says the block starts on, 1-based, or 0.
+	line int
 }
 
 // container is an element that holds blocks and is one thing in the source:
@@ -258,6 +261,9 @@ func scan(raw []byte, items bool) ([]*found, []*container) {
 	var containers []*container
 	var open *container // the outermost container we're in
 	skip := 0
+	// said is the line the reader gave the element being opened, or one
+	// around it, for the block it holds.
+	said := 0
 
 	z := xhtml.NewTokenizer(bytes.NewReader(raw))
 	for {
@@ -344,6 +350,9 @@ func scan(raw []byte, items bool) ([]*found, []*container) {
 
 		switch tt {
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			if n, err := strconv.Atoi(attr(tok, "data-vale-line")); err == nil && n > 0 {
+				said = n
+			}
 			kind := kindOf(name)
 			// MDX's own syntax at the top of a document (an import, an
 			// export, a component, an expression) is written as a bare
@@ -367,7 +376,8 @@ func scan(raw []byte, items bool) ([]*found, []*container) {
 			if class == "" && len(classes) > 0 {
 				class = classes[len(classes)-1]
 			}
-			b := &found{kind: kind, tag: name, class: class, level: tagLevel(name), owner: owner}
+			b := &found{kind: kind, tag: name, class: class, level: tagLevel(name), owner: owner, line: said}
+			said = 0
 			b.html.Write(rawTok)
 			if name == "img" {
 				b.src = attr(tok, "src")
@@ -425,7 +435,9 @@ func place(blocks []*found, containers []*container, lines []string) []core.Bloc
 
 	spans := make([]span, 0, len(blocks))
 	cursor := 0
-	for _, b := range blocks {
+	// lowest is the last line a reader gave: none is looked for above it.
+	lowest := 0
+	for nth, b := range blocks {
 		s := span{b: b, start: -1, end: -1}
 		// The text, then the images' alternative text. An image's source
 		// only says where a block starts when nothing else does: a
@@ -442,10 +454,29 @@ func place(blocks []*found, containers []*container, lines []string) []core.Bloc
 			}
 		default:
 			var used int
-			at, pos, used = findAnchor(src, words, cursor)
-			if at >= 0 {
-				pos = findTail(src, words[used:], at, pos)
-			} else if b.src != "" {
+			// The reader's line is where to look from, and the next block's
+			// is where this one's text has ended.
+			from, limit := cursor, len(src)
+			lined := b.line > 0 && b.line <= n && loc.starts[b.line-1] >= lowest
+			if lined {
+				from = loc.starts[b.line-1]
+				lowest = from
+				for _, next := range blocks[nth+1:] {
+					if next.line > b.line && next.line <= n {
+						limit = loc.starts[next.line-1]
+						break
+					}
+				}
+			}
+			at, pos, used = findAnchor(src[:limit], words, from)
+			switch {
+			case at >= 0:
+				pos = findTail(src[:limit], words[used:], at, pos)
+			case lined && from < limit && !blank(b.line-1):
+				// Its text is not written as it is shown: the line the
+				// reader gave is where it is.
+				at, pos = from, from+len(strings.TrimRight(lineText(src, loc, b.line-1), "\r\n"))
+			case b.src != "":
 				if j := indexWord(src, b.src, cursor, firstWindow); j >= 0 {
 					at, pos = j, j+len(b.src)
 				}

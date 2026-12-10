@@ -100,3 +100,29 @@ func TestClosingFences(t *testing.T) {
 		}
 	}
 }
+
+// A block the reader gives a line is looked for from that line, and the
+// one above it ends before it.
+func TestBlocksStartOnTheReadersLine(t *testing.T) {
+	src := "== header\n\n----\nheader:\n  footer: x\n----\n\n== footer\n\n----\nfooter:\n  header: y\n----\n"
+	html := `<div data-vale-line="1"><h2>header</h2><pre data-vale-line="3">header:
+  footer: x</pre></div>` +
+		`<div data-vale-line="8"><h2>footer</h2><pre data-vale-line="10">footer:
+  header: y</pre></div>`
+	check(t, blocksOf(t, html, src), []want{{"heading", 1, 1}, {"code", 3, 6}, {"heading", 8, 8}, {"code", 10, 13}})
+}
+
+// A title that is not written as it is shown is on the line its reader
+// gave it, and not wherever its last word is next written.
+func TestBlocksKeepTheReadersLineWhenTheTextIsNotFound(t *testing.T) {
+	src := "Caching and ``QuerySet``\\s\n==========================\n\nText.\n\nMore on QuerySets here.\n"
+	html := `<h2 data-vale-line="1">Caching and <tt>QuerySet</tt>s</h2><p data-vale-line="4">Text.</p>` +
+		`<p data-vale-line="6">More on QuerySets here.</p>`
+	got := blocksOf(t, html, src)
+	if len(got) == 0 || got[0].kind != "heading" || got[0].start != 1 {
+		t.Fatalf("got %v", got)
+	}
+	if last := got[len(got)-1]; last.kind != "paragraph" || last.start != 6 {
+		t.Errorf("got %v", got)
+	}
+}
