@@ -109,6 +109,17 @@ func TestQdocHTML(t *testing.T) {
 			[]string{"\\value"},
 		},
 		{
+			"values are a table, and a description runs over its lines",
+			"Before.\n\n\\value A Is enabled\n    when asked.\n\\value B\n\\omitvalue C Hidden.\n    Still hidden.\n\n\\value D Last.\n\nAfter.\n",
+			[]string{
+				"<p>Before.</p>\n<table class=\"valuelist\">",
+				"<tr><td><code>A</code></td><td>Is enabled\n    when asked.\n</td></tr>",
+				"<tr><td><code>B</code></td><td></td></tr>",
+				"<tr><td><code>D</code></td><td>Last.\n</td></tr>\n</table>\n<p>After.</p>",
+			},
+			[]string{"hidden", "Hidden", "<td><p>"},
+		},
+		{
 			"an image's alt text is the rest of its line",
 			"\\image diagram.png A diagram of it.\n",
 			[]string{`<img src="diagram.png" alt="A diagram of it.">`},

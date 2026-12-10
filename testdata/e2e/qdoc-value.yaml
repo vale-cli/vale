@@ -1,0 +1,67 @@
+# QDoc `\value` entries, read the way QDoc renders them: a two-column
+# `table.valuelist`, the constant in the first cell and its description,
+# continuation lines included, in the second. `\omitvalue` is not rendered.
+name: qdoc-value
+
+files:
+  .vale.ini: |
+    StylesPath = styles
+    MinAlertLevel = suggestion
+
+    [*]
+    BasedOnStyles = V
+  styles/V/Wrapped.yml: |
+    extends: existence
+    message: "'%s' spans the line break of a \\value description."
+    level: warning
+    scope: sentence
+    tokens:
+      - 'enabled when'
+  styles/V/Cell.yml: |
+    extends: existence
+    message: "'%s' in a \\value description."
+    level: warning
+    scope: 'text & doc(table.valuelist td)'
+    tokens:
+      - cached
+  styles/V/Para.yml: |
+    extends: existence
+    message: "'%s' in a paragraph."
+    level: warning
+    scope: 'text & doc(p)'
+    tokens:
+      - cached
+  styles/V/Omitted.yml: |
+    extends: existence
+    message: "'%s' in text QDoc does not publish."
+    level: warning
+    tokens:
+      - secret
+  test.qdoc: |
+    /*!
+        \enum Printer::Option
+
+        The value is cached in a paragraph.
+
+        \value Collate The collate option is enabled
+            when the user asks for it.
+        \value Cache The page is cached by the engine.
+        \omitvalue Hidden A secret value.
+        \value Last The last option.
+    */
+
+cases:
+  - name: value-list
+    about: "A `\\value` description continues on the lines that follow it, up
+      to the next `\\value`, `\\omitvalue` or the end of the list, so a sentence
+      that wraps is one sentence (V.Wrapped). The entries form a
+      `table.valuelist` whose second cell holds the description, which a
+      `doc()` selector can reach (V.Cell) and which is not a paragraph
+      (V.Para fires only on the real paragraph). `\\omitvalue` text is not
+      linted (V.Omitted)."
+    args: test.qdoc
+    exit: 0
+    want: |
+      test.qdoc:4:18:V.Para:'cached' in a paragraph.
+      test.qdoc:6:42:V.Wrapped:'enabled when' spans the line break of a \value description.
+      test.qdoc:8:30:V.Cell:'cached' in a \value description.

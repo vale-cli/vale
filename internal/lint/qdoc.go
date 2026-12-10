@@ -373,6 +373,13 @@ type qdocConv struct {
 	verbatim string // the \end command that closes the open verbatim block
 	omitted  bool
 
+	// values is an open run of `\value` entries, written as QDoc writes
+	// them: a table of each name and its description. valueCell is an
+	// open description, valueSkip an `\omitvalue` whose lines are passed
+	// over, and valueID the table's lines (see mark).
+	values, valueCell, valueSkip bool
+	valueID                      int
+
 	// pre, divID and quotes are the open code block's, \note's and
 	// quotations' lines (see mark).
 	pre, divID int
@@ -470,13 +477,56 @@ func (c *qdocConv) flush() {
 	line := c.paraLine
 	c.paraLine = 0
 
-	if n := len(c.stack); n > 0 && c.stack[n-1].inItem {
+	if n := len(c.stack); c.valueCell || n > 0 && c.stack[n-1].inItem {
 		c.html.WriteString(text + "\n")
 		return
 	}
 	attr, id := c.mark(line)
 	c.markEnd(id, c.last)
 	c.html.WriteString("<p" + c.at(line) + attr + ">" + text + "</p>\n")
+}
+
+// value opens an entry of a value list: `\value Name Its description`,
+// which goes on over the lines that follow.
+func (c *qdocConv) value(rest string) {
+	if c.values {
+		c.endValueCell()
+	} else {
+		c.flush()
+		var attr string
+		attr, c.valueID = c.mark(c.lineNo)
+		c.html.WriteString(`<table class="valuelist"` + attr + ">\n")
+		c.values = true
+	}
+	c.valueSkip = false
+
+	name, desc, _ := strings.Cut(rest, " ")
+	c.html.WriteString("<tr><td><code>" + qdocEsc(name) + "</code></td><td" + c.at(c.lineNo) + ">")
+	c.valueCell = true
+	if desc = strings.TrimSpace(desc); desc != "" {
+		c.para = append(c.para, desc)
+	}
+}
+
+// endValueCell ends an open description, and leaves its list open.
+func (c *qdocConv) endValueCell() {
+	if !c.valueCell {
+		return
+	}
+	c.flush()
+	c.html.WriteString("</td></tr>\n")
+	c.valueCell = false
+}
+
+// closeValues ends an open value list.
+func (c *qdocConv) closeValues() {
+	if !c.values {
+		return
+	}
+	c.endValueCell()
+	c.html.WriteString("</table>\n")
+	c.markEnd(c.valueID, c.last)
+	c.values, c.valueSkip = false, false
 }
 
 // closeDiv ends an open \note-style paragraph.
@@ -611,6 +661,7 @@ func (c *qdocConv) line(raw string) {
 
 	if closes {
 		c.inComment = false
+		c.closeValues()
 		c.closeDiv()
 	}
 }
@@ -645,6 +696,7 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		// A blank line ends a signature, closed or not, so one missing a
 		// parenthesis can't swallow the prose after it.
 		c.open = 0
+		c.endValueCell()
 		c.closeDiv()
 		c.flush()
 		return
@@ -656,15 +708,34 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 	}
 
 	m := qdocBlockCmd.FindStringSubmatch(raw)
-	if m == nil {
+	inline := m == nil
+	if !inline {
+		_, inline = qdocInlineNames[m[1]]
+	}
+	if inline {
+		// Text under a value goes on with its description; any other ends
+		// the list.
+		if c.valueSkip {
+			return
+		}
+		if !c.valueCell {
+			c.closeValues()
+		}
 		c.para = append(c.para, raw)
 		return
 	}
 	name, rest := m[1], strings.TrimSpace(m[2])
-	if _, inline := qdocInlineNames[name]; inline {
-		c.para = append(c.para, raw)
+	switch {
+	case name == "value":
+		c.value(rest)
+		return
+	case name == "omitvalue" && c.values:
+		// Not published: the entry and what is said of it.
+		c.endValueCell()
+		c.valueSkip = true
 		return
 	}
+	c.closeValues()
 
 	switch {
 	case name == "omit":
@@ -747,14 +818,6 @@ func (c *qdocConv) content(raw string) { //nolint:gocyclo // one case per comman
 		c.html.WriteString("<tr>\n")
 	case name == "li", name == "o":
 		c.item(rest)
-	case name == "value":
-		// \value ConstantName The description is prose.
-		c.flush()
-		fields := strings.Fields(rest)
-		if len(fields) > 1 {
-			c.html.WriteString("<p" + c.on(c.lineNo) + "><code>" + qdocEsc(fields[0]) + "</code> " +
-				qdocInline(strings.Join(fields[1:], " ")) + "</p>\n")
-		}
 	case name == "quotation":
 		c.flush()
 		attr, id := c.mark(c.lineNo)
@@ -823,6 +886,7 @@ func qdocConvert(content string, inComment bool, lines ...bool) string {
 		conv.lineNo = i + 1
 		conv.line(line)
 	}
+	conv.closeValues()
 	conv.closeDiv()
 	conv.flush()
 	return conv.placed()
