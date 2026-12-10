@@ -299,6 +299,14 @@ func TestWrappedRuns(t *testing.T) {
 		t.Errorf("quoted: wrappedRuns = %v, want %v", runs, wantQuoted)
 	}
 
+	// A line that ends in a space the text doesn't keep is still its own,
+	// and not the later copy written without one. See #1249.
+	spaced := "A `foo`. \nSee [widget](x.md).\nSee widget again.\n"
+	runs, end = wrappedRuns(".\nSee ", spaced, 0)
+	if wantSpaced := []nlp.Run{{At: 0, Src: 7, N: 1}, {At: 2, Src: 10, N: 4}}; !reflect.DeepEqual(runs, wantSpaced) || end != 14 {
+		t.Errorf("spaced: wrappedRuns = %v, %d; want %v, 14", runs, end, wantSpaced)
+	}
+
 	if runs, _ = wrappedRuns("not here\nat all", ctx, 0); runs != nil {
 		t.Errorf("absent text was placed: %v", runs)
 	}

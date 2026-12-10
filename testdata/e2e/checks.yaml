@@ -560,6 +560,33 @@ cases:
       test.md:4:31:Demo.Passive:Passive voice: was
       test.md:7:33:Demo.Passive:Passive voice: was
 
+  - name: existence-trailing-space-repeat
+    about: "#1249 -- a match in a link or emphasis is placed on its own line
+      when the line before it holds inline markup and ends in a space, and the
+      same words appear again further down; it used to be placed on the later
+      copy and merged with that copy's own alert"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Word.yml: |
+        extends: existence
+        message: "found '%s'"
+        level: error
+        tokens:
+          - widget
+      test.md: "A `foo`. \nSee [widget](x.md).\nSee widget again.\n\nA **foo**. \nSee *widget*.\nSee widget again.\n"
+    args: test.md
+    exit: 1
+    want: |
+      test.md:2:6:T.Word:found 'widget'
+      test.md:3:5:T.Word:found 'widget'
+      test.md:6:6:T.Word:found 'widget'
+      test.md:7:5:T.Word:found 'widget'
+
   - name: sequence/min
     about: "#899 -- `min` asks for repeated occurrences of a token, each with
       its own `skip` window: a pronoun preceded by two or more nouns, not

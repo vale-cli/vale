@@ -676,12 +676,16 @@ func wrappedRuns(text, ctx string, from int) ([]nlp.Run, int) {
 }
 
 // matchWrapped matches lines against ctx from at, each after the first
-// preceded by a newline and any indentation or quote markers.
+// preceded by a newline and any indentation or quote markers. See #1249.
 func matchWrapped(lines []string, ctx string, at int) ([]nlp.Run, int, bool) {
 	var runs []nlp.Run
 	src, txt := at, 0
 	for i, line := range lines {
 		if i > 0 {
+			// A line may end in spaces the text doesn't keep.
+			for src < len(ctx) && (ctx[src] == ' ' || ctx[src] == '\t' || ctx[src] == '\r') {
+				src++
+			}
 			if src >= len(ctx) || ctx[src] != '\n' {
 				return nil, 0, false
 			}
