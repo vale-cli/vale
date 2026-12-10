@@ -116,7 +116,7 @@ func (m *styleModules) read(name string) ([]byte, error) {
 		return nil, fmt.Errorf("module '%s' not found", name)
 	}
 	clean := path.Clean(name)
-	if clean != name || path.IsAbs(name) || strings.HasPrefix(clean, "..") || strings.Contains(name, `\`) {
+	if clean != name || path.IsAbs(name) || strings.HasPrefix(clean, "..") || strings.ContainsAny(name, `\:`) {
 		return nil, fmt.Errorf("import '%s': a module is named by its place under the styles path", name)
 	}
 	if style, _, _ := strings.Cut(clean, "/"); style != m.style {
