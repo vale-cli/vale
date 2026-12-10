@@ -113,10 +113,12 @@ type PageAnchor struct {
 }
 
 // A PageDefinition is a label the page defines: a link's (Kind `link`) or
-// a footnote's (`footnote`). Begin and End are the label's place.
+// a footnote's (`footnote`). Begin and End are the label's place; From
+// and To, the lines the definition is written on.
 type PageDefinition struct {
 	Kind, Label, Target string
 	Begin, End, Line    int
+	From, To            int
 	Used                bool
 }
 

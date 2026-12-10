@@ -48,11 +48,13 @@ func pageLinked(f *core.File, m *metaDoc) *nlp.Linked {
 		end, line, name := l.at+len(l.value), lineOf(l.at), refLabel(l.value)
 		switch l.kind {
 		case "definition":
+			from, to := definedLines(src, l.at)
 			out.Definitions = append(out.Definitions, nlp.PageDefinition{
-				Kind: "link", Label: l.value, Target: targets[name], Begin: l.at, End: end, Line: line, Used: used["r"+name]})
+				Kind: "link", Label: l.value, Target: targets[name], Begin: l.at, End: end, Line: line, From: from, To: to, Used: used["r"+name]})
 		case "footnote":
+			from, to := definedLines(src, l.at)
 			out.Definitions = append(out.Definitions, nlp.PageDefinition{
-				Kind: "footnote", Label: l.value, Begin: l.at, End: end, Line: line, Used: used["f"+name]})
+				Kind: "footnote", Label: l.value, Begin: l.at, End: end, Line: line, From: from, To: to, Used: used["f"+name]})
 		case "reference":
 			out.Links = append(out.Links, nlp.PageLink{
 				Kind: "reference", Target: targets[name], Text: l.value, Begin: l.at, End: end, Line: line})
@@ -146,6 +148,28 @@ func pageLinked(f *core.File, m *metaDoc) *nlp.Linked {
 	}
 	sort.SliceStable(out.Links, func(i, j int) bool { return out.Links[i].Begin < out.Links[j].Begin })
 	return out
+}
+
+// definedLines is the lines a definition is written on, given where its
+// label is: its own, and those under it that are written further in.
+func definedLines(src string, label int) (int, int) {
+	from := strings.LastIndexByte(src[:label], '\n') + 1
+	to := len(src)
+	if nl := strings.IndexByte(src[label:], '\n'); nl >= 0 {
+		to = label + nl
+	}
+	for to < len(src) {
+		next := len(src)
+		if nl := strings.IndexByte(src[to+1:], '\n'); nl >= 0 {
+			next = to + 1 + nl
+		}
+		line := src[to+1 : next]
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") || strings.TrimSpace(line) == "" {
+			break
+		}
+		to = next
+	}
+	return from, to
 }
 
 // definedTarget is what a link's definition gives its label, read off the

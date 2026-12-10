@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/vale-cli/vale/v3/internal/check"
@@ -44,4 +45,31 @@ func rawBlocksOf(t *testing.T, format, src, terms string) []string {
 		return nil
 	}
 	return got
+}
+
+// linkedOf is what a script on the page is given as `links`, `anchors` and
+// `definitions` for src.
+func linkedOf(t *testing.T, format, src string) (*nlp.Linked, string) {
+	t.Helper()
+	fs := system.NewMemFS()
+	fs.AddFile("/styles/P/Links.yml", []byte("extends: script\nmessage: m\nscope: raw\nscript: |\n  n := len(links) + len(anchors) + len(definitions)\n  matches := []\n"))
+	cfg, err := core.LoadConfigFromStringFS(fs, "StylesPath = /styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = P\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLinter(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := asPage(format, src)
+	var got *nlp.Linked
+	l.BlockHook = func(b nlp.Block) {
+		if strings.HasPrefix(b.Scope, "raw.") && b.Links != nil {
+			got = b.Links
+		}
+	}
+	if _, err = l.LintStringAs(page, "t."+format); err != nil {
+		return nil, page
+	}
+	return got, page
 }

@@ -175,6 +175,7 @@ func scriptLinks(name string, l *nlp.Linked) tengo.Object {
 			}
 			out = append(out, placedAt(map[string]tengo.Object{
 				"kind": str(v.Kind), "label": str(v.Label), "target": str(v.Target), "used": used,
+				"from": &tengo.Int{Value: int64(v.From)}, "to": &tengo.Int{Value: int64(v.To)},
 			}, v.Begin, v.End, v.Line))
 		}
 	}

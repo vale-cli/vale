@@ -1258,33 +1258,6 @@ func metaRows(t *testing.T) ([][]string, int, int) {
 	return rows, ok, total
 }
 
-// linkedOf is what a script on the page is given as `links`, `anchors` and
-// `definitions` for src.
-func linkedOf(t *testing.T, format, src string) (*nlp.Linked, string) {
-	t.Helper()
-	fs := system.NewMemFS()
-	fs.AddFile("/styles/P/Links.yml", []byte("extends: script\nmessage: m\nscope: raw\nscript: |\n  n := len(links) + len(anchors) + len(definitions)\n  matches := []\n"))
-	cfg, err := core.LoadConfigFromStringFS(fs, "StylesPath = /styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = P\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := NewLinter(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := asPage(format, src)
-	var got *nlp.Linked
-	l.BlockHook = func(b nlp.Block) {
-		if strings.HasPrefix(b.Scope, "raw.") && b.Links != nil {
-			got = b.Links
-		}
-	}
-	if _, err = l.LintStringAs(page, "t."+format); err != nil {
-		return nil, page
-	}
-	return got, page
-}
-
 // linkedParity is, by the name a script reads, the metaParity pages that
 // write one and how to read what came back: each entry's kind and value,
 // and whether it is placed where the page writes the value.

@@ -8,7 +8,7 @@ import (
 
 func TestPageLinked(t *testing.T) {
 	src := "# Top\n\nSee [a](https://a.com), <https://b.com>, [the guide][g], [x][nope]\nand ![alt](a.png).[^1]\n\n" +
-		"```md\n[c][code]\n```\n\n[g]: https://example.com/g\n[h]: <https://h.com> \"T\"\n\n[^1]: Note.\n"
+		"```md\n[c][code]\n```\n\n[g]: https://example.com/g\n[h]: <https://h.com> \"T\"\n\n[^1]: Note.\n  More.\n"
 	linked, page := linkedOf(t, "md", src)
 	if linked == nil {
 		t.Fatal("no links")
@@ -21,7 +21,7 @@ func TestPageLinked(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s %q %q@%d", a.Kind, a.ID, page[a.Begin:a.End], a.Line))
 	}
 	for _, d := range linked.Definitions {
-		got = append(got, fmt.Sprintf("%s %q %q %v %q@%d", d.Kind, d.Label, d.Target, d.Used, page[d.Begin:d.End], d.Line))
+		got = append(got, fmt.Sprintf("%s %q %q %v %q@%d %q", d.Kind, d.Label, d.Target, d.Used, page[d.Begin:d.End], d.Line, page[d.From:d.To]))
 	}
 	want := []string{
 		`link "https://a.com" "a" "https://a.com"@2`,
@@ -31,9 +31,9 @@ func TestPageLinked(t *testing.T) {
 		`image "a.png" "alt" "a.png"@3`,
 		`footnote "" "1" "1"@3`,
 		`heading "top" "# Top"@0`,
-		`link "g" "https://example.com/g" true "g"@9`,
-		`link "h" "https://h.com" false "h"@10`,
-		`footnote "1" "" true "1"@12`,
+		`link "g" "https://example.com/g" true "g"@9 "[g]: https://example.com/g"`,
+		`link "h" "https://h.com" false "h"@10 "[h]: <https://h.com> \"T\""`,
+		`footnote "1" "" true "1"@12 "[^1]: Note.\n  More."`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got:\n%s", fmt.Sprint(got))
