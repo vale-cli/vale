@@ -29,8 +29,8 @@ var reScriptFence = regexp.MustCompile("^([ \t>]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t
 
 // scriptLines fills the names of scriptLineNames a program reads.
 func scriptLines(p *program, scope string, set map[string]tengo.Object) {
-	wantLines, wantStarts := p.has("lines"), p.has("line_starts")
-	wantCode, wantFences := p.has("line_code"), p.has("fences")
+	wantLines, wantStarts := p.reads("lines"), p.reads("line_starts")
+	wantCode, wantFences := p.reads("line_code"), p.reads("fences")
 	if !wantLines && !wantStarts && !wantCode && !wantFences {
 		return
 	}

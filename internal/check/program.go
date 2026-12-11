@@ -1,16 +1,19 @@
 package check
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/parser"
 	"github.com/d5/tengo/v2/stdlib"
+	"github.com/d5/tengo/v2/token"
 )
 
 // program is a Tengo script compiled once and run many times: a `script`
@@ -31,7 +34,19 @@ type program struct {
 	index map[string]int
 	// given is the names declared for the script because it reads them.
 	given []string
-	pool  sync.Pool
+	// kept is the globals that hold a style's modules, which a machine sets
+	// up on its first run and keeps for the rest.
+	kept []int
+	pool sync.Pool
+	// idle is the modules set up by runs that are over, for the next to
+	// take. A machine's stack holds on to what its last run made, so
+	// machines are left to the collector and these are not.
+	mu   sync.Mutex
+	idle [][]tengo.Object
+	// needs is what the script's first run said a text must hold, and
+	// asked is whether that run is over.
+	needs atomic.Pointer[needs]
+	asked atomic.Bool
 }
 
 // machine is one run's state: a VM and the globals it reads and writes.
@@ -57,9 +72,36 @@ func compileProgram(src []byte, modules []string, variables map[string]interface
 
 // compileProgramFrom is compileProgram for a caller with modules of its own.
 func compileProgramFrom(src []byte, modules tengo.ModuleGetter, variables map[string]interface{}, offered ...string) (*program, error) {
+	return compileProgramOnce(nil, src, modules, variables, offered...)
+}
+
+// compileProgramOnce is compileProgramFrom for a script with a setup: what
+// a machine runs on its first block and keeps, names and all, for the rest.
+func compileProgramOnce(setup, script []byte, modules tengo.ModuleGetter, variables map[string]interface{}, offered ...string) (*program, error) {
+	src, once := script, 0
+	if len(setup) > 0 {
+		src = append(append(slices.Clone(setup), '\n'), script...)
+		once = len(setup)
+	}
+	// Most scripts read a name or two, and each one found by failing is the
+	// whole script and its modules compiled again: try them all first.
+	if named := namedIn(src, variables, offered); len(named) > 0 {
+		added := make(map[string]interface{}, len(variables)+len(named))
+		for name, value := range variables {
+			added[name] = value
+		}
+		for _, name := range named {
+			added[name] = nil
+		}
+		if p, err := compileProgramWith(src, once, modules, added); err == nil {
+			p.given = named
+			return p, nil
+		}
+	}
+
 	var given []string
 	for {
-		p, err := compileProgramWith(src, modules, variables)
+		p, err := compileProgramWith(src, once, modules, variables)
 		if err == nil {
 			p.given = given
 			return p, nil
@@ -81,10 +123,43 @@ func compileProgramFrom(src []byte, modules tengo.ModuleGetter, variables map[st
 	}
 }
 
+// namePatterns is a pattern for each name namedIn has looked for.
+var namePatterns sync.Map
+
+// namedIn is the offered names a script reads and does not declare, as far
+// as its text says.
+func namedIn(src []byte, variables map[string]interface{}, offered []string) []string {
+	var named []string
+	for _, name := range offered {
+		if _, given := variables[name]; given {
+			continue
+		}
+		if !bytes.Contains(src, []byte(name)) {
+			continue
+		}
+		var re *regexp.Regexp
+		if v, found := namePatterns.Load(name); found {
+			re, _ = v.(*regexp.Regexp)
+		} else {
+			re = regexp.MustCompile(`(?:^|[^\w.])` + regexp.QuoteMeta(name) + `(\s*:=)?(?:$|[^\w])`)
+			namePatterns.Store(name, re)
+		}
+		m := re.FindSubmatchIndex(src)
+		if m == nil {
+			continue
+		}
+		if m[2] >= 0 {
+			return nil
+		}
+		named = append(named, name)
+	}
+	return named
+}
+
 // reUnresolved is the compiler's error for a name nothing declares.
 var reUnresolved = regexp.MustCompile(`unresolved reference '([^']+)'`)
 
-func compileProgramWith(src []byte, modules tengo.ModuleGetter, variables map[string]interface{}) (*program, error) {
+func compileProgramWith(src []byte, once int, modules tengo.ModuleGetter, variables map[string]interface{}) (*program, error) {
 	symbols := tengo.NewSymbolTable()
 	for idx, fn := range tengo.GetAllBuiltinFunctions() {
 		symbols.DefineBuiltin(idx, fn.Name)
@@ -106,13 +181,51 @@ func compileProgramWith(src []byte, modules tengo.ModuleGetter, variables map[st
 		return nil, err
 	}
 
-	c := tengo.NewCompiler(srcFile, symbols, nil, modules, nil)
+	var kept []int
+	var constants []tengo.Object
+	if style, ok := modules.(*styleModules); ok {
+		// A module compiled for the style is what this script is compiled
+		// onto: its constants first, and its files, so a position in it
+		// still reads as one.
+		shared, compiled := style.sharedIn(file)
+		if compiled != nil {
+			fileSet = &parser.SourceFileSet{Base: compiled.files.Base, Files: slices.Clone(compiled.files.Files)}
+			srcFile = fileSet.AddFile("(main)", -1, len(src))
+			if file, err = parser.NewParser(srcFile, src, nil).ParseFile(); err != nil {
+				return nil, err
+			}
+			constants = slices.Clone(compiled.constants)
+			initial[symbols.Define(moduleFunc+shared).Index] = compiled.fn
+		}
+		for _, name := range style.importOnce(file, shared) {
+			idx := symbols.Define(name).Index
+			initial[idx] = tengo.UndefinedValue
+			kept = append(kept, idx)
+		}
+	}
+
+	if once > 0 {
+		for _, name := range setUpOnce(file, srcFile, once) {
+			if _, _, taken := symbols.Resolve(name, false); taken {
+				// As the compiler says it of a name declared twice.
+				return nil, fmt.Errorf("'%s' redeclared in this block", name)
+			}
+			idx := symbols.Define(name).Index
+			initial[idx] = tengo.UndefinedValue
+			kept = append(kept, idx)
+		}
+	}
+
+	c := tengo.NewCompiler(srcFile, symbols, constants, modules, nil)
 	if err = c.Compile(file); err != nil {
 		return nil, err
 	}
 
-	p := &program{bytecode: c.Bytecode(), index: map[string]int{}}
-	p.bytecode.RemoveDuplicates()
+	p := &program{bytecode: c.Bytecode(), index: map[string]int{}, kept: kept}
+	if constants == nil {
+		// Not over constants other programs read.
+		p.bytecode.RemoveDuplicates()
+	}
 	p.initial = initial[:symbols.MaxSymbols()+1]
 	for _, name := range symbols.Names() {
 		if symbol, _, ok := symbols.Resolve(name, false); ok && symbol.Scope == tengo.ScopeGlobal {
@@ -120,6 +233,58 @@ func compileProgramWith(src []byte, modules tengo.ModuleGetter, variables map[st
 		}
 	}
 	return p, nil
+}
+
+// setUpDone names the global that says a machine has run its setup: no
+// script can name one so.
+const setUpDone = "set up"
+
+// setUpOnce makes the statements in the first `once` bytes of a script run
+// on a machine's first run alone, and returns the globals to keep for the
+// rest: the names those statements declare, and the one that says it ran.
+func setUpOnce(file *parser.File, src *parser.SourceFile, once int) []string {
+	names := []string{setUpDone}
+	var first, rest []parser.Stmt
+	for _, stmt := range file.Stmts {
+		if src.Offset(stmt.Pos()) >= once {
+			rest = append(rest, stmt)
+			continue
+		}
+		// What it declares is declared for the whole script.
+		if assign, ok := stmt.(*parser.AssignStmt); ok && assign.Token == token.Define {
+			assign.Token = token.Assign
+			for _, lhs := range assign.LHS {
+				if id, isName := lhs.(*parser.Ident); isName && !slices.Contains(names, id.Name) {
+					names = append(names, id.Name)
+				}
+			}
+		}
+		first = append(first, stmt)
+	}
+	if len(first) == 0 {
+		return nil
+	}
+	at := first[0].Pos()
+	done := &parser.Ident{Name: setUpDone, NamePos: at}
+	first = append(first, &parser.AssignStmt{
+		LHS: []parser.Expr{done}, RHS: []parser.Expr{&parser.BoolLit{Value: true, ValuePos: at, Literal: "true"}},
+		Token: token.Assign, TokenPos: at,
+	})
+	file.Stmts = append([]parser.Stmt{&parser.IfStmt{
+		IfPos: at,
+		Cond: &parser.BinaryExpr{
+			LHS: done, Token: token.Equal, TokenPos: at,
+			RHS: &parser.UndefinedLit{TokenPos: at},
+		},
+		Body: &parser.BlockStmt{LBrace: at, RBrace: at, Stmts: first},
+	}}, rest...)
+	return names
+}
+
+// reads reports whether the program was given this name: it reads one it
+// never declares. A name the script declares is its own to set.
+func (p *program) reads(name string) bool {
+	return slices.Contains(p.given, name)
 }
 
 // has reports whether the program has a global by this name.
@@ -138,6 +303,12 @@ func (p *program) run(timeout time.Duration, set map[string]tengo.Object, want .
 		m.vm = tengo.NewVM(p.bytecode, m.globals, -1)
 	}
 	copy(m.globals, p.initial)
+	modules := p.modules()
+	for i, idx := range p.kept {
+		if modules[i] != nil {
+			m.globals[idx] = modules[i]
+		}
+	}
 	for name, value := range set {
 		idx, ok := p.index[name]
 		if !ok {
@@ -173,10 +344,34 @@ func (p *program) run(timeout time.Duration, set map[string]tengo.Object, want .
 			out[i] = tengo.ToInterface(m.globals[idx])
 		}
 	}
-	// Nothing the run made is kept alive by a machine waiting its turn.
+	if len(p.kept) > 0 {
+		for i, idx := range p.kept {
+			modules[i] = m.globals[idx]
+		}
+		p.mu.Lock()
+		p.idle = append(p.idle, modules)
+		p.mu.Unlock()
+	}
+	// Nothing else the run made is kept alive by a machine waiting its turn.
 	clear(m.globals)
 	p.pool.Put(m)
 	return out, nil
+}
+
+// modules is a set of the style's modules for a run: one a run before it
+// set up, or one for it to.
+func (p *program) modules() []tengo.Object {
+	if len(p.kept) == 0 {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n := len(p.idle); n > 0 {
+		set := p.idle[n-1]
+		p.idle = p.idle[:n-1]
+		return set
+	}
+	return make([]tengo.Object, len(p.kept))
 }
 
 // moduleMap is the standard modules named, with `text.re_compile` keeping
@@ -200,31 +395,64 @@ func moduleMap(names ...string) *tengo.ModuleMap {
 	for name, obj := range text {
 		attrs[name] = obj
 	}
-	attrs["re_compile"] = &tengo.UserFunction{
-		Name: "re_compile",
-		Value: func(args ...tengo.Object) (tengo.Object, error) {
-			if len(args) != 1 {
-				return compile.Value(args...)
-			}
-			pattern, isString := args[0].(*tengo.String)
-			if !isString {
-				return compile.Value(args...)
-			}
-			if re, found := compiledPatterns.Load(pattern.Value); found {
-				return re.(tengo.Object), nil //nolint:errcheck // only objects are stored
-			}
-			re, err := compile.Value(args...)
-			// What it returns is the pattern's methods, which hold no state
-			// of a run: safe to hand to every run, on any goroutine.
-			if _, immutable := re.(*tengo.ImmutableMap); err == nil && immutable {
-				compiledPatterns.Store(pattern.Value, re)
-			}
-			return re, err
-		},
+	cached := func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 1 {
+			return compile.Value(args...)
+		}
+		pattern, isString := args[0].(*tengo.String)
+		if !isString {
+			return compile.Value(args...)
+		}
+		if re, found := compiledPatterns.Load(pattern.Value); found {
+			return re.(tengo.Object), nil //nolint:errcheck // only objects are stored
+		}
+		re, err := compile.Value(args...)
+		// What it returns is the pattern's methods, which hold no state
+		// of a run: safe to hand to every run, on any goroutine.
+		if _, immutable := re.(*tengo.ImmutableMap); err == nil && immutable && patternCount.Add(1) <= maxPatterns {
+			compiledPatterns.Store(pattern.Value, re)
+		}
+		return re, err
+	}
+	attrs["re_compile"] = &tengo.UserFunction{Name: "re_compile", Value: cached}
+
+	// `re_find(pattern, ...)` is `re_compile(pattern).find(...)`, with the
+	// pattern kept: a script calls these on every block too.
+	for name, method := range map[string]string{
+		"re_match": "match", "re_find": "find", "re_replace": "replace", "re_split": "split",
+	} {
+		direct, isFunc := text[name].(*tengo.UserFunction)
+		if !isFunc {
+			continue
+		}
+		attrs[name] = &tengo.UserFunction{
+			Name: name,
+			Value: func(args ...tengo.Object) (tengo.Object, error) {
+				if len(args) < 2 {
+					return direct.Value(args...)
+				}
+				re, err := cached(args[0])
+				methods, isMap := re.(*tengo.ImmutableMap)
+				if err != nil || !isMap {
+					return direct.Value(args...)
+				}
+				fn, callable := methods.Value[method].(*tengo.UserFunction)
+				if !callable {
+					return direct.Value(args...)
+				}
+				return fn.Value(args[1:]...)
+			},
+		}
 	}
 	modules.AddBuiltinModule("text", attrs)
 	return modules
 }
 
-// compiledPatterns is each pattern `text.re_compile` has been given.
-var compiledPatterns sync.Map
+// compiledPatterns is each pattern a script has given the text module, up
+// to maxPatterns: a script can build its patterns from what it reads.
+var (
+	compiledPatterns sync.Map
+	patternCount     atomic.Int64
+)
+
+const maxPatterns = 4096

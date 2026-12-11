@@ -16,9 +16,20 @@ import (
 //   - width(s): how many columns s takes in a fixed-width font.
 //   - pairs(text, open, close[, skip]): what opens and never closes, and
 //     what closes something else or nothing.
+//   - kept(name, text) and keep(name, text, value): what a rule worked out
+//     about a text, for the rules that read it next.
+//   - needs(name, text, keys): the rule has nothing to find in a text whose
+//     kept value has none of keys, and is not run on one.
+//   - finder(tokens, pattern, lo, hi[, places[, each]]): where a pattern
+//     matches in a list of tokens, and pattern(p), which reads one once.
 var valeModule = map[string]tengo.Object{
-	"width": &tengo.UserFunction{Name: "width", Value: valeWidth},
-	"pairs": &tengo.UserFunction{Name: "pairs", Value: valePairs},
+	"width":   &tengo.UserFunction{Name: "width", Value: valeWidth},
+	"pairs":   &tengo.UserFunction{Name: "pairs", Value: valePairs},
+	"kept":    &tengo.UserFunction{Name: "kept", Value: valeKept},
+	"keep":    &tengo.UserFunction{Name: "keep", Value: valeKeep},
+	"needs":   &tengo.UserFunction{Name: "needs", Value: valeNeeds},
+	"finder":  &tengo.UserFunction{Name: "finder", Value: valeFinder},
+	"pattern": &tengo.UserFunction{Name: "pattern", Value: valePattern},
 }
 
 func valeWidth(args ...tengo.Object) (tengo.Object, error) {

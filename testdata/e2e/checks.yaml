@@ -1036,6 +1036,56 @@ cases:
       test.tex:4:1:S.Environments:'table' is closed by \end{figure}.
       test.tex:5:1:S.Environments:'itemize' is closed by nothing.
 
+  - name: script-setup-and-finder
+    about: "a `script` rule's `setup` runs once and not for every block: what
+      it declares, a table or a function or a pattern read by
+      `vale.pattern`, is there for `script` each time. `vale.finder` looks
+      for a pattern in a list of tokens the script made, each a map, and
+      returns where it matched; `vale.keep` leaves the tokens for the next
+      rule that reads the same text."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = S
+      styles/S/Compound.yml: |
+        extends: script
+        message: "Write '%s' as one word."
+        level: warning
+        scope: text
+        setup: |
+          text := import("text")
+          vale := import("vale")
+          words := func(s) {
+            toks := vale.kept("words", s)
+            if is_undefined(toks) {
+              toks = []
+              for m in text.re_find("[A-Za-z]+", s, -1) {
+                toks = append(toks, {t: m[0].text, begin: m[0].begin, end: m[0].end})
+              }
+              toks = vale.keep("words", s, toks)
+            }
+            return toks
+          }
+          two := vale.pattern(["seq", [["like", "t", "data"], ["among", "t", ["base", "set"]]]])
+        script: |
+          toks := words(scope)
+          matches := []
+          for m in vale.finder(toks, two, 0, len(toks))() {
+            matches = append(matches, {begin: toks[m[0]].begin, end: toks[m[1]-1].end})
+          }
+      test.md: |
+        The Data base and the data set.
+
+        No database here.
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:5:S.Compound:Write 'Data base' as one word.
+      test.md:1:23:S.Compound:Write 'data set' as one word.
+
   - name: script-page-links
     about: "a `script` rule on the page reads its `links`, `anchors` and
       `definitions` by name, each placed where it is written: a label

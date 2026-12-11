@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -255,5 +256,83 @@ if len(lines) == 3 { matches = append(matches, {begin: 0, end: 1}) }
 	}
 	if len(alerts) != 1 {
 		t.Errorf("got %d alerts, want 1", len(alerts))
+	}
+}
+
+// A match says what it should be instead: one fix, or each it could be.
+func TestScriptMatchCarriesItsFixes(t *testing.T) {
+	for script, want := range map[string][]string{
+		`matches := [{begin: 0, end: 3, fix: "two"}]`:          {"two"},
+		`matches := [{begin: 0, end: 3, fix: ["two", "too"]}]`: {"two", "too"},
+		`matches := [{begin: 0, end: 3, fix: []}]`:             nil,
+		`matches := [{begin: 0, end: 3}]`:                      nil,
+	} {
+		s, err := NewScript(nil, baseCheck{"extends": "script", "message": "m", "script": script}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		alerts, err := s.Run(nlp.Block{Text: "to be"}, nil, nil)
+		if err != nil || len(alerts) != 1 {
+			t.Fatalf("%s: alerts = %+v, err = %v", script, alerts, err)
+		}
+		if got := alerts[0].Action.Params; !slices.Equal(got, want) {
+			t.Errorf("%s: fixes = %v, want %v", script, got, want)
+		}
+	}
+}
+
+// A rule's setup runs once, and what it declares is the script's to read on
+// every block after.
+func TestScriptSetupRunsOnce(t *testing.T) {
+	cfg, root := styleTree(t, map[string]string{
+		"House/lib/words.tengo": `export {first: func(s, n) { return {begin: 0, end: n} }}`,
+	})
+	rule, err := NewScript(cfg, baseCheck{
+		"extends": "script", "message": "m",
+		"setup": `
+words := import("House/lib/words")
+runs := 0
+ends := []
+for n in [1, 2, 3] { ends = append(ends, n) }
+found := func() { return words.first(scope, ends[runs]) }
+`,
+		"script": "matches := [found()]\nruns += 1\n",
+	}, filepath.Join(root, "House", "Once.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One machine, block after block: the count goes on from the last.
+	if got := matched(t, rule, "abcdef", "ghijkl", "mnopqr"); strings.Join(got, ",") != "a,gh,mno" {
+		t.Errorf("matched %v", got)
+	}
+
+	// A name Vale offers is the setup's own when the setup declares it.
+	own, err := NewScript(cfg, baseCheck{
+		"extends": "script", "message": "m",
+		"setup":  "// number is the rule's.\nnumber := func() { return 2 }",
+		"script": "matches := [{begin: 0, end: number()}]\n",
+	}, filepath.Join(root, "House", "Own.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, own, "abcdef"); strings.Join(got, ",") != "ab" {
+		t.Errorf("matched %v", got)
+	}
+	rows, err := NewScript(cfg, baseCheck{
+		"extends": "script", "message": "m",
+		"setup": "rows := [2, 3]", "script": "matches := [{begin: 0, end: rows[0]}]\n",
+	}, filepath.Join(root, "House", "Rows.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, rows, "abcdef", "ghijkl"); strings.Join(got, ",") != "ab,gh" {
+		t.Errorf("matched %v: `rows` is the setup's, on every block", got)
+	}
+
+	if _, err = NewScript(cfg, baseCheck{
+		"extends": "script", "message": "m",
+		"setup": "n := 1", "script": "n := 2\nmatches := []\n",
+	}, filepath.Join(root, "House", "Twice.yml")); err == nil {
+		t.Error("the script declared what its setup had")
 	}
 }

@@ -19,7 +19,10 @@ import (
 // `import("House/lib/lists")` is `<StylesPath>/House/lib/lists.tengo`.
 //
 // A module is another script: it has the same modules and none of the
-// rule's variables, so a function takes what it reads as arguments.
+// rule's variables, so a function takes what it reads as arguments. One
+// imported at the top of a rule is set up once and kept from block to
+// block, and one of data alone is shared by every rule and cannot be
+// written to.
 type styleModules struct {
 	builtin *tengo.ModuleMap
 	cfg     *core.Config
@@ -102,36 +105,58 @@ func (m *styleModules) Get(name string) tengo.Importable {
 	if mod := m.builtin.Get(name); mod != nil {
 		return mod
 	}
-	src, err := m.read(name)
+	file, err := m.locate(name)
 	if err != nil {
 		m.err = err
 		return nil
 	}
-	return &tengo.SourceModule{Src: src}
+	if m.cfg == nil {
+		return nil
+	}
+	mod := m.module(name, file)
+	if mod.err != nil {
+		m.err = mod.err
+		return nil
+	}
+	if mod.data != nil {
+		return mod
+	}
+	return &tengo.SourceModule{Src: mod.src}
 }
 
-// read returns the text of a style's module, or why it is not to be had.
-func (m *styleModules) read(name string) ([]byte, error) {
+// locate returns the file a style's module is, or why it is not to be had.
+func (m *styleModules) locate(name string) (string, error) {
 	if m.style == "" {
-		return nil, fmt.Errorf("module '%s' not found", name)
+		return "", fmt.Errorf("module '%s' not found", name)
 	}
 	clean := path.Clean(name)
 	if clean != name || path.IsAbs(name) || strings.HasPrefix(clean, "..") || strings.ContainsAny(name, `\:`) {
-		return nil, fmt.Errorf("import '%s': a module is named by its place under the styles path", name)
+		return "", fmt.Errorf("import '%s': a module is named by its place under the styles path", name)
 	}
 	if style, _, _ := strings.Cut(clean, "/"); style != m.style {
-		return nil, fmt.Errorf("import '%s': a rule in '%s' imports from '%s' only", name, m.style, m.style)
+		return "", fmt.Errorf("import '%s': a rule in '%s' imports from '%s' only", name, m.style, m.style)
 	}
 
 	file, err := m.resolve(filepath.FromSlash(clean) + ".tengo")
 	if err != nil {
-		return nil, fmt.Errorf("import '%s': %w", name, err)
+		return "", fmt.Errorf("import '%s': %w", name, err)
 	}
-	src, err := m.cfg.FS.ReadFile(file)
-	if err != nil {
-		return nil, fmt.Errorf("import '%s': no '%s' in '%s'", name, clean+".tengo", m.root)
+	if !m.cfg.FS.Exists(file) {
+		return "", fmt.Errorf("import '%s': no '%s' in '%s'", name, clean+".tengo", m.root)
 	}
-	return src, nil
+	return file, nil
+}
+
+// module is the style's module in file, as it is now: one a config has
+// outlived is read again.
+func (m *styleModules) module(name, file string) *styleModule {
+	key := "module:" + file
+	if info, err := m.cfg.FS.Stat(file); err == nil {
+		key = fmt.Sprintf("%s:%d:%d", key, info.Size(), info.ModTime().UnixNano())
+	}
+	mod, _ := m.cfg.Cached(key, func() any { return &styleModule{} }).(*styleModule)
+	mod.once.Do(func() { mod.load(m, name, file) })
+	return mod
 }
 
 // resolve follows any link on the way to rel, under the styles path, and

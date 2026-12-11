@@ -23,7 +23,7 @@ const scriptRowsName = "rows"
 
 // scriptRows fills `rows`, for a program that reads it.
 func scriptRows(p *program, scope string, set map[string]tengo.Object) {
-	if !p.has(scriptRowsName) {
+	if !p.reads(scriptRowsName) {
 		return
 	}
 	var rows []tengo.Object

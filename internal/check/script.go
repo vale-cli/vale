@@ -100,6 +100,10 @@ func ruleError(name, field, path string, err error, timedOut bool, limit ...time
 type Script struct {
 	Definition `mapstructure:",squash"`
 	Script     string
+	// Setup is a script run before Script, once and not for every block:
+	// what it declares is there for Script to read each time, so a rule
+	// builds its tables and its functions once.
+	Setup string
 	// Params are values the script reads by name, each one a variable it
 	// does not declare: a limit, a choice of style. A configuration sets
 	// one as it sets any rule's number, `Style.Rule[limit] = 100`, and a
@@ -161,7 +165,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 	// `scope` is declared now so the compiled program has a slot for it; the
 	// value is replaced per block.
 	modules := newStyleModules(cfg, path)
-	compiled, err := compileProgramFrom([]byte(rule.Script), modules, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName)...)
+	compiled, err := compileProgramOnce([]byte(rule.Setup), []byte(rule.Script), modules, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName)...)
 	if err != nil && modules.err != nil {
 		// Why the import was refused, and not only that it was.
 		err = modules.err
@@ -181,7 +185,18 @@ var scriptModules = []string{"text", "fmt", "math", "vale"}
 func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert, error) {
 	var alerts []core.Alert
 
-	set := map[string]tengo.Object{"scope": &tengo.String{Value: blk.Text}}
+	if n := s.compiled.needs.Load(); n != nil && !n.met(blk.Text) {
+		return alerts, nil
+	}
+	scope := &tengo.String{Value: blk.Text}
+	set := map[string]tengo.Object{"scope": scope}
+	defer kept.abandon(scope)
+	var said needs
+	if !s.compiled.asked.Load() {
+		said = needs{}
+		needing.Store(scope, said)
+		defer needing.Delete(scope)
+	}
 	scriptLines(s.compiled, blk.Text, set)
 	scriptRows(s.compiled, blk.Text, set)
 	scriptBlock(s.compiled, blk, set)
@@ -196,6 +211,9 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 	}
 	if err != nil {
 		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout), limit)
+	}
+	if said != nil && s.compiled.asked.CompareAndSwap(false, true) && len(said) > 0 {
+		s.compiled.needs.Store(&said)
 	}
 	found, _ := out[0].([]interface{})
 
@@ -222,10 +240,8 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 
 		// A match may say what it should be instead: the script that found
 		// it is the one that knows.
-		if fix, ok := match["fix"].(string); ok {
-			// Written as it is: a `$` in it is not a group of the match.
-			fix = strings.ReplaceAll(fix, "$", "$$")
-			a.Action = core.Action{Name: "replace", Params: []string{fix}, Exact: readsRaw(s.Scope)}
+		if fixes, ok := match["fix"].([]string); ok && len(fixes) > 0 {
+			a.Action = core.Action{Name: "replace", Params: fixes, Exact: readsRaw(s.Scope)}
 		}
 
 		// A match's own message, or the rule's: filled with what the script
@@ -265,8 +281,24 @@ func parseMatches(a []interface{}, text string) []map[string]interface{} {
 		if msg, ok := m["message"].(string); ok {
 			match["message"] = msg
 		}
-		if fix, ok := m["fix"].(string); ok {
-			match["fix"] = fix
+		// One fix, or each it could be: written as it is, so a `$` in it is
+		// not a group of the match.
+		var fixes []string
+		switch fix := m["fix"].(type) {
+		case string:
+			fixes = []string{fix}
+		case []interface{}:
+			for _, f := range fix {
+				if one, isText := f.(string); isText {
+					fixes = append(fixes, one)
+				}
+			}
+		}
+		for i, fix := range fixes {
+			fixes[i] = strings.ReplaceAll(fix, "$", "$$")
+		}
+		if len(fixes) > 0 {
+			match["fix"] = fixes
 		}
 		if args, ok := m["args"].([]interface{}); ok {
 			parts := make([]string, len(args))

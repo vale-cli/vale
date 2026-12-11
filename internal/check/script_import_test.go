@@ -96,3 +96,187 @@ func TestScriptImportRefusals(t *testing.T) {
 		}
 	}
 }
+
+// matched is what a script's rule matched in each text, in order.
+func matched(t *testing.T, s Script, texts ...string) []string {
+	t.Helper()
+	var out []string
+	for _, text := range texts {
+		alerts, err := s.Run(nlp.Block{Text: text}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range alerts {
+			out = append(out, a.Match)
+		}
+	}
+	return out
+}
+
+// A module of data is read once for the style, and no rule can change it.
+func TestScriptSharesAModuleOfData(t *testing.T) {
+	cfg, root := styleTree(t, map[string]string{
+		"House/lib/list.tengo": `
+words := {a: ["cat", "dog"], n: -1}
+export {words: words, more: [words, "x"]}
+`,
+	})
+	file := filepath.Join(root, "House", "lib", "list.tengo")
+	modules := newStyleModules(cfg, filepath.Join(root, "House", "R.yml"))
+	first, second := modules.module("House/lib/list", file), modules.module("House/lib/list", file)
+	if first != second || first.data == nil {
+		t.Fatalf("the module is not shared as data: %+v", first)
+	}
+
+	s, err := importing(cfg, filepath.Join(root, "House", "R.yml"), `
+text := import("text")
+list := import("House/lib/list")
+matches := []
+for w in list.words.a {
+  i := text.index(scope, w)
+  if i >= 0 { matches = append(matches, {begin: i, end: i + len(w)}) }
+}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, s, "a dog", "a cat"); strings.Join(got, ",") != "dog,cat" {
+		t.Errorf("matched %v", got)
+	}
+
+	s, err = importing(cfg, filepath.Join(root, "House", "W.yml"), `
+list := import("House/lib/list")
+list.words.a[0] = "bird"
+matches := []
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Run(nlp.Block{Text: "a"}, nil, nil); err == nil {
+		t.Error("a rule wrote to a module of data")
+	}
+}
+
+// A module that computes is not one of data.
+func TestModuleDataIsLiteralsOnly(t *testing.T) {
+	for src, want := range map[string]bool{
+		`export {a: 1, b: [1, "x", {c: true}]}`:      true,
+		"a := [1, 2]\nexport {a: a}":                 true,
+		`export {a: len("x")}`:                       false,
+		`export {a: func() { return 1 }}`:            false,
+		`text := import("text")` + "\nexport {a: 1}": false,
+		`a := 1`:        false,
+		`export [1, 2]`: false,
+	} {
+		if _, got := moduleData([]byte(src)); got != want {
+			t.Errorf("moduleData(%q) = %v, want %v", src, got, want)
+		}
+	}
+}
+
+// A module of functions is set up once and kept from block to block, and
+// two rules compiled onto it each run as their own.
+func TestScriptSetsItsModuleUpOnce(t *testing.T) {
+	cfg, root := styleTree(t, map[string]string{
+		"House/lib/count.tengo": `
+text := import("text")
+n := 0
+export {
+  next: func() { n += 1; return n },
+  find: func(s, w) {
+    i := text.index(s, w)
+    return i < 0 ? [] : [{begin: i, end: i + len(w)}]
+  }
+}
+`,
+	})
+	s, err := importing(cfg, filepath.Join(root, "House", "N.yml"), `
+count := import("House/lib/count")
+matches := count.next() == 2 ? count.find(scope, "two") : []
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, s, "one two", "one two", "one two"); strings.Join(got, ",") != "two" {
+		t.Errorf("matched %v: the module was not set up once", got)
+	}
+
+	other, err := importing(cfg, filepath.Join(root, "House", "O.yml"), `
+count := import("House/lib/count")
+word := "one"
+matches := count.find(scope, word)
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, other, "one two"); strings.Join(got, ",") != "one" {
+		t.Errorf("matched %v", got)
+	}
+}
+
+// An error in a shared module still says where in the module it is.
+func TestScriptErrorInASharedModuleIsPlaced(t *testing.T) {
+	cfg, root := styleTree(t, map[string]string{
+		"House/lib/bad.tengo": "export {\n  fail: func(s) {\n    return s.missing.field()\n  }\n}\n",
+	})
+	s, err := importing(cfg, filepath.Join(root, "House", "B.yml"), `
+bad := import("House/lib/bad")
+matches := bad.fail(scope)
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Run(nlp.Block{Text: "a"}, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "House/lib/bad:3") {
+		t.Errorf("got %v, want an error at House/lib/bad:3", err)
+	}
+}
+
+// A module that does not compile says so, where it is imported.
+func TestScriptImportOfABrokenModule(t *testing.T) {
+	cfg, root := styleTree(t, map[string]string{
+		"House/lib/broken.tengo": "export { a: nothing }\n",
+	})
+	_, err := importing(cfg, filepath.Join(root, "House", "B.yml"), `
+broken := import("House/lib/broken")
+matches := []
+`)
+	if err == nil || !strings.Contains(err.Error(), "unresolved reference 'nothing'") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// The text functions that take a pattern give what Tengo's own give.
+func TestScriptPatternFunctionsAreTengos(t *testing.T) {
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "P.yml"), `
+text := import("text")
+matches := []
+found := text.re_find("[a-z]+", scope, 2)
+parts := text.re_split("-", text.re_replace("o", scope, "0"))
+if text.re_match("^one", scope) && len(found) == 2 && parts[1] == "tw0" {
+  matches = [{begin: found[1][0].begin, end: found[1][0].end}]
+}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, s, "one-two-three", "one-two-three"); strings.Join(got, ",") != "two,two" {
+		t.Errorf("matched %v", got)
+	}
+}
+
+// A script with a variable of its own by an offered name keeps it.
+func TestScriptKeepsANameItDeclares(t *testing.T) {
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "K.yml"), `
+lines := [{begin: 0, end: 1}]
+matches := len(scope) > 0 ? lines : []
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matched(t, s, "abc"); strings.Join(got, ",") != "a" {
+		t.Errorf("matched %v", got)
+	}
+}
