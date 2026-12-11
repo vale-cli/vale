@@ -42,36 +42,33 @@ func lookaroundAt(expr string, i int) bool {
 // reporting whether it removed any.
 //
 // The group is found by counting parentheses rather than by pattern, so that a
-// nested one is removed with its parent, and an escaped parenthesis inside it
-// is not mistaken for structure.
+// nested one is removed with its parent, and an escaped parenthesis or one in
+// a character class is not mistaken for structure.
 func withoutLookarounds(expr string) (string, bool) {
 	var out []byte
 	changed := false
 
 	for i := 0; i < len(expr); {
-		if lookaroundAt(expr, i) {
-			depth, j := 0, i
-			for ; j < len(expr); j++ {
-				switch expr[j] {
-				case '\\':
-					j++
-				case '(':
-					depth++
-				case ')':
-					depth--
-				}
-				if depth == 0 && expr[j] == ')' {
-					j++
-					break
-				}
+		switch {
+		case expr[i] == '\\' && i+1 < len(expr):
+			out = append(out, expr[i], expr[i+1])
+			i += 2
+		case expr[i] == '[':
+			// A parenthesis in a class is a character, not structure.
+			end := classEnd(expr, i)
+			out = append(out, expr[i:end+1]...)
+			i = end + 1
+		case lookaroundAt(expr, i):
+			if end := groupEnd(expr, i); end >= 0 {
+				i = end + 1
+			} else {
+				i = len(expr)
 			}
-			i = j
 			changed = true
-
-			continue
+		default:
+			out = append(out, expr[i])
+			i++
 		}
-		out = append(out, expr[i])
-		i++
 	}
 
 	return string(out), changed

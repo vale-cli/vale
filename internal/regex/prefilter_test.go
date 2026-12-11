@@ -22,6 +22,9 @@ func TestWithoutLookarounds(t *testing.T) {
 		{"both ends", `(?<=a)foo(?!b)`, `foo`, true},
 		{"nested group inside", `(?<=(?:a|b)\s)foo`, `foo`, true},
 		{"escaped paren inside", `(?<=\(x\))foo`, `foo`, true},
+		{"paren in a class inside", `(?<=[a,)] )-(?= [a(])`, `-`, true},
+		{"lookaround text in a class", `[(?=]foo`, `[(?=]foo`, false},
+		{"escaped lookaround", `\(?=foo`, `\(?=foo`, false},
 		{"keeps ordinary groups", `(?:a|b)foo`, `(?:a|b)foo`, false},
 		{"keeps named group", `(?P<x>a)foo`, `(?P<x>a)foo`, false},
 	}
@@ -166,6 +169,7 @@ func TestRequirementsThroughLookaroundsStaySound(t *testing.T) {
 		{`(?:(?<=abc)x|y)`, []string{"y", "abcx"}},
 		{`(?:(?<=abc)x)?y`, []string{"y", "abcxy"}},
 		{`(?<!abc)x(?=de|fg)`, []string{"xde", "xfg"}},
+		{`(—|(?<=[A-Za-z,)] )-{1,2}(?= [A-Za-z(]))`, []string{"now — ok", "now - ok"}},
 	}
 	for _, c := range cases {
 		re := MustCompile(c.expr)
