@@ -144,12 +144,12 @@ func runWithHook(fs *system.MemFS, files map[string]string, text, format string,
 		took[name] += d
 	}
 
-	start := time.Now()
+	start := system.Clock()
 	linted, err := linter.LintStringAs(text, "input."+format)
 	if err != nil {
 		return nil, 0, err
 	}
-	return linted, float64(time.Since(start).Microseconds()) / 1000, nil
+	return linted, float64((system.Clock() - start).Microseconds()) / 1000, nil
 }
 
 // timeStyle returns the median wall time of linting text with these files.
@@ -166,7 +166,7 @@ func timeStyle(fs *system.MemFS, files map[string]string, text, format string) (
 			return 0, err
 		}
 
-		start := time.Now()
+		start := system.Clock()
 		linter, lerr := lint.NewLinter(cfg)
 		if lerr != nil {
 			return 0, lerr
@@ -174,7 +174,7 @@ func timeStyle(fs *system.MemFS, files map[string]string, text, format string) (
 		if _, lerr = linter.LintStringAs(text, "input."+format); lerr != nil {
 			return 0, lerr
 		}
-		runs = append(runs, float64(time.Since(start).Microseconds())/1000)
+		runs = append(runs, float64((system.Clock()-start).Microseconds())/1000)
 	}
 
 	sort.Float64s(runs)

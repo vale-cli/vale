@@ -775,9 +775,9 @@ func (l *Linter) lintBlockSerial(f *core.File, blk nlp.Block, rules []scopedRule
 
 		memoize := memo != nil && memoKinds[info.Extends]
 
-		var start time.Time
+		var start time.Duration
 		if l.RuleHook != nil {
-			start = time.Now()
+			start = system.Clock()
 		}
 		alerts, hit := []core.Alert(nil), false
 		if memoize {
@@ -793,7 +793,7 @@ func (l *Linter) lintBlockSerial(f *core.File, blk nlp.Block, rules []scopedRule
 			}
 		}
 		if l.RuleHook != nil {
-			l.RuleHook(name, time.Since(start))
+			l.RuleHook(name, system.Clock()-start)
 		}
 		for i := range alerts {
 			if f.QueryComments(name + "[" + alerts[i].Match + "]") {
