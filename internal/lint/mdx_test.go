@@ -2,10 +2,14 @@ package lint
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/yuin/goldmark/text"
+
+	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/system"
 )
 
 // TestMdxHTML pins what the MDX extension makes of each construct: ESM,
@@ -273,4 +277,46 @@ func TestMdxTagMasks(t *testing.T) {
 	if len(got) != len(src) || strings.Count(got, "\n") != strings.Count(src, "\n") {
 		t.Errorf("masking changed the layout: %d bytes vs %d", len(got), len(src))
 	}
+}
+
+// A component is what holds the blocks inside it: one right under its
+// opening tag is first, and one right above its closing tag is last.
+func TestMdxFirstAndLastInAComponent(t *testing.T) {
+	rule := "extends: metric\nmessage: m\nscope: 'raw & doc(pre.fenced, ul, ol)'\n" +
+		"formula: (blank_before < 1 && first == 0 && (list_depth < 0 || list_begin == 1)) || " +
+		"(blank_after < 1 && last == 0 && (list_depth < 0 || list_end == 1))\n"
+	held := "# T\n\n<Steps>\n1. One.\n2. Two.\n</Steps>\n\n<Tabs>\n  <Fragment slot=\"a\">\n  ```sh\n  ls\n  ```\n  </Fragment>\n</Tabs>\n"
+	if got := alertsFor(t, rule, held, "t.mdx"); len(got) != 0 {
+		t.Errorf("inside a component: got %v", got)
+	}
+	bare := "# T\n\nText.\n```sh\nls\n```\nMore.\n\n<Since v=\"1\" />\n```sh\nls\n```\n"
+	if got := alertsFor(t, rule, bare, "t.mdx"); len(got) != 2 {
+		t.Errorf("beside text and a self-closing tag: got %v", got)
+	}
+}
+
+// alertsFor lints src as the named file with one rule, and lists its alerts.
+func alertsFor(t *testing.T, rule, src, name string) []string {
+	t.Helper()
+	fs := system.NewMemFS()
+	fs.AddFile("/styles/P/R.yml", []byte(rule))
+	cfg, err := core.LoadConfigFromStringFS(fs, "StylesPath = /styles\nMinAlertLevel = suggestion\n\n[*]\nP.R = YES\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLinter(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := l.LintStringAs(src, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range files {
+		for _, a := range f.Alerts {
+			got = append(got, fmt.Sprintf("%d:%s", a.Line, a.Check))
+		}
+	}
+	return got
 }

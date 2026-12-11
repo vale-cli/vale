@@ -392,8 +392,17 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 		lay.Put(nlp.LayoutBlankAfterLine, last)
 		lay.Put(nlp.LayoutCommentBefore, comments)
 		// Front matter is not written on the page: what follows it is first.
-		lay.Put(nlp.LayoutFirst, btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd))
-		lay.Put(nlp.LayoutLast, btoi(last+after >= len(f.Lines)))
+		// In MDX a component is what holds a block: the one right under
+		// its opening tag is first, and the one right above its closing
+		// tag is last.
+		under, above := false, false
+		if f.RealExt == ".mdx" {
+			opener := strings.TrimSpace(f.Lines[max(first-2, 0)])
+			under = before == 0 && first > 1 && !strings.HasSuffix(opener, "/>") && reTagOpens.MatchString(opener)
+			above = after == 0 && last < len(f.Lines) && reTagCloses.MatchString(f.Lines[last])
+		}
+		lay.Put(nlp.LayoutFirst, btoi(under || first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd))
+		lay.Put(nlp.LayoutLast, btoi(above || last+after >= len(f.Lines)))
 		// For a rule that counts the front matter as written above it.
 		lay.Put(nlp.LayoutAfterFrontMatter, btoi(frontMatterEnd > 0 && first-before-1 == frontMatterEnd))
 
@@ -1000,6 +1009,13 @@ func headingText(block, ext string) string {
 	}
 	return strings.Join(strings.Fields(line), " ")
 }
+
+// reTagOpens is a line that ends a component's opening tag and nothing
+// more, and reTagCloses one that is its closing tag.
+var (
+	reTagOpens  = regexp.MustCompile(`^[ \t>]*(?:<(?:[A-Za-z][\w.:-]*(?:\s[^<>]*)?)?|[^<>]*[^<>/\s])>\s*$`)
+	reTagCloses = regexp.MustCompile(`^[ \t>]*</(?:[A-Za-z][\w.:-]*)?\s*>\s*$`)
+)
 
 // reAdocTitle is an AsciiDoc section title on one line.
 var reAdocTitle = regexp.MustCompile(`^(?:=+|#+)[ \t]+(.*)$`)
