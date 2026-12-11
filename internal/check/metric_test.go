@@ -268,3 +268,18 @@ func TestMetricMissingLayoutCountIsZero(t *testing.T) {
 		t.Fatalf("got %v, %v", alerts, err)
 	}
 }
+
+func TestTableCellsPastAListMarker(t *testing.T) {
+	for line, want := range map[string]int{
+		"| a | b | c |":   3,
+		"- | a | b | c |": 3,
+		"  1. | a | b |":  2,
+		"> - | a | b |":   2,
+		"- a | b":         2,
+		`| a \| b | c |`:  2,
+	} {
+		if got := tableCells(line); got != want {
+			t.Errorf("%q: got %d, want %d", line, got, want)
+		}
+	}
+}

@@ -288,11 +288,18 @@ var lineCounts = map[string]func(line string, n int) int{
 	"row":   func(_ string, n int) int { return n },
 }
 
+// reItemPipe is a list item's marker, then the pipe that opens a row.
+var reItemPipe = regexp.MustCompile(`^(?:[-*+]|\d+[.)])[ \t]+\|`)
+
 // tableCells is how many cells a line has as a row of a table: one more
 // than the pipes that divide it, which are all but an escaped one, the one
-// it opens with and the one it closes with.
+// it opens with and the one it closes with. A list item's marker before
+// the pipe a table opens with is not a cell.
 func tableCells(line string) int {
 	row := strings.TrimRight(strings.TrimLeft(strings.ReplaceAll(line, `\|`, ""), " \t>"), " \t\r")
+	if m := reItemPipe.FindString(row); m != "" {
+		row = row[len(m)-1:]
+	}
 	row = strings.TrimPrefix(strings.TrimSuffix(row, "|"), "|")
 	return strings.Count(row, "|") + 1
 }
