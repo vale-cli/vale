@@ -1,0 +1,123 @@
+package mcp
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/vale-cli/vale/v3/internal/system"
+)
+
+func overlapFinding(t *testing.T, files map[string]string) *auditFinding {
+	t.Helper()
+
+	for _, f := range auditFindings(t, files) {
+		if f.Check == checkOverlappingRules {
+			return &f
+		}
+	}
+	return nil
+}
+
+// The reported case: two rules own the same pronoun, so a document draws two
+// alerts for one problem. Nothing is dead — both fire — which is what makes
+// this different from token shadowing.
+func TestCrossRuleOverlapDetected(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Gender.yml": "extends: existence\nmessage: \"Avoid '%s'.\"\nlevel: warning\ntokens:\n  - he\n  - she\n",
+		"styles/Acme/Vocab.yml":  "extends: existence\nmessage: \"Avoid '%s'.\"\nlevel: warning\ntokens:\n  - he\n",
+	}
+
+	f := overlapFinding(t, files)
+	if f == nil {
+		t.Fatalf("expected an overlapping-rules finding; got %+v", auditFindings(t, files))
+	}
+	if !strings.Contains(f.Reason, "Acme.Gender") || !strings.Contains(f.Reason, "Acme.Vocab") {
+		t.Errorf("reason should name both rules; got %q", f.Reason)
+	}
+	if !strings.Contains(f.Reason, "`he`") {
+		t.Errorf("reason should name the shared term; got %q", f.Reason)
+	}
+	if !strings.Contains(f.Reason, "two alerts for one problem") {
+		t.Errorf("reason should state the consequence; got %q", f.Reason)
+	}
+	// It reports the pair rather than nominating a loser — which rule owns the
+	// term is a decision, not something the audit can know.
+	if !strings.Contains(f.Fix, "which rule owns") {
+		t.Errorf("fix should frame it as a decision; got %q", f.Fix)
+	}
+	if f.Kind != kindCorrectness {
+		t.Errorf("kind = %q, want correctness", f.Kind)
+	}
+}
+
+// Rules covering different terms must stay silent — this is the check most at
+// risk of firing on every well-organised package.
+func TestCrossRuleNoFalsePositives(t *testing.T) {
+	files := map[string]string{ //nolint:gosec // a rule, not a credential
+		"styles/Acme/Gender.yml":  "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n  - she\n",
+		"styles/Acme/Wordy.yml":   "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - very\n  - really\n",
+		"styles/Acme/Passive.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - was\n",
+		// Not enumerable, so it is skipped rather than guessed at.
+		"styles/Acme/Fuzzy.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - '[a-z]+ly'\n",
+		// A different check type with its own shape.
+		"styles/Acme/Seq.yml": "extends: sequence\nmessage: x\nlevel: warning\ntokens:\n  - pattern: hot water heater\n",
+	}
+
+	if f := overlapFinding(t, files); f != nil {
+		t.Errorf("false positive: %s", f.Reason)
+	}
+}
+
+// A rule disabled in the project's config cannot collide with anything, so the
+// engine confirmation must suppress the finding.
+func TestCrossRuleRespectsConfig(t *testing.T) {
+	rules := map[string]string{
+		"styles/Acme/Gender.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+		"styles/Acme/Vocab.yml":  "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+	}
+
+	// Without a config both are enabled and the overlap is real.
+	if f := overlapFinding(t, rules); f == nil {
+		t.Fatal("both rules enabled: expected an overlap")
+	}
+
+	// With one disabled, they can no longer both fire.
+	withConfig := map[string]string{}
+	for k, v := range rules {
+		withConfig[k] = v
+	}
+	withConfig[".vale.ini"] = "StylesPath = styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = Acme\nAcme.Vocab = NO\n"
+
+	if f := overlapFinding(t, withConfig); f != nil {
+		t.Errorf("a disabled rule cannot collide; got %s", f.Reason)
+	}
+}
+
+// Substitution keys are a term list too, so a swap colliding with an existence
+// token is the same defect.
+func TestCrossRuleCoversSubstitutionKeys(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Ban.yml":  "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - utilise\n",
+		"styles/Acme/Swap.yml": "extends: substitution\nmessage: x\nlevel: warning\nswap:\n  utilise: use\n",
+	}
+	f := overlapFinding(t, files)
+	if f == nil {
+		t.Fatalf("expected an overlap between the token and the swap key; got %+v", auditFindings(t, files))
+	}
+	if !strings.Contains(f.Reason, "utilise") {
+		t.Errorf("reason should name the shared term; got %q", f.Reason)
+	}
+}
+
+// Cross-rule findings are correctness findings, so `checks` must filter them.
+func TestCrossRuleHonoursChecksFilter(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/A.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+		"styles/Acme/B.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+	}
+	for _, f := range auditStyle(system.NewMemFS(), files, []string{"performance"}) {
+		if f.Check == checkOverlappingRules {
+			t.Errorf("correctness was filtered out but the overlap survived: %s", f.Reason)
+		}
+	}
+}

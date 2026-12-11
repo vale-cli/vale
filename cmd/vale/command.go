@@ -109,6 +109,19 @@ var commands = map[string]command{
 			"passes its cases silently, and this is what tells you.",
 	},
 
+	"mcp": {
+		Run:     runMCP,
+		Summary: "Run a Model Context Protocol server for linting and writing rules.",
+		Usage:   "mcp",
+		Detail: "Serves MCP over stdin and stdout, for an agent to lint what it\n" +
+			"writes (lint_text, list_rules, explain_rule) and to write and check\n" +
+			"rules (scaffold_rule, diagnose_rule, test_rule, stress_rule,\n" +
+			"diff_rule, audit_style). Start it in the project: it reads that\n" +
+			"directory and its StylesPath. Only its sync tool, which runs\n" +
+			"`vale sync`, writes files or uses the network.\n\n" +
+			"Experimental: the tools and their arguments may change.",
+	},
+
 	// Private: the API surface the editor integrations and the native host
 	// use. Reachable by name, absent from the help.
 	"host-install":   {Run: installNativeHost, Summary: "Install the native messaging host.", Hidden: true},

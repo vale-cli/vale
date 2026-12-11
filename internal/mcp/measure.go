@@ -1,0 +1,245 @@
+package mcp
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/lint"
+	"github.com/vale-cli/vale/v3/internal/system"
+)
+
+// Measured mode for audit_style: the static cost model says what a rule should
+// cost, this says what it did.
+//
+// Two numbers, because they answer different questions. The compile floor is
+// the whole style over an empty input -- no text, so all of it is startup, and
+// on a short document that is most of the wall clock. Then each rule's own time
+// over the sample, ranked slowest first, with alerts-per-millisecond beside it:
+// a rule that is expensive *and* rarely fires is the one worth pruning, and
+// neither number says that on its own.
+//
+// Per-rule time comes from lint.RuleHook, so every rule is measured inside one
+// ordinary run and the setup they share is paid once, as it is in a real one.
+// Timing them separately instead charged each of them for the whole tagger.
+
+// measuredRule is one rule's cost over the sample.
+type measuredRule struct {
+	Rule        string  `json:"rule"`
+	LintMs      float64 `json:"lintMs"`
+	Alerts      int     `json:"alerts"`
+	AlertsPerMs float64 `json:"alertsPerMs"`
+	Note        string  `json:"note,omitempty"`
+	Error       string  `json:"error,omitempty"`
+}
+
+type measuredResult struct {
+	CompileFloorMs float64        `json:"compileFloorMs"`
+	LintMs         float64        `json:"lintMs"`
+	SampleBytes    int            `json:"sampleBytes"`
+	Rules          []measuredRule `json:"rules"`
+	Measured       int            `json:"measured"`
+	Idle           int            `json:"idle,omitempty"`
+	Note           string         `json:"note"`
+}
+
+// measureRuns is how many times each measurement repeats; the median is kept.
+// Three is enough to drop a scheduling outlier without turning an audit into a
+// benchmark suite.
+const measureRuns = 3
+
+// measureStyle times a style package over sample text.
+//
+// One run of the whole style per repetition, with RuleHook attributing time as
+// it goes: no rule is measured apart from the others, so none of them pays
+// twice for the tagger. Every rule in the package is reported, including the
+// ones the sample never exercised -- a rule that did not run is a fact about
+// the sample, and silently dropping it would read as a rule that cost nothing.
+func measureStyle(fs *system.MemFS, files map[string]string, text, format string) (measuredResult, error) {
+	out := measuredResult{Rules: []measuredRule{}, SampleBytes: len(text)}
+
+	if format == "" {
+		format = "md"
+	}
+
+	// The floor: the whole style, no text. Everything it spends here is
+	// compilation, which is paid whether or not a rule ever fires.
+	floor, err := timeStyle(fs, files, "", format)
+	if err != nil {
+		return out, err
+	}
+	out.CompileFloorMs = floor
+
+	// Per-rule time, median over the repetitions, plus what each rule found.
+	runs := map[string][]float64{}
+	alerts := map[string]int{}
+	var wall []float64
+
+	for i := 0; i < measureRuns; i++ {
+		took := map[string]time.Duration{}
+		linted, ms, rerr := runWithHook(fs, files, text, format, took)
+		if rerr != nil {
+			return out, rerr
+		}
+		wall = append(wall, ms)
+		for name, d := range took {
+			runs[name] = append(runs[name], float64(d.Microseconds())/1000)
+		}
+		if i == 0 {
+			for _, f := range linted {
+				for _, al := range f.Alerts {
+					alerts[al.Check]++
+				}
+			}
+		}
+	}
+
+	sort.Float64s(wall)
+	out.LintMs = round(wall[len(wall)/2])
+
+	for _, path := range ruleFiles(files) {
+		name := ruleRef(path)
+		row := measuredRule{Rule: name, Alerts: alerts[name]}
+		if times := runs[name]; len(times) > 0 {
+			sort.Float64s(times)
+			row.LintMs = round(times[len(times)/2])
+			if row.LintMs > 0 {
+				row.AlertsPerMs = round(float64(row.Alerts) / row.LintMs)
+			}
+		} else {
+			row.Note = "did not run on this sample: out of scope, below MinAlertLevel, or the sample has no block it applies to"
+			out.Idle++
+		}
+		out.Rules = append(out.Rules, row)
+	}
+	out.Measured = len(out.Rules) - out.Idle
+
+	sort.SliceStable(out.Rules, func(i, j int) bool {
+		return out.Rules[i].LintMs > out.Rules[j].LintMs
+	})
+
+	out.Note = measuredNote(out)
+	return out, nil
+}
+
+// runWithHook lints the sample once with every rule enabled, attributing time
+// per rule as the linter goes.
+func runWithHook(fs *system.MemFS, files map[string]string, text, format string, took map[string]time.Duration) ([]*core.File, float64, error) {
+	ini := "StylesPath = " + rulesStylesPath(files) + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + styleOf(files) + "\n"
+
+	if err := loadFiles(fs, files); err != nil {
+		return nil, 0, err
+	}
+	cfg, err := core.LoadConfigFromStringFS(fs, ini)
+	if err != nil {
+		return nil, 0, err
+	}
+	linter, err := lint.NewLinter(cfg)
+	if err != nil {
+		return nil, 0, err
+	}
+	linter.RuleHook = func(name string, d time.Duration) {
+		took[name] += d
+	}
+
+	start := time.Now()
+	linted, err := linter.LintStringAs(text, "input."+format)
+	if err != nil {
+		return nil, 0, err
+	}
+	return linted, float64(time.Since(start).Microseconds()) / 1000, nil
+}
+
+// timeStyle returns the median wall time of linting text with these files.
+func timeStyle(fs *system.MemFS, files map[string]string, text, format string) (float64, error) {
+	ini := "StylesPath = " + rulesStylesPath(files) + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + styleOf(files) + "\n"
+
+	var runs []float64
+	for i := 0; i < measureRuns; i++ {
+		if err := loadFiles(fs, files); err != nil {
+			return 0, err
+		}
+		cfg, err := core.LoadConfigFromStringFS(fs, ini)
+		if err != nil {
+			return 0, err
+		}
+
+		start := time.Now()
+		linter, lerr := lint.NewLinter(cfg)
+		if lerr != nil {
+			return 0, lerr
+		}
+		if _, lerr = linter.LintStringAs(text, "input."+format); lerr != nil {
+			return 0, lerr
+		}
+		runs = append(runs, float64(time.Since(start).Microseconds())/1000)
+	}
+
+	sort.Float64s(runs)
+	return runs[len(runs)/2], nil
+}
+
+// styleOf names the styles the supplied rules belong to, as a
+// BasedOnStyles value, taken from the paths the audit already parses:
+// styles/<Style>/<Rule>.yml. Only rule files count: a filter or a template
+// under config/ is no style, and naming one stopped the run ("Style
+// 'filters' isn't on the StylesPath"). Every style is named, in order, so a
+// project with several is measured whole and the same way each time.
+// rulesStylesPath is where the supplied rules' styles live: whatever comes before
+// <Style>/<Rule>.yml in their paths. A project is free to call it anything
+// (`_vale`, `.github/styles`, `doc/.vale`), or to have no folder at all, and
+// a style measured as if it were under `styles/` isn't found when it's not.
+// Where the rules disagree, the folder most of them are under.
+func rulesStylesPath(files map[string]string) string {
+	counts := map[string]int{}
+	best, most := "styles", 0
+	for _, path := range ruleFiles(files) {
+		parts := strings.Split(strings.Trim(path, "/"), "/")
+		if len(parts) < 2 {
+			continue
+		}
+		dir := strings.Join(parts[:len(parts)-2], "/")
+		if dir == "" {
+			dir = "."
+		}
+		counts[dir]++
+		if counts[dir] > most || counts[dir] == most && dir < best {
+			best, most = dir, counts[dir]
+		}
+	}
+	return best
+}
+
+func styleOf(files map[string]string) string {
+	seen := map[string]bool{}
+	var styles []string
+	for _, path := range ruleFiles(files) {
+		ref := ruleRef(path)
+		if i := strings.IndexByte(ref, '.'); i > 0 && !seen[ref[:i]] {
+			seen[ref[:i]] = true
+			styles = append(styles, ref[:i])
+		}
+	}
+	if len(styles) == 0 {
+		return "MCP"
+	}
+	return strings.Join(styles, ", ")
+}
+
+func round(f float64) float64 {
+	return float64(int(f*1000+0.5)) / 1000
+}
+
+// measuredNote states what the numbers are, and says outright when rules in the
+// package never ran.
+func measuredNote(r measuredResult) string {
+	note := fmt.Sprintf(
+		"%.1f ms of this style is compilation, before any text is read; linting %d bytes then took %.1f ms. Per-rule times are attributed inside that single run, so the tokenization and tagging every rule shares is paid once rather than charged to each. A rule that is slow *and* low on alertsPerMs is the one worth pruning.",
+		r.CompileFloorMs, r.SampleBytes, r.LintMs)
+	if r.Idle > 0 {
+		note += fmt.Sprintf(" %d rule(s) never ran on this sample and are listed at 0 ms; that is a fact about the sample, not about them.", r.Idle)
+	}
+	return note
+}
