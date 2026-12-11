@@ -17,6 +17,7 @@ import (
 // styleModules is what a script may import: Tengo's modules and `vale`,
 // and a file of its own style's, by its place under the styles path.
 // `import("House/lib/lists")` is `<StylesPath>/House/lib/lists.tengo`.
+// One under `config/scripts` belongs to no style, and any rule imports it.
 //
 // A module is another script: it has the same modules and none of the
 // rule's variables, so a function takes what it reads as arguments. One
@@ -62,7 +63,10 @@ func newStyleModules(cfg *core.Config, rulePath string) *styleModules {
 // a map as JSON. It is how a style's module is tested.
 func ScriptResult(cfg *core.Config, path, src string) (string, error) {
 	modules := newStyleModules(cfg, path)
-	if m := reStyleImport.FindStringSubmatch(src); m != nil && !modules.onPath {
+	for _, m := range reStyleImport.FindAllStringSubmatch(src, -1) {
+		if modules.onPath || m[1] == core.ConfigDir {
+			continue
+		}
 		// Off the styles path, the style is the folder above by its name.
 		for dir := filepath.Dir(path); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
 			if filepath.Base(dir) == m[1] {
@@ -70,6 +74,7 @@ func ScriptResult(cfg *core.Config, path, src string) (string, error) {
 				break
 			}
 		}
+		break
 	}
 	p, err := compileProgramFrom([]byte(src), modules, nil)
 	if err != nil {
@@ -124,13 +129,24 @@ func (m *styleModules) Get(name string) tengo.Importable {
 	return &tengo.SourceModule{Src: mod.src}
 }
 
-// locate returns the file a style's module is, or why it is not to be had.
+// sharedModules is where the modules of no one style are named from.
+var sharedModules = filepath.ToSlash(core.ScriptDir) + "/"
+
+// locate returns the file a module is, or why it is not to be had.
 func (m *styleModules) locate(name string) (string, error) {
+	clean := path.Clean(name)
+	named := clean == name && !path.IsAbs(name) && !strings.HasPrefix(clean, "..") && !strings.ContainsAny(name, `\:`)
+	if rest, shared := strings.CutPrefix(clean, sharedModules); shared && named && m.cfg != nil {
+		file := core.FindConfigAsset(m.cfg, filepath.FromSlash(rest)+".tengo", core.ScriptDir)
+		if file == "" {
+			return "", fmt.Errorf("import '%s': no '%s.tengo' in '%s'", name, rest, core.ScriptDir)
+		}
+		return file, nil
+	}
 	if m.style == "" {
 		return "", fmt.Errorf("module '%s' not found", name)
 	}
-	clean := path.Clean(name)
-	if clean != name || path.IsAbs(name) || strings.HasPrefix(clean, "..") || strings.ContainsAny(name, `\:`) {
+	if !named {
 		return "", fmt.Errorf("import '%s': a module is named by its place under the styles path", name)
 	}
 	if style, _, _ := strings.Cut(clean, "/"); style != m.style {

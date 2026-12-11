@@ -22,6 +22,8 @@ import (
 //     kept value has none of keys, and is not run on one.
 //   - finder(tokens, pattern, lo, hi[, places[, each]]): where a pattern
 //     matches in a list of tokens, and pattern(p), which reads one once.
+//   - regex(p): a pattern in the syntax every other rule has, lookarounds
+//     and backreferences included.
 var valeModule = map[string]tengo.Object{
 	"width":   &tengo.UserFunction{Name: "width", Value: valeWidth},
 	"pairs":   &tengo.UserFunction{Name: "pairs", Value: valePairs},
@@ -30,6 +32,7 @@ var valeModule = map[string]tengo.Object{
 	"needs":   &tengo.UserFunction{Name: "needs", Value: valeNeeds},
 	"finder":  &tengo.UserFunction{Name: "finder", Value: valeFinder},
 	"pattern": &tengo.UserFunction{Name: "pattern", Value: valePattern},
+	"regex":   &tengo.UserFunction{Name: "regex", Value: valeRegex},
 }
 
 func valeWidth(args ...tengo.Object) (tengo.Object, error) {

@@ -280,3 +280,61 @@ matches := len(scope) > 0 ? lines : []
 		t.Errorf("matched %v", got)
 	}
 }
+
+// A module under `config/scripts` belongs to no style: any rule imports it,
+// and so does a style's own module.
+func TestScriptImportsASharedModule(t *testing.T) {
+	cfg, root := styleTree(t, map[string]string{
+		"config/scripts/words.tengo": `
+text := import("text")
+export {
+  long: func(s, n) {
+    out := []
+    for m in text.re_find("[a-z]+", s, -1) {
+      if len(m[0].text) > n { out = append(out, {begin: m[0].begin, end: m[0].end}) }
+    }
+    return out
+  }
+}
+`,
+		"config/scripts/lists/short.tengo": "export { n: 5 }\n",
+		"Other/lib/find.tengo": `
+words := import("config/scripts/words")
+export { long: func(s) { return words.long(s, 5) } }
+`,
+	})
+	for style, script := range map[string]string{
+		"House": `
+words := import("config/scripts/words")
+short := import("config/scripts/lists/short")
+matches := words.long(scope, short.n)
+`,
+		"Other": `
+find := import("Other/lib/find")
+matches := find.long(scope)
+`,
+	} {
+		s, err := importing(cfg, filepath.Join(root, style, "Long.yml"), script)
+		if err != nil {
+			t.Fatalf("%s: %v", style, err)
+		}
+		alerts, err := s.Run(nlp.Block{Text: "a lengthy word"}, nil, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", style, err)
+		}
+		if len(alerts) != 1 || alerts[0].Match != "lengthy" {
+			t.Errorf("%s: alerts = %+v", style, alerts)
+		}
+	}
+
+	for name, want := range map[string]string{
+		"config/scripts/missing":   "no 'missing.tengo' in",
+		"config/scripts/../../etc": "named by its place",
+		"config/vocabularies/x":    "imports from 'House' only",
+	} {
+		_, err := importing(cfg, filepath.Join(root, "House", "Bad.yml"), `x := import("`+name+`")`+"\nmatches := []\n")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("import %q: %v, want %q", name, err, want)
+		}
+	}
+}
