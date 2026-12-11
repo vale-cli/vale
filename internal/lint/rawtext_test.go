@@ -56,3 +56,18 @@ func TestRawTextElementInProse(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadingText(t *testing.T) {
+	for _, c := range []struct{ block, ext, want string }{
+		{"## Setup ##", ".md", "Setup"},
+		{"Setup\n=====", ".md", "Setup"},
+		{"#####\nSetup\n#####", ".rst", "Setup"},
+		{"Setup\n-----", ".rst", "Setup"},
+		{"[#install]\n== Setup", ".adoc", "Setup"},
+		{"[discrete]\n=== Windows", ".adoc", "Windows"},
+	} {
+		if got := headingText(c.block, c.ext); got != c.want {
+			t.Errorf("%q as %s: got %q, want %q", c.block, c.ext, got, c.want)
+		}
+	}
+}

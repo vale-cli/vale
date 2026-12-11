@@ -464,7 +464,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 
 			// How many headings above it say the same: on the page, and
 			// among the ones beside it under the same heading.
-			said := headingText(mb.text)
+			said := headingText(mb.text, f.NormedExt)
 			for l := o.heading + 1; l <= 6; l++ {
 				beside[l] = map[string]int{}
 			}
@@ -966,7 +966,25 @@ func innerBlocks(outer string, open int) string {
 
 // headingText is what a heading says, as written: without its `#`s or its
 // underline, and with one space wherever it has several.
-func headingText(block string) string {
+func headingText(block, ext string) string {
+	switch ext {
+	case ".rst":
+		// The lines between the adornments.
+		var kept []string
+		for _, l := range strings.Split(block, "\n") {
+			if t := strings.TrimSpace(l); t != "" && !isAdornment(t) {
+				kept = append(kept, t)
+			}
+		}
+		return strings.Join(strings.Fields(strings.Join(kept, " ")), " ")
+	case ".adoc":
+		// Past the lines above it: an anchor, its attributes.
+		for _, l := range strings.Split(block, "\n") {
+			if m := reAdocTitle.FindStringSubmatch(l); m != nil {
+				return strings.Join(strings.Fields(m[1]), " ")
+			}
+		}
+	}
 	line, rest, _ := strings.Cut(block, "\n")
 	line = strings.TrimLeft(line, " \t>")
 	if strings.HasPrefix(line, "#") {
@@ -981,6 +999,18 @@ func headingText(block string) string {
 		line = strings.Join(lines[:len(lines)-1], " ")
 	}
 	return strings.Join(strings.Fields(line), " ")
+}
+
+// reAdocTitle is an AsciiDoc section title on one line.
+var reAdocTitle = regexp.MustCompile(`^(?:=+|#+)[ \t]+(.*)$`)
+
+// isAdornment is whether a line is one mark repeated, as reStructuredText
+// writes over and under a title.
+func isAdornment(line string) bool {
+	if len(line) < 2 || isWordByte(line[0]) {
+		return false
+	}
+	return strings.Trim(line, line[:1]) == ""
 }
 
 // indentOf is how far a line's text is indented. In a quotation it is
