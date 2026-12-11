@@ -1,0 +1,90 @@
+name: Speed
+
+# Times this branch and a base over real documentation: the four projects
+# behind https://vale.sh/features/speed, each at a pinned revision and with
+# the configuration it ships. `bench.yml` measures the hot path on every
+# pull request; this measures whole runs, and the alerts they report, which
+# takes a few minutes and several hundred megabytes of clones. So it is
+# asked for: run it by hand, or label a pull request `speed`.
+#
+# Both builds run on the same runner, minutes apart, so read the ratio. The
+# seconds themselves are a shared machine's.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Ref to compare against (default, the latest tag)
+        default: ""
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  corpus:
+    name: Real documentation
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'speed')
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the base, and the tags
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build both
+        id: build
+        run: |
+          BASE="${{ github.event.inputs.base }}"
+          if [ -z "$BASE" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          fi
+          if [ -z "$BASE" ]; then
+            BASE=$(git describe --tags --abbrev=0)
+          fi
+          git worktree add /tmp/base "$BASE"
+          build() { # $1: directory, $2: output
+            ( cd "$1" && go build \
+                -ldflags "-s -w -X main.version=$(git describe --tags --always)" \
+                -o "$2" ./cmd/vale )
+          }
+          build /tmp/base /tmp/vale-base
+          build "$GITHUB_WORKSPACE" /tmp/vale-head
+          echo "base=$(git -C /tmp/base describe --tags --always)" >> "$GITHUB_OUTPUT"
+          echo "head=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+
+      - name: Run
+        run: |
+          testdata/bench/corpus.sh /tmp/corpus \
+            base=/tmp/vale-base head=/tmp/vale-head | tee /tmp/speed.md
+
+      - name: Report
+        run: |
+          {
+            echo "## Speed on real documentation"
+            echo
+            echo "Base \`${{ steps.build.outputs.base }}\` vs. head \`${{ steps.build.outputs.head }}\`, same runner."
+            echo "Wall is the best of three runs, and CPU is that run's."
+            echo
+            cat /tmp/speed.md
+            echo
+            echo "A change in the alerts is a change in what Vale reports on"
+            echo "pages that did not change."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: speed-${{ steps.build.outputs.head }}
+          path: |
+            /tmp/speed.md
+            /tmp/corpus/*.json
+          retention-days: 90
