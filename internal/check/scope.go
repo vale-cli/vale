@@ -161,6 +161,10 @@ const PageBlocks = "pageblocks"
 // page, those are the page's footnotes as written.
 const PageSpans = "pagespans"
 
+// PageSkipped is what a script asks for when it reads `comments` or
+// `front_matter`: where the page writes each.
+const PageSkipped = "pageskipped"
+
 // PageLinks is what a script asks for when it reads `links`, `anchors` or
 // `definitions`: the page's, each where it is written.
 const PageLinks = "pagelinks"

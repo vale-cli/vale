@@ -576,8 +576,19 @@ func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) err
 		}
 	}
 
-	if s, ok := rule.(Script); ok && s.compiled != nil && slices.Contains(s.compiled.given, "blocks") {
-		// It reads the page's blocks, so they have to be placed.
+	reads := func(names ...string) bool {
+		s, ok := rule.(Script)
+		return ok && s.compiled != nil && slices.ContainsFunc(names, func(n string) bool { return slices.Contains(s.compiled.given, n) })
+	}
+	if reads(scriptSkippedNames...) {
+		mgr.scopes[PageSkipped] = struct{}{}
+	}
+	if reads("sections") {
+		// A section starts after the page's front matter.
+		mgr.scopes[PageSkipped] = struct{}{}
+	}
+	if reads(append([]string{"blocks", "sections"}, scriptSkippedNames...)...) {
+		// It reads what the page's blocks say, so they have to be placed.
 		for _, base := range []string{RawBlock, PageBlocks} {
 			mgr.scopes[base] = struct{}{}
 			if !core.StringInSlice(chkName, mgr.scopeRules[base]) {

@@ -144,7 +144,11 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	if tree != nil && l.runsScoped(f, check.RawBlock) {
 		written = placeBlocks(f, tree)
 		if written != nil && l.Manager.HasScope(check.PageBlocks) {
-			f.Placed = written.summary()
+			f.Placed = written.summary(f.NormedExt)
+		}
+		if written != nil && l.Manager.HasScope(check.PageSkipped) {
+			f.Commented, f.FrontMatter = written.comments(f.NormedExt), written.frontMatterRange()
+			f.Directives = written.directives(f.NormedExt)
 		}
 	}
 	meta := l.readMeta(f, raw, tree, written)

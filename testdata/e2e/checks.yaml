@@ -1146,6 +1146,262 @@ cases:
       test.md:12:2:S.Links:Nothing uses 'spare'.
       test.md:15:3:S.Links:Nothing uses '2'.
 
+  - name: script-page-comments-and-mask
+    about: "a `script` rule on the page reads where its `comments` and its
+      `front_matter` are written, as each format writes them, and
+      `vale.mask` writes over them and the fenced code in spaces: what is
+      found in the result is where it is on the page. A comment in a code
+      span or in a block of code is not one."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{md,adoc}]
+        BasedOnStyles = S
+      styles/S/Word.yml: |
+        extends: script
+        message: "'%s' in the prose."
+        level: error
+        scope: raw
+        script: |
+          vale := import("vale")
+          text := import("text")
+          matches := []
+          clean := vale.mask(scope, fences, comments, front_matter)
+          for m in text.re_find("TODO", clean, -1) {
+            matches = append(matches, {begin: m[0].begin, end: m[0].end})
+          }
+      styles/S/Count.yml: |
+        extends: script
+        message: "%s"
+        level: warning
+        scope: raw
+        script: |
+          matches := []
+          if len(comments) > 0 {
+            last := comments[len(comments)-1]
+            matches = append(matches, {begin: last[0], end: last[1], args: [string(len(comments)) + " comments"]})
+          }
+      test.md: |
+        ---
+        title: TODO
+        ---
+
+        # Guide
+
+        Write `<!-- TODO -->` here. <!-- TODO --> And TODO this.
+
+        <!--
+        TODO
+        -->
+
+        ```md
+        <!-- TODO -->
+        ```
+      test.adoc: |
+        :title: TODO
+
+        = Guide
+
+        A TODO here.
+
+        // TODO
+
+        ////
+        TODO
+        ////
+    args: .
+    exit: 1
+    want: |
+      test.adoc:5:3:S.Word:'TODO' in the prose.
+      test.adoc:9:1:S.Count:2 comments
+      test.md:7:13:S.Word:'TODO' in the prose.
+      test.md:7:47:S.Word:'TODO' in the prose.
+      test.md:9:1:S.Count:2 comments
+
+  - name: script-page-sections
+    about: "a `script` rule on the page reads its `sections`: each heading
+      with its level and its title, the body under it up to the next
+      heading, and all of it through the headings below. What the page
+      says before its first heading, after any front matter, is a section
+      of level 0."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{md,adoc}]
+        BasedOnStyles = S
+      styles/S/Thin.yml: |
+        extends: script
+        message: "'%s' (level %s) has %s words under it, and %s with what is below."
+        level: warning
+        scope: raw
+        script: |
+          vale := import("vale")
+          matches := []
+          for s in sections {
+            body := len(vale.words(scope[s.body[0]:s.body[1]]))
+            all := len(vale.words(scope[s.all[0]:s.all[1]]))
+            matches = append(matches, {begin: s.begin, end: s.begin + 1, args: [s.title, string(s.level), string(body), string(all)]})
+          }
+      test.md: |
+        ---
+        title: T
+        ---
+
+        Intro words here.
+
+        # One ##
+
+        The body of one.
+
+        ## Two `code`
+
+        More text.
+
+        Three
+        -----
+
+        Last.
+
+        # Four
+      test.adoc: |
+        = Guide
+
+        Preamble.
+
+        == First
+
+        Body one.
+    args: .
+    exit: 0
+    want: |
+      test.adoc:1:1:S.Thin:'Guide' (level 1) has 1 words under it, and 4 with what is below.
+      test.adoc:5:1:S.Thin:'First' (level 2) has 2 words under it, and 2 with what is below.
+      test.md:5:1:S.Thin:'' (level 0) has 3 words under it, and 3 with what is below.
+      test.md:7:1:S.Thin:'One' (level 1) has 4 words under it, and 10 with what is below.
+      test.md:11:1:S.Thin:'Two `code`' (level 2) has 2 words under it, and 2 with what is below.
+      test.md:15:1:S.Thin:'Three' (level 2) has 1 words under it, and 1 with what is below.
+      test.md:20:1:S.Thin:'Four' (level 1) has 0 words under it, and 0 with what is below.
+
+  - name: script-page-directives
+    about: "a `script` rule on the page reads its `directives`: the lines
+      its toolchain reads and its reader does not, each with its `kind`
+      and the name it gives, as each format writes them. `vale.mask`
+      writes over them, so what a conditional or a tag wraps is still
+      read, and a block that is nothing but directives is a `directive`
+      among the page's `blocks`. One in code or in a comment is not one."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{md,mdx,adoc,rst,org}]
+        BasedOnStyles = S
+      styles/S/Kinds.yml: |
+        extends: script
+        message: "%s '%s'"
+        level: suggestion
+        scope: raw
+        script: |
+          matches := []
+          for d in directives {
+            matches = append(matches, {begin: d.begin, end: d.end, args: [d.kind, d.name]})
+          }
+      styles/S/Word.yml: |
+        extends: script
+        message: "'%s' in the prose, in a block of %s."
+        level: error
+        scope: raw
+        script: |
+          vale := import("vale")
+          text := import("text")
+          matches := []
+          only := 0
+          code := []
+          for b in blocks {
+            if b.kind == "directive" { only++ }
+            if b.kind == "code" || b.kind == "pre" { code = append(code, b) }
+          }
+          clean := vale.mask(scope, code, comments, directives)
+          for m in text.re_find("(?i)note|include", clean, -1) {
+            matches = append(matches, {begin: m[0].begin, end: m[0].end, args: [m[0].text, string(only)]})
+          }
+      test.adoc: |
+        = Guide
+        :product: Vale
+
+        ifdef::beta[]
+        A note on {product}.
+        endif::[]
+
+        include::other.adoc[]
+
+        ----
+        include::in-code.adoc[]
+        ----
+
+        // include::in-comment.adoc[]
+      test.rst: |
+        Guide
+        =====
+
+        .. include:: other.rst
+
+        .. |name| replace:: Vale
+
+        .. note::
+
+           Text here.
+      test.org: |
+        #+OPTIONS: toc:nil
+
+        * Guide
+
+        #+INCLUDE: "other.org"
+
+        Text here.
+      test.mdx: |
+        import Note from "./note"
+
+        # Guide
+
+        <Note kind="tip">
+        Text here.
+        </Note>
+      test.md: |
+        # Guide
+
+        {{< note >}}
+        Text here.
+        {{< /note >}}
+
+        {% include other.md %}
+
+        Write `{% include x %}` here.
+    args: .
+    exit: 1
+    want: |
+      test.adoc:2:1:S.Kinds:definition 'product'
+      test.adoc:4:1:S.Kinds:conditional 'beta'
+      test.adoc:5:3:S.Word:'note' in the prose, in a block of 1.
+      test.adoc:6:1:S.Kinds:conditional ''
+      test.adoc:8:1:S.Kinds:include 'other.adoc'
+      test.md:3:1:S.Kinds:tag 'note'
+      test.md:5:1:S.Kinds:tag 'note'
+      test.md:7:1:S.Kinds:include 'include'
+      test.md:9:11:S.Word:'include' in the prose, in a block of 1.
+      test.mdx:1:1:S.Kinds:import 'import'
+      test.mdx:5:1:S.Kinds:tag 'Note'
+      test.mdx:7:1:S.Kinds:tag 'Note'
+      test.org:1:1:S.Kinds:definition 'OPTIONS'
+      test.org:5:1:S.Kinds:include '"other.org"'
+      test.rst:4:1:S.Kinds:include 'other.rst'
+      test.rst:6:1:S.Kinds:definition 'name'
+      test.rst:8:1:S.Kinds:tag 'note'
+
   - name: script-params
     about: "a `script` rule's `params` are values its script reads by name
       and does not declare: a limit, a choice of style. A configuration

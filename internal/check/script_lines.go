@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/d5/tengo/v2"
 
@@ -127,7 +128,8 @@ func byteRange(begin, end int) tengo.Object {
 //
 // `lines` is the script's own, the scope's lines, and not the count.
 func scriptBlockNames() []string {
-	names := append([]string{"spans", "blocks"}, scriptLinkNames...)
+	names := append([]string{"spans", "blocks", "sections"}, scriptLinkNames...)
+	names = append(names, scriptSkippedNames...)
 	for name := range layoutNames {
 		if !slices.Contains(scriptLineNames, name) && name != "row" && name != "cells" {
 			names = append(names, name)
@@ -136,6 +138,11 @@ func scriptBlockNames() []string {
 	slices.Sort(names)
 	return names
 }
+
+// scriptSkippedNames are what a script on the whole page passes over:
+// `comments`, each as [begin, end], `front_matter`, as [begin, end] where
+// the page has any, and `directives`, each as {kind, name, begin, end}.
+var scriptSkippedNames = []string{"comments", "front_matter", "directives"}
 
 // scriptLinkNames are the names read off the page's links.
 var scriptLinkNames = []string{"links", "anchors", "definitions"}
@@ -201,6 +208,29 @@ func scriptBlock(p *program, blk nlp.Block, set map[string]tengo.Object) {
 				blocks[i] = &tengo.ImmutableMap{Value: m}
 			}
 			set[name] = &tengo.ImmutableArray{Value: blocks}
+		case name == "sections":
+			set[name] = scriptSections(blk)
+		case name == "comments":
+			ranges := make([]tengo.Object, len(blk.Comments))
+			for i, c := range blk.Comments {
+				ranges[i] = byteRange(c[0], c[1])
+			}
+			set[name] = &tengo.ImmutableArray{Value: ranges}
+		case name == "directives":
+			list := make([]tengo.Object, len(blk.Directives))
+			for i, d := range blk.Directives {
+				list[i] = &tengo.ImmutableMap{Value: map[string]tengo.Object{
+					"kind":  &tengo.String{Value: d.Kind},
+					"name":  &tengo.String{Value: d.Name},
+					"begin": &tengo.Int{Value: int64(d.Begin)},
+					"end":   &tengo.Int{Value: int64(d.End)},
+				}}
+			}
+			set[name] = &tengo.ImmutableArray{Value: list}
+		case name == "front_matter":
+			if fm := blk.FrontMatter; fm != nil {
+				set[name] = byteRange(fm[0], fm[1])
+			}
 		case slices.Contains(scriptLinkNames, name):
 			set[name] = scriptLinks(name, blk.Links)
 		case name == "spans":
@@ -218,6 +248,71 @@ func scriptBlock(p *program, blk nlp.Block, set map[string]tengo.Object) {
 			set[name] = &tengo.Int{Value: int64(n)}
 		}
 	}
+}
+
+// scriptSections is the page by its headings, for a script on the whole
+// page: each as {level, title, begin, end, body, all}. `begin` and `end`
+// are where the heading is written, `body` is what follows it up to the
+// next heading, and `all` runs on through the headings below it. What
+// the page says before its first heading is a section of level 0.
+func scriptSections(blk nlp.Block) tengo.Object {
+	type section struct {
+		level, begin, end int
+	}
+	var found []section
+	start := 0
+	if fm := blk.FrontMatter; fm != nil {
+		start = fm[1]
+	}
+	for _, b := range blk.Blocks {
+		if level, _ := b.Counts.Get("heading_level"); level > 0 {
+			found = append(found, section{level: level, begin: b.Begin, end: b.End})
+		} else if len(found) == 0 && start >= 0 && b.Begin >= start {
+			// What comes before any heading.
+			found = append(found, section{begin: b.Begin, end: b.Begin})
+			start = -1
+		}
+	}
+
+	out := make([]tengo.Object, len(found))
+	for i, s := range found {
+		body, all := len(blk.Text), len(blk.Text)
+		if i+1 < len(found) {
+			body = found[i+1].begin
+		}
+		for _, next := range found[i+1:] {
+			if next.level <= s.level || s.level == 0 {
+				all = next.begin
+				break
+			}
+		}
+		out[i] = &tengo.ImmutableMap{Value: map[string]tengo.Object{
+			"level": &tengo.Int{Value: int64(s.level)},
+			"title": &tengo.String{Value: headingTitle(blk.Text[s.begin:s.end])},
+			"begin": &tengo.Int{Value: int64(s.begin)},
+			"end":   &tengo.Int{Value: int64(s.end)},
+			"body":  byteRange(s.end, body),
+			"all":   byteRange(s.end, all),
+		}}
+	}
+	return &tengo.ImmutableArray{Value: out}
+}
+
+// headingTitle is a heading's text, without the markers it is written
+// with: the signs before and after it, and a line that underlines it.
+func headingTitle(written string) string {
+	for line := range strings.SplitSeq(written, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.Trim(line, line[:1]) == "" && !unicode.IsLetter(rune(line[0])) && !unicode.IsDigit(rune(line[0])) {
+			continue // an underline, or an overline
+		}
+		line = strings.TrimLeft(line, "#=*")
+		if cut := strings.TrimRight(line, "#= \t"); cut != line && strings.HasSuffix(strings.TrimRight(line, "#="), " ") {
+			line = cut
+		}
+		return strings.TrimSpace(line)
+	}
+	return ""
 }
 
 // lineMatch is where a match that names a line is in the scope: the whole

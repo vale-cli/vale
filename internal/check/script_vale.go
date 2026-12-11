@@ -24,15 +24,28 @@ import (
 //     matches in a list of tokens, and pattern(p), which reads one once.
 //   - regex(p): a pattern in the syntax every other rule has, lookarounds
 //     and backreferences included.
+//   - mask(text, ranges...): text with each range written over in spaces.
+//   - sentences(text[, lang]) and words(text): the sentences and the words
+//     Vale reads a text as, each where it is.
+//   - tagged(text[, lang]): text's words, each with its part of speech.
+//   - cased(text, match[, options]): whether text is written as a
+//     `capitalization` rule would have it, and how it would be.
+//   - stats(numbers): their count, sum, mean and standard deviation.
 var valeModule = map[string]tengo.Object{
-	"width":   &tengo.UserFunction{Name: "width", Value: valeWidth},
-	"pairs":   &tengo.UserFunction{Name: "pairs", Value: valePairs},
-	"kept":    &tengo.UserFunction{Name: "kept", Value: valeKept},
-	"keep":    &tengo.UserFunction{Name: "keep", Value: valeKeep},
-	"needs":   &tengo.UserFunction{Name: "needs", Value: valeNeeds},
-	"finder":  &tengo.UserFunction{Name: "finder", Value: valeFinder},
-	"pattern": &tengo.UserFunction{Name: "pattern", Value: valePattern},
-	"regex":   &tengo.UserFunction{Name: "regex", Value: valeRegex},
+	"width":     &tengo.UserFunction{Name: "width", Value: valeWidth},
+	"pairs":     &tengo.UserFunction{Name: "pairs", Value: valePairs},
+	"kept":      &tengo.UserFunction{Name: "kept", Value: valeKept},
+	"keep":      &tengo.UserFunction{Name: "keep", Value: valeKeep},
+	"needs":     &tengo.UserFunction{Name: "needs", Value: valeNeeds},
+	"finder":    &tengo.UserFunction{Name: "finder", Value: valeFinder},
+	"pattern":   &tengo.UserFunction{Name: "pattern", Value: valePattern},
+	"regex":     &tengo.UserFunction{Name: "regex", Value: valeRegex},
+	"mask":      &tengo.UserFunction{Name: "mask", Value: valeMask},
+	"sentences": &tengo.UserFunction{Name: "sentences", Value: valeSentences},
+	"words":     &tengo.UserFunction{Name: "words", Value: valeWords},
+	"stats":     &tengo.UserFunction{Name: "stats", Value: valeStats},
+	"tagged":    &tengo.UserFunction{Name: "tagged", Value: valeTagged},
+	"cased":     &tengo.UserFunction{Name: "cased", Value: valeCased},
 }
 
 func valeWidth(args ...tengo.Object) (tengo.Object, error) {

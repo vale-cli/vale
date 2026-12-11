@@ -1141,13 +1141,55 @@ func leadingNumber(line string) int {
 	return n
 }
 
-// summary is the page's blocks for a rule on the whole page.
-func (p *placed) summary() []nlp.Placed {
+// summary is the page's blocks for a rule on the whole page. A block
+// that is nothing but comments is a `comment` there, and one that is
+// nothing but directives a `directive`.
+func (p *placed) summary(ext string) []nlp.Placed {
+	comments := p.comments(ext)
+	var directives [][2]int
+	for _, d := range p.directives(ext) {
+		directives = append(directives, [2]int{d.Begin, d.End})
+	}
 	out := make([]nlp.Placed, len(p.blocks))
 	for i, b := range p.blocks {
-		out[i] = nlp.Placed{Kind: b.kind, Begin: b.offset, End: b.offset + len(b.text), Counts: b.layout}
+		kind := b.kind
+		switch kind {
+		case "", "p", "paragraph", "text":
+			if !b.code && whollyIn(p.src, b.offset, b.offset+len(b.text), comments) {
+				kind = "comment"
+			} else if !b.code && whollyIn(p.src, b.offset, b.offset+len(b.text), directives) {
+				kind = "directive"
+			}
+		}
+		out[i] = nlp.Placed{Kind: kind, Begin: b.offset, End: b.offset + len(b.text), Counts: b.layout}
 	}
 	return out
+}
+
+// whollyIn says whether src from begin to end is ranges and the space
+// between them, and has one. ranges are in order.
+func whollyIn(src string, begin, end int, ranges [][2]int) bool {
+	at, found := begin, false
+	for i := sort.Search(len(ranges), func(k int) bool { return ranges[k][1] > begin }); i < len(ranges) && ranges[i][0] < end; i++ {
+		if strings.TrimSpace(src[at:max(at, ranges[i][0])]) != "" {
+			return false
+		}
+		at, found = max(at, ranges[i][1]), true
+	}
+	return found && strings.TrimSpace(src[min(at, end):end]) == ""
+}
+
+// comments is where the page's comments are written, outside its code.
+func (p *placed) comments(ext string) [][2]int {
+	return p.spansOf(ext, "comment")
+}
+
+// frontMatterRange is where the page's front matter is written.
+func (p *placed) frontMatterRange() *[2]int {
+	if p.frontMatter == nil {
+		return nil
+	}
+	return &[2]int{p.frontMatter.offset, p.frontMatter.offset + len(p.frontMatter.text)}
 }
 
 // lintMarkup lints each block as written.

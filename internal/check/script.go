@@ -150,7 +150,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 
 	variables := map[string]interface{}{"scope": ""}
 	for name, value := range rule.Params {
-		if name == "scope" || name == "matches" || name == "spans" || name == "blocks" || name == scriptRowsName || slices.Contains(scriptLineNames, name) {
+		if name == "scope" || name == "matches" || name == "spans" || name == "blocks" || name == "sections" || slices.Contains(scriptSkippedNames, name) || name == scriptRowsName || slices.Contains(scriptLineNames, name) {
 			return rule, core.NewE201FromTarget(
 				fmt.Sprintf("'%s' is the script's own: a parameter needs another name", name), "params", path)
 		}

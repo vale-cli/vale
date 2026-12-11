@@ -109,7 +109,7 @@ var spanForms = map[string][]spanForm{
 	".rst": {
 		form("footnote.definition", `^(\.\. \[(?:#[\w-]*|\*|\d+)\][^\n]*(?:\n[ \t]+[^\n]*)*)`),
 		form("link.definition", `^(\.\. (_[^:\n]+):[ \t]*([^\n]*))$`, "label", "url"),
-		{scope: "comment", re: regexp.MustCompile(`(?m)^(\.\.(?:[ \t]+[^_\[|\s][^\n]*)?(?:\n[ \t]+[^\n]*)*)`), keep: rstComment},
+		{scope: "comment", re: regexp.MustCompile(`(?m)^(\.\.(?:[ \t]+[^_\[|\s][^\n]*|[ \t]*$)(?:\n[ \t]+[^\n]*)*)`), keep: rstComment},
 		form("code", before+held("``")+after),
 		form("math", "(:math:`[^`\\n]*`)"),
 		form("footnote.reference", `(\[(?:#[\w-]*|\*|\d+)\]_)`),

@@ -40,6 +40,11 @@ type File struct {
 	// Placed is the page's blocks as written, once its reader has placed
 	// them, for a rule on the whole page that asks for them.
 	Placed []nlp.Placed
+	// Commented and FrontMatter are where the page's comments and its
+	// front matter are written, when a script asks for them.
+	Commented   [][2]int
+	FrontMatter *[2]int
+	Directives  []nlp.Directive
 	// Linked is the page's links, anchors and definitions as written, when
 	// a script asks for them.
 	Linked *nlp.Linked

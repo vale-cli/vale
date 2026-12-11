@@ -3,6 +3,7 @@ package check
 import (
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -355,5 +356,159 @@ for !is_array(r) { r = find(r.tokens ? r.test(toks, r.at) : r.test(toks[r.at])) 
 		if _, rerr := s.Run(nlp.Block{Text: "text for " + name}, nil, nil); rerr == nil {
 			t.Errorf("%s was allowed", name)
 		}
+	}
+}
+
+// scriptFinds is the matches a script makes of text, each as its text and place.
+func scriptFinds(t *testing.T, script, text string) string {
+	t.Helper()
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "T.yml"), "vale := import(\"vale\")\n"+script+"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alerts, err := s.Run(nlp.Block{Text: text}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range alerts {
+		got = append(got, a.Match+"@"+strconv.Itoa(a.Span[0]))
+	}
+	return strings.Join(got, ",")
+}
+
+// A masked text is as long as it was, with its lines where they were.
+func TestValeMask(t *testing.T) {
+	text := "---\nt: é\n---\nword `code` word\n"
+	for name, c := range map[string]struct{ call, want string }{
+		"a range and a list":  {`vale.mask(scope, [0, 13], [{begin: 19, end: 25}])`, "   \n     \n   \nword        word\n"}, //nolint:dupword // the text that is left
+		"undefined, and none": {`vale.mask(scope, undefined, [])`, text},
+		"past the end":        {`vale.mask(scope, [30, 99])`, text[:30] + "\n"},
+	} {
+		got := scriptFinds(t, "m := "+c.call+"\nmatches := m == "+strconv.Quote(c.want)+" ? [] : [{begin: 0, end: 1}]", text)
+		if got != "" {
+			t.Errorf("%s: masked wrongly", name)
+		}
+	}
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "E.yml"), "vale := import(\"vale\")\nmatches := []\nvale.mask(scope, [1])\n")
+	if err == nil {
+		_, err = s.Run(nlp.Block{Text: "text"}, nil, nil)
+	}
+	if err == nil {
+		t.Error("a range of one number was allowed")
+	}
+}
+
+// Sentences and words are Vale's own, each where it is written.
+func TestValeSentencesAndWords(t *testing.T) {
+	each := `matches := []
+for v in %s { matches = append(matches, {begin: v.begin, end: v.end}) }`
+	for name, c := range map[string]struct{ call, text, want string }{
+		"an abbreviation ends no sentence": {
+			"vale.sentences(scope)", "Dr. Smith left at 3 p.m. today. He is back!",
+			"Dr. Smith left at 3 p.m. today.@0,He is back!@32",
+		},
+		"a language named": {
+			`vale.sentences(scope, "en")`, "One. Two.", "One.@0,Two.@5",
+		},
+		"words, with no punctuation": {
+			"vale.words(scope)", "It can't (really) be e.g. so.",
+			"It@0,can't@3,really@10,be@18,e.g.@21,so@26",
+		},
+		"a word with a curly quote": {
+			"vale.words(scope)", "é isn’t here", "é@0,isn’t@3,here@11",
+		},
+	} {
+		if got := scriptFinds(t, strings.Replace(each, "%s", c.call, 1), c.text); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestValeStats(t *testing.T) {
+	got := scriptFinds(t, `s := vale.stats([2, 4, 4, 4, 5, 5, 7, 9])
+none := vale.stats([])
+ok := s.n == 8 && s.sum == 40.0 && s.mean == 5.0 && s.sd == 2.0 && s.min == 2.0 && s.max == 9.0 && none.n == 0 && none.mean == 0.0
+matches := ok ? [] : [{begin: 0, end: 1}]`, "text")
+	if got != "" {
+		t.Error("stats are wrong")
+	}
+}
+
+// A delimiter that opens and closes with the same line pairs with itself.
+func TestValePairsOfOneDelimiter(t *testing.T) {
+	got := scriptFinds(t, "matches := []\nfor m in vale.pairs(scope, `(?m)^----$`, `(?m)^----$`) { matches = append(matches, {begin: m.begin, end: m.end}) }",
+		"----\na\n----\n\n----\nb\n")
+	if got != "----@13" {
+		t.Errorf("unpaired = %q", got)
+	}
+}
+
+// A script reads each word's part of speech, as a `sequence` rule does.
+func TestValeTagged(t *testing.T) {
+	got := scriptFinds(t, `matches := []
+toks := vale.tagged(scope)
+for i := 0; i + 1 < len(toks); i++ {
+  if toks[i].text == "was" && toks[i+1].tag == "VBN" {
+    matches = append(matches, {begin: toks[i].begin, end: toks[i+1].end})
+  }
+}`, "Café: the file was written quickly. It was late.")
+	if got != "was written@16" {
+		t.Errorf("tagged = %q", got)
+	}
+
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "E.yml"), "vale := import(\"vale\")\nmatches := []\nvale.tagged(scope, \"zz\")\n")
+	if err == nil {
+		_, err = s.Run(nlp.Block{Text: "text"}, nil, nil)
+	}
+	if err == nil || !strings.Contains(err.Error(), "tagged") {
+		t.Errorf("a language with no model: %v", err)
+	}
+}
+
+func TestHeadingTitle(t *testing.T) {
+	for written, want := range map[string]string{
+		"## Two `code`":       "Two `code`",
+		"# One ##":            "One",
+		"Three\n-----":        "Three",
+		"=====\nTitle\n=====": "Title",
+		"== First":            "First",
+		"# C#":                "C#",
+		"***":                 "",
+	} {
+		if got := headingTitle(written); got != want {
+			t.Errorf("headingTitle(%q) = %q, want %q", written, got, want)
+		}
+	}
+}
+
+// A script asks what a `capitalization` rule would of a text.
+func TestValeCased(t *testing.T) {
+	for name, c := range map[string]struct{ call, want string }{
+		"title case":               {"vale.cased(scope, \"$title\")", "false:Getting Started With the API"},
+		"Chicago's":                {"vale.cased(scope, \"$title\", {style: \"Chicago\", threshold: 1.0})", "false:Getting Started with the API"},
+		"four words of five pass":  {"vale.cased(scope, \"$title\", {style: \"Chicago\"})", "true:Getting Started with the API"},
+		"sentence case":            {"vale.cased(scope, \"$sentence\")", "true:Getting started with the API"},
+		"an exception":             {"vale.cased(\"Using vale Studio\", \"$title\", {exceptions: [\"vale\"]}).ok", "true"},
+		"a pattern has no form":    {"vale.cased(scope, \"^[A-Z]\")", "true:"},
+		"lowercase, and it is not": {"vale.cased(scope, \"$lower\")", "false:getting started with the api"},
+	} {
+		got := scriptFinds(t, `c := `+c.call+`
+r := is_bool(c) ? string(c) : string(c.ok) + ":" + (is_undefined(c.want) ? "" : c.want)
+matches := r == `+strconv.Quote(c.want)+` ? [] : [{begin: 0, end: 1}]`, "Getting started with the API")
+		if got != "" {
+			t.Errorf("%s: not %q", name, c.want)
+		}
+	}
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "E.yml"), "vale := import(\"vale\")\nmatches := []\nvale.cased(scope, \"$title\", {vocab: true})\n")
+	if err == nil {
+		_, err = s.Run(nlp.Block{Text: "text"}, nil, nil)
+	}
+	if err == nil || !strings.Contains(err.Error(), "no option") {
+		t.Errorf("an unknown option: %v", err)
 	}
 }

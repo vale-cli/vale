@@ -66,6 +66,12 @@ type Block struct {
 	// Blocks is the page's blocks as written, on the block that is the
 	// whole page, when a rule asks for them.
 	Blocks []Placed
+	// Comments is where the page's comments are written, and FrontMatter
+	// where its front matter is, on the block that is the whole page, when
+	// a script asks for them.
+	Comments    [][2]int
+	FrontMatter *[2]int
+	Directives  []Directive
 	// Links is the page's links, anchors and definitions as written, on
 	// the block that is the whole page, when a script asks for them.
 	Links *Linked
@@ -87,6 +93,14 @@ type Placed struct {
 	Kind       string
 	Begin, End int
 	Counts     *Layout
+}
+
+// A Directive is a line the page's toolchain reads and its reader does
+// not: an `include`, a `conditional`, a `definition`, an `import` or a
+// `tag`, with the name it gives where it has one.
+type Directive struct {
+	Kind, Name string
+	Begin, End int
 }
 
 // Linked is a page's links, anchors and definitions, each where the page
