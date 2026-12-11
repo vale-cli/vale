@@ -162,6 +162,9 @@ type CLIFlags struct {
 	Counts        bool
 	Cache         bool
 	Coverage      bool
+	Checks        string
+	Sample        string
+	Baseline      string
 	Local         bool
 	NoExit        bool
 	NoColor       bool

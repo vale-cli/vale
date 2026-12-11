@@ -3,12 +3,16 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"syscall/js"
 
 	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/lint"
+	"github.com/vale-cli/vale/v3/internal/mcp"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
 
@@ -126,6 +130,103 @@ func ValeListFS(_ js.Value, _ []js.Value) interface{} {
 		out[i] = p
 	}
 	return map[string]interface{}{"paths": out}
+}
+
+// ValeAudit(checks, root, sample, format) audits the styles in the in-memory
+// filesystem, as the MCP server's audit_style does. `checks` is an optional
+// array of the kinds to run: "performance", "correctness", "upgrade". `root`
+// is an optional directory to audit in place of everything. `sample` is
+// optional text to time each rule over, read as `format` (md by default).
+// On success the result is `{ result: <JSON> }`, with `findings`, `count`,
+// `rulesAudited`, and `measured` when there was a sample.
+func ValeAudit(_ js.Value, args []js.Value) interface{} {
+	var out interface{}
+	func() {
+		// A style under audit is someone's work in progress: one that
+		// breaks the engine is an answer, not the end of the page.
+		defer func() {
+			if p := recover(); p != nil {
+				out = errResult(fmt.Sprint(p))
+			}
+		}()
+		out = audit(args)
+	}()
+	return out
+}
+
+// ValeCompare(before, after, sample, format) times the styles under two
+// directories of the in-memory filesystem over a sample and pairs their
+// rules: each one's time, alerts, and lines in both. On success the result
+// is `{ result: <JSON> }`.
+func ValeCompare(_ js.Value, args []js.Value) interface{} {
+	if len(args) < 3 {
+		return errResult("ValeCompare(before, after, sample, format) requires 3 arguments")
+	}
+	var out interface{}
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				out = errResult(fmt.Sprint(p))
+			}
+		}()
+		format := "md"
+		if len(args) > 3 && args[3].String() != "" {
+			format = args[3].String()
+		}
+		c, err := mcp.CompareFiles(under(args[0].String()), under(args[1].String()), args[2].String(), format)
+		if err != nil {
+			out = errResult(err.Error())
+			return
+		}
+		b, _ := json.Marshal(c)
+		out = map[string]interface{}{"result": string(b)}
+	}()
+	return out
+}
+
+// under returns the files below a directory of the in-memory filesystem,
+// keyed from it.
+func under(root string) map[string]string {
+	root = "/" + strings.Trim(root, "/") + "/"
+	files := map[string]string{}
+	for _, p := range memFS.List() {
+		if !strings.HasPrefix(p, root) {
+			continue
+		}
+		if b, err := memFS.ReadFile(p); err == nil {
+			files[strings.TrimPrefix(p, root)] = string(b)
+		}
+	}
+	return files
+}
+
+func audit(args []js.Value) interface{} {
+	var checks []string
+	if len(args) > 0 && args[0].Type() == js.TypeObject {
+		for i := 0; i < args[0].Length(); i++ {
+			checks = append(checks, args[0].Index(i).String())
+		}
+	}
+	root := ""
+	if len(args) > 1 && args[1].Type() == js.TypeString {
+		root = args[1].String()
+	}
+	files := under(root)
+	result := mcp.AuditFiles(files, checks)
+	if len(args) > 2 && args[2].Type() == js.TypeString && args[2].String() != "" {
+		format := "md"
+		if len(args) > 3 && args[3].Type() == js.TypeString && args[3].String() != "" {
+			format = args[3].String()
+		}
+		if merr := mcp.MeasureFiles(result, files, args[2].String(), format); merr != nil {
+			return errResult(merr.Error())
+		}
+	}
+	out, err := json.Marshal(result)
+	if err != nil {
+		return errResult(err.Error())
+	}
+	return map[string]interface{}{"result": string(out)}
 }
 
 // ValeSuggest(alertJSON, configINI) returns the fix suggestions for a
@@ -317,6 +418,8 @@ func main() {
 	g.Set("ValeResolveConfig", js.FuncOf(ValeResolveConfig))
 	g.Set("ValeTransform", js.FuncOf(ValeTransform))
 	g.Set("ValeSuggest", js.FuncOf(ValeSuggest))
+	g.Set("ValeAudit", js.FuncOf(ValeAudit))
+	g.Set("ValeCompare", js.FuncOf(ValeCompare))
 	g.Set("ValeAddFile", js.FuncOf(ValeAddFile))
 	g.Set("ValeAddPackage", js.FuncOf(ValeAddPackage))
 	g.Set("ValeResetFS", js.FuncOf(ValeResetFS))

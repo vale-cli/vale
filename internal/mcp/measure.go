@@ -42,7 +42,9 @@ type measuredResult struct {
 	Rules          []measuredRule `json:"rules"`
 	Measured       int            `json:"measured"`
 	Idle           int            `json:"idle,omitempty"`
-	Note           string         `json:"note"`
+	// FixableMs is the time of the rules an upgrade finding would speed up.
+	FixableMs float64 `json:"fixableMs,omitempty"`
+	Note      string  `json:"note"`
 }
 
 // measureRuns is how many times each measurement repeats; the median is kept.

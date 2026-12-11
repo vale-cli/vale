@@ -23,6 +23,8 @@ type ProcessedFile struct {
 type Data struct {
 	Files       []ProcessedFile
 	LintedTotal int
+	// Errors, Warnings and Suggestions count the run's alerts by level.
+	Errors, Warnings, Suggestions int
 }
 
 // PrintCustomAlerts formats the given alerts using a user-defined template.
@@ -51,15 +53,25 @@ func PrintCustomAlerts(linted []*core.File, cfg *core.Config) (bool, error) {
 	}
 
 	formatted := []ProcessedFile{}
+	data := Data{LintedTotal: len(linted)}
 	for _, f := range linted {
 		if len(f.Alerts) == 0 {
 			continue
 		}
+		failed := false
 		for _, a := range f.SortedAlerts() {
-			if a.Severity == "error" {
-				alertCount++
-				break
+			switch a.Severity {
+			case "error":
+				data.Errors++
+				failed = true
+			case "warning":
+				data.Warnings++
+			default:
+				data.Suggestions++
 			}
+		}
+		if failed {
+			alertCount++
 		}
 		formatted = append(formatted, ProcessedFile{
 			Path:   f.Path,
@@ -67,8 +79,6 @@ func PrintCustomAlerts(linted []*core.File, cfg *core.Config) (bool, error) {
 		})
 	}
 
-	return alertCount != 0, t.Execute(os.Stdout, Data{
-		Files:       formatted,
-		LintedTotal: len(linted),
-	})
+	data.Files = formatted
+	return alertCount != 0, t.Execute(os.Stdout, data)
 }

@@ -44,6 +44,12 @@ func init() {
 		"With `vale fix`: write every unambiguous fix back to disk.")
 	pflag.BoolVar(&Flags.Coverage, "coverage", false,
 		"With `vale test`: fail when a rule produced no alert in any case.")
+	pflag.StringVar(&Flags.Checks, "checks", "",
+		"With `vale audit`: the kinds to report (--checks=upgrade,correctness).")
+	pflag.StringVar(&Flags.Sample, "sample", "",
+		"With `vale audit`: a document to time each rule over.")
+	pflag.StringVar(&Flags.Baseline, "baseline", "",
+		"With `vale audit --sample`: an earlier copy of the style to compare with.")
 	pflag.BoolVar(&Flags.Simple, "ignore-syntax", false, "Lint all files line-by-line.")
 	pflag.BoolVarP(&Flags.Version, "version", "v", false, "Print the current version.")
 	pflag.BoolVarP(&Flags.Help, "help", "h", false, "Print this help message.")

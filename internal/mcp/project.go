@@ -334,3 +334,15 @@ func (s *Server) style(name string) (map[string]string, error) {
 	}
 	return files, nil
 }
+
+// shared returns the scripts and output templates under the StylesPath's
+// config directory, which belong to every style.
+func (s *Server) shared() map[string]string {
+	out := map[string]string{}
+	for path, src := range s.assets {
+		if strings.HasPrefix(path, stylesRoot+"/config/scripts/") || strings.HasPrefix(path, stylesRoot+"/config/templates/") {
+			out[path] = src
+		}
+	}
+	return out
+}

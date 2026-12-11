@@ -26,7 +26,7 @@ go.run(instance);
 const min = process.argv[4] === "min";
 await new Promise((r) => setTimeout(r, 50));
 
-for (const name of ["ValeLint", "ValeSuggest", "ValeTransform", "ValeAddFile", "ValeAddPackage", "ValeResetFS", "ValeListFS"]) {
+for (const name of ["ValeLint", "ValeSuggest", "ValeAudit", "ValeCompare", "ValeTransform", "ValeAddFile", "ValeAddPackage", "ValeResetFS", "ValeListFS"]) {
   assert.equal(typeof globalThis[name], "function", `${name} is installed`);
 }
 
@@ -162,6 +162,38 @@ if (min) {
 
 ValeResetFS();
 assert.deepEqual(ValeListFS().paths, []);
+
+// A package is audited where it stands: a script that walks lines itself is
+// told what replaced that, and a token that can never fire is found too.
+ValeAddFile("/styles/Other/W.yml", "extends: existence\nmessage: \"'%s'\"\ntokens:\n  - very\n");
+ValeAddFile("/Pkg/meta.json", '{"vale_version": ">=3.0.0"}');
+ValeAddFile("/Pkg/styles/T/Lines.yml", 'extends: script\nmessage: "Line"\nscope: raw\nscript: |\n  text := import("text")\n  matches := []\n  for line in text.split(scope, "\\n") {\n    matches = append(matches, {begin: 0, end: 1})\n  }\n');
+ValeAddFile("/Pkg/styles/T/Range.yml", "extends: existence\nmessage: \"'%s'\"\ntokens:\n  - '[A-z]+ly'\n");
+out = ValeAudit(["upgrade", "correctness"], "/Pkg");
+assert.equal(out.error, undefined, out.error);
+const audit = JSON.parse(out.result);
+assert.equal(audit.rulesAudited, 2);
+assert.deepEqual(audit.findings.map((f) => [f.rule, f.check, f.since ?? "", f.raisesFloor ?? false]), [
+  ["T.Range", "straddling-range", "", false],
+  ["meta.json", "no-fallback", "3.23.0", true],
+  ["T.Lines", "own-lines", "3.30.0", true],
+  ["", "no-tests", "3.24.0", true],
+]);
+assert.match(audit.findings[2].link, /^https:\/\/docs\.vale\.sh\/checks\/script#/);
+assert.deepEqual(audit.vale.byVersion.map((v) => [v.version, v.fixes, v.rules]), [["3.30.0", 1, 1], ["3.24.0", 1, 2], ["3.23.0", 1, 0]]);
+delete audit.vale.byVersion;
+assert.deepEqual(audit.vale, { declared: ">=3.0.0", upgradesNeed: "3.30.0", withinFloor: 0, raiseFloor: 3 });
+out = ValeAudit(["performance"], "/Pkg", "Really nicely done.\n", "md");
+assert.equal(out.error, undefined, out.error);
+const measured = JSON.parse(out.result).measured;
+assert.deepEqual(measured.rules.map((r) => [r.rule, r.alerts]).sort(), [["T.Lines", 1], ["T.Range", 2]]);
+// Two versions of a style are compared over one sample.
+ValeAddFile("/Was/styles/T/Range.yml", "extends: existence\nmessage: \"'%s'\"\ntokens:\n  - '[A-z]+ly'\n  - done\n");
+out = ValeCompare("/Was", "/Pkg", "Really nicely done.\n", "md");
+assert.equal(out.error, undefined, out.error);
+const compared = JSON.parse(out.result);
+assert.deepEqual(compared.rules.map((r) => [r.rule, r.beforeAlerts, r.afterAlerts, r.sameAlerts, r.beforeLines, r.afterLines]), [["T.Range", 3, 2, false, 5, 4]]);
+ValeResetFS();
 
 console.log("ok");
 process.exit(0);

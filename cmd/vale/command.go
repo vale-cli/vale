@@ -108,6 +108,22 @@ var commands = map[string]command{
 			"produce an alert in at least one case. A rule that matches nothing\n" +
 			"passes its cases silently, and this is what tells you.",
 	},
+	"audit": {
+		Run:     runAudit,
+		Summary: "Audit a style for defects, cost, and what a newer Vale does for it.",
+		Usage:   "audit [path...]",
+		Detail: "Reads each path as a style or a package, or the StylesPath when\n" +
+			"none is given, and lints nothing. Reports the rules that don't match\n" +
+			"what they mean to, what the style costs to run, and the work in it\n" +
+			"that Vale has since taken over, with the release each replacement\n" +
+			"arrived in.\n\n" +
+			"With --checks, only those kinds: upgrade, correctness, performance.\n" +
+			"With --sample, each rule is also timed over that document, and\n" +
+			"with --baseline, against an earlier copy of the style: each\n" +
+			"rule's time and alerts before and after.\n" +
+			"With --output=JSON, the findings as the MCP server's audit_style\n" +
+			"gives them. The exit code is 0 whatever is found.",
+	},
 
 	"mcp": {
 		Run:     runMCP,

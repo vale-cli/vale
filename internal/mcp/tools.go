@@ -258,6 +258,7 @@ func toolDefs() []tool {
 			"Run two versions of a rule over documents in the project and report which alerts the change adds and removes, per file. test_rule proves a rule behaves on cases you thought of; this catches the alert that vanishes from a file you didn't. " +
 				"Give each version as YAML (`old_rule`, `new_rule`) or as a file (`old_path`, `new_path`); leave one side out to measure adding or deleting the rule. The usual call is `old_path` for the rule on disk and `new_rule` for the change you are about to make. " +
 				"`coverage` says whether the documents touch what changed: \"unexercised\" means a no-change result proves nothing. " +
+				"`beforeMs` and `afterMs` are what each version took over the documents, so a change made for speed can be seen to be faster with the same alerts. " +
 				"Alert `span` is [start, end], 1-indexed and inclusive.",
 			obj{"type": "object", "properties": obj{
 				"old_rule": strProp("the rule's YAML before the change"),
@@ -309,10 +310,10 @@ func toolDefs() []tool {
 		},
 		{
 			"audit_style",
-			"Audit a style on the project's StylesPath for defects that compiling doesn't catch. Correctness: character-class ranges that straddle the alphabets (`[A-z]`), non-capturing groups with no alternation and no quantifier (usually a dropped `?`), unanchored `raw` entries with no literal text, patterns left unbounded by `nonword: true`, whitespace runs that span a blank line, and tokens that can never fire because an earlier token in the same list already matches everywhere they would (confirmed against the engine). Performance: `sequence` rules that force tagging, dictionary loads, backtracking-prone patterns, oversized lists, rules with no scope, and what the style costs to compile. A rule that can't be read is reported too. Pass `sample` to also measure each rule's time over a document.",
+			"Audit a style on the project's StylesPath for defects that compiling doesn't catch. Correctness: character-class ranges that straddle the alphabets (`[A-z]`), non-capturing groups with no alternation and no quantifier (usually a dropped `?`), unanchored `raw` entries with no literal text, patterns left unbounded by `nonword: true`, whitespace runs that span a blank line, and tokens that can never fire because an earlier token in the same list already matches everywhere they would (confirmed against the engine). Performance: `sequence` rules that force tagging, dictionary loads, backtracking-prone patterns, oversized lists, rules with no scope, and what the style costs to compile. Upgrade: a script or an output template doing by hand what Vale has since learned to do, a script a `metric` rule replaces, a script that rebuilds on every block what `setup` builds once or compiles a pattern on each turn of a loop, rules that each split the same block, rules with no test case, and a meta.json whose `vale_version` is missing, below what the rules use, or without earlier releases to fall back to. Each gives the release its fix arrived in as `since` and its documentation as `link`. Against the `vale_version` the style declares, a finding whose fix needs a newer Vale has `raisesFloor`, and `vale` counts both kinds: make the fixes within the floor freely, and ask before raising it. An upgrade is read from a rule's source, so check it against what the rule does before changing it. A rule that can't be read is reported too. Pass `sample` to also measure each rule's time over a document.",
 			obj{"type": "object", "properties": obj{
 				"style":  strProp("the style's name: a directory on the StylesPath, e.g. Acme"),
-				"checks": listProp("which kinds to run: \"performance\", \"correctness\". Omit for both."),
+				"checks": listProp("which kinds to run: \"performance\", \"correctness\", \"upgrade\". Omit for all."),
 				"sample": obj{"type": "object", "description": "a document to measure the style over: {path}, or {text, format}. Reports the compile floor and each rule's time and alerts per ms, slowest first.",
 					"properties": obj{
 						"path":   strProp("a document in the project"),
@@ -341,9 +342,17 @@ func toolDefs() []tool {
 				if ini := s.projectINI(); ini != "" {
 					files[".vale.ini"] = ini
 				}
+				// Scripts and templates live beside the styles, under config.
+				shared := s.shared()
+				for path, src := range shared {
+					files[path] = src
+				}
 				findings := auditStyle(fs, files, p.Checks)
+				result := auditResult(files, findings)
 				delete(files, ".vale.ini")
-				result := obj{"findings": findings, "count": len(findings), "rulesAudited": len(audited)}
+				for path := range shared {
+					delete(files, path)
+				}
 
 				text, format := p.Sample.Text, p.Sample.Format
 				if p.Sample.Path != "" {
@@ -357,7 +366,7 @@ func toolDefs() []tool {
 					if merr != nil {
 						return "", merr
 					}
-					result["measured"] = m
+					withCost(result, m)
 				}
 				return jsonString(result), nil
 			},

@@ -31,14 +31,26 @@ const (
 
 // auditFinding is one concern about one rule.
 type auditFinding struct {
-	Rule    string `json:"rule"`
-	Extends string `json:"extends"`
-	Kind    string `json:"kind"` // performance | correctness | audit
+	Rule string `json:"rule"`
+	// Rules names every rule a finding that covers several is about.
+	Rules   []string `json:"rules,omitempty"`
+	Extends string   `json:"extends"`
+	Kind    string   `json:"kind"` // performance | correctness | upgrade | audit
 
 	// Check names the correctness smell (correctness findings only); CostClass
 	// names the cost model's class (performance and audit findings only).
 	Check     string `json:"check,omitempty"`
 	CostClass string `json:"costClass,omitempty"` // unreadable | inherent | compile | pattern | scope
+
+	// Since is the Vale release an upgrade finding's fix arrived in, Link is
+	// where the fix is documented, and Raises says the fix needs a newer
+	// Vale than the package declares.
+	Since  string `json:"since,omitempty"`
+	Link   string `json:"link,omitempty"`
+	Raises bool   `json:"raisesFloor,omitempty"`
+
+	// CostMs is what the finding's rules took over a sample, when there was one.
+	CostMs float64 `json:"costMs,omitempty"`
 
 	Reason string `json:"reason"`
 	Fix    string `json:"fix"`
@@ -64,6 +76,14 @@ func findingRank(f auditFinding) int {
 		return 3
 	case f.CostClass == "pattern":
 		return 4
+	case f.Kind == kindUpgrade && f.Extends == "package":
+		return 6
+	case f.Kind == kindUpgrade && f.Extends == "test":
+		return 9
+	case f.Kind == kindUpgrade && !f.Raises:
+		return 7
+	case f.Kind == kindUpgrade:
+		return 8
 	default:
 		return 5
 	}
@@ -95,8 +115,30 @@ type ruleShape struct {
 	Match   string            `yaml:"match"`
 	First   string            `yaml:"first"`
 	Second  string            `yaml:"second"`
-	Swap    map[string]string `yaml:"swap"`
+	Swap    pairs             `yaml:"swap"`
 	Either  map[string]string `yaml:"either"`
+}
+
+// pairs is a `swap` table. Vale reads it as a map or, where the order of the
+// entries matters, as a list of one-entry maps.
+type pairs map[string]string
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (p *pairs) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	out := map[string]string{}
+	if err := unmarshal(&out); err != nil {
+		var list []map[string]string
+		if lerr := unmarshal(&list); lerr != nil {
+			return err
+		}
+		for _, entry := range list {
+			for k, v := range entry {
+				out[k] = v
+			}
+		}
+	}
+	*p = out
+	return nil
 }
 
 var ruleFileRe = regexp.MustCompile(`(?i)\.ya?ml$`)
@@ -162,6 +204,30 @@ func collapseNoScope(findings []auditFinding) []auditFinding {
 	})
 }
 
+// collapseInherent folds a cost that many rules pay for the same reason, such
+// as being a script, into one finding that names them.
+func collapseInherent(findings []auditFinding) []auditFinding {
+	by := map[string][]string{}
+	for _, f := range findings {
+		if f.CostClass == "inherent" {
+			by[f.Reason] = append(by[f.Reason], f.Rule)
+		}
+	}
+	out := findings[:0:0]
+	for _, f := range findings {
+		rules := by[f.Reason]
+		switch {
+		case f.CostClass != "inherent" || len(rules) <= maxAlone:
+			out = append(out, f)
+		case rules[0] == f.Rule:
+			f.Rule, f.Rules = "", rules
+			f.Reason = fmt.Sprintf("%d rules: each %s", len(rules), f.Reason)
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // wantedChecks resolves the `checks` argument. An empty or absent list means
 // every kind — the audit's job is to be complete unless told otherwise.
 func wantedChecks(checks []string) map[string]bool {
@@ -174,6 +240,7 @@ func wantedChecks(checks []string) map[string]bool {
 	if len(want) == 0 {
 		want[kindPerformance] = true
 		want[kindCorrectness] = true
+		want[kindUpgrade] = true
 	}
 	// An unreadable rule is always reported: silence about a rule nobody could
 	// parse is the failure this audit already made once.
@@ -199,7 +266,12 @@ func auditStyle(fs *system.MemFS, files map[string]string, checks []string) []au
 		findings = append(findings, crossRuleFindings(fs, files)...)
 	}
 
+	if want[kindUpgrade] {
+		findings = append(findings, upgradeFindings(files)...)
+	}
+
 	findings = collapseNoScope(findings)
+	findings = collapseInherent(findings)
 
 	sort.SliceStable(findings, func(i, j int) bool {
 		if ri, rj := findingRank(findings[i]), findingRank(findings[j]); ri != rj {

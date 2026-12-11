@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/pterm/pterm"
 
@@ -24,6 +25,9 @@ func progressError(context string, err error, p *pterm.ProgressbarPrinter) error
 }
 
 func pluralize(s string, n int) string {
+	if n != 1 && strings.HasSuffix(s, "x") {
+		return s + "es"
+	}
 	if n != 1 {
 		return s + "s"
 	}

@@ -18,6 +18,41 @@ cases:
       test.md:44:5:vale.Annotations:suggestion:'TODO' left in text
       test.md:46:3:vale.Annotations:suggestion:'TODO' left in text
 
+  - name: output-counts
+    about: "a template reads the run's `Errors`, `Warnings` and `Suggestions` beside its `LintedTotal`, with no counting of its own."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = S
+      styles/S/Quote.yml: |
+        extends: existence
+        message: Don't write "%s" in <code> & prose.
+        level: error
+        link: https://example.com/quote
+        tokens:
+          - foo
+      styles/S/Soft.yml: |
+        extends: existence
+        message: Consider another word for '%s'.
+        level: warning
+        tokens:
+          - bar
+      styles/config/templates/counts.tmpl: |
+        {{ .Errors }} errors, {{ .Warnings }} warnings and {{ .Suggestions }} suggestions in {{ len .Files }} of {{ .LintedTotal }} files.
+      a.md: |
+        A foo and a foo.
+
+        Then bar.
+      b.md: |
+        Nothing here.
+    args: --output=counts.tmpl a.md b.md
+    exit: 1
+    want: |
+      2 errors, 1 warnings and 0 suggestions in 1 of 2 files.
+
   - name: file-and-dir
     args: test.json subdir1
     exit: 0
@@ -643,3 +678,60 @@ cases:
     exit: 1
     want: |
       test.md:3:3:Vale.Spelling:Did you really mean 'mispeling'?
+
+  - name: audit-package
+    about: "`vale audit` reads a package where it stands: a floor under what its rules use, a script doing what Vale now does, and a rule with no case."
+    files:
+      Pkg/meta.json: |
+        {"vale_version": ">=3.30.0", "feed": "https://example.com/releases.atom"}
+      Pkg/styles/S/Sentences.yml: |
+        extends: script
+        message: "A long sentence."
+        scope: raw
+        script: |
+          vale := import("vale")
+          matches := []
+          for s in vale.sentences(scope) {
+            if len(s.text) > 200 { matches = append(matches, {begin: s.begin, end: s.end}) }
+          }
+        tests:
+          - name: a short one passes
+            input: Short.
+            want: ''
+      Pkg/styles/S/Lines.yml: |
+        extends: script
+        message: "A trailing space."
+        scope: raw
+        script: |
+          text := import("text")
+          matches := []
+          for line in text.split(scope, "\n") {
+            if text.has_suffix(line, " ") { matches = append(matches, {begin: 0, end: 1}) }
+          }
+    args: audit --checks=upgrade Pkg
+    exit: 0
+    want: |
+      Upgrades
+
+        meta.json  floor-too-low  Vale >= 3.32.0  raises the floor
+          declares `>=3.30.0`, and uses `vale.regex`, `vale.mask`, or another of the `vale` module's prose helpers, which needs Vale 3.32.0
+          fix: raise `vale_version` to `>=3.32.0`
+          https://docs.vale.sh/keys/packages#the-version-vale-supports
+          in: S.Sentences
+
+        S.Lines  own-lines  Vale >= 3.30.0
+          splits the scope into lines itself
+          fix: read `lines`, which Vale has already split, and `line_starts` for where each one begins
+          https://docs.vale.sh/checks/script#the-page-as-written
+
+        1 rule  no-tests  Vale >= 3.24.0
+          1 of 2 rules have no test case, so a rule that stops matching after a change does so silently
+          fix: list cases under each rule's `tests`, or in a `.test.yml` beside it, and run `vale test --coverage`
+          https://docs.vale.sh/topics/testing
+          in: S.Lines
+
+      2 rules, 3 findings: 3 upgrades.
+      Vale 3.32.0: 1 fix.
+      Vale 3.30.0: 1 fix for 1 rule.
+      Vale 3.24.0: 1 fix for 1 rule.
+      The package declares Vale >=3.30.0; the upgrades need Vale >= 3.32.0.

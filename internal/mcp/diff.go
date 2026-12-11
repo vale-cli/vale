@@ -70,6 +70,11 @@ type ruleDiff struct {
 	Truncated     bool       `json:"truncated,omitempty"`
 	Files         []fileDiff `json:"files,omitempty"`
 	Summary       string     `json:"summary"`
+
+	// BeforeMs and AfterMs are what each version took to load and lint the
+	// documents, once: a guide to which is faster, not a benchmark.
+	BeforeMs float64 `json:"beforeMs"`
+	AfterMs  float64 `json:"afterMs"`
 }
 
 // alertsFor lints every corpus document against one rule alone. An empty rule
@@ -163,16 +168,20 @@ func lintCorpus(cfg *core.Config, corpus map[string]string) (map[string][]diffAl
 }
 
 func diffRule(fs *system.MemFS, oldRule, newRule string, corpus map[string]string) (ruleDiff, error) {
+	start := system.Clock()
 	before, err := alertsFor(fs, oldRule, corpus)
 	if err != nil {
 		return ruleDiff{}, fmt.Errorf("old_rule: %w", err)
 	}
+	beforeMs := round(float64((system.Clock() - start).Microseconds()) / 1000)
 	// The same rule twice finds the same alerts.
-	after := before
+	after, afterMs := before, beforeMs
 	if newRule != oldRule {
+		start = system.Clock()
 		if after, err = alertsFor(fs, newRule, corpus); err != nil {
 			return ruleDiff{}, fmt.Errorf("new_rule: %w", err)
 		}
+		afterMs = round(float64((system.Clock() - start).Microseconds()) / 1000)
 	}
 
 	paths := make([]string, 0, len(corpus))
@@ -181,7 +190,7 @@ func diffRule(fs *system.MemFS, oldRule, newRule string, corpus map[string]strin
 	}
 	sort.Strings(paths)
 
-	result := ruleDiff{FilesScanned: len(corpus)}
+	result := ruleDiff{FilesScanned: len(corpus), BeforeMs: beforeMs, AfterMs: afterMs}
 	listed := 0
 
 	for _, path := range paths {
