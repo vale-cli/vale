@@ -2,8 +2,10 @@ package mcp
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
+	"github.com/vale-cli/vale/v3/internal/regex"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
 
@@ -27,6 +29,7 @@ const (
 	checkOverlappingRules = "overlapping-rules"
 	checkUnboundedNonword = "unbounded-nonword"
 	checkCrossBlockGap    = "cross-block-gap"
+	checkMisspelledText   = "misspelled-text"
 )
 
 // correctnessFindings runs every correctness check over one rule.
@@ -35,7 +38,7 @@ const (
 // the cost model uses ("one flag per rule is enough"). A rule with five broken
 // month names is one problem to fix, not five, and five findings about one
 // tokens line reads as noise.
-func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape) []auditFinding {
+func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, accept lexicon) []auditFinding {
 	var out []auditFinding
 	add := func(check, reason, fix string) {
 		out = append(out, auditFinding{
@@ -85,25 +88,14 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape) []a
 			"if the enclosed text was meant to be optional, add `?` after the group; otherwise drop the parentheses")
 	}
 
-	// Breadth of `raw` is judged only for raw entries: a token list is already
-	// word-bounded by the engine, so the same pattern there is not equivalent.
-	var broad []string
-	for _, raw := range r.Raw {
-		if raw = strings.TrimSpace(raw); raw == "" || strings.HasPrefix(raw, "$") {
-			continue
-		}
-		// An anchored entry is bounded by position even with no literal text of
-		// its own -- `^[a-z].+` on a title scope is a deliberate, correct way to
-		// say "starts lowercase", not an accident.
-		if maxLiteralRun(raw) < 2 && !isAnchored(raw) {
-			broad = appendNew(broad, raw)
-		}
-	}
-	if n := len(broad); n > 0 {
+	// `raw` entries are joined into one pattern, so they are judged as one:
+	// a fragment alone is half a lookaround or the tail of an alternation.
+	// Tokens bring text of their own, an anchor ties the match to a place,
+	// and a rule scoped to a kind of block means any text there.
+	if raw := strings.Join(r.Raw, ""); len(r.Raw) > 0 && len(stringTokens(r)) == 0 &&
+		!filtersBlocks(r.Scope) && !isAnchored(raw) && matchesAnyWord(raw, r.Ignorecase) {
 		add(checkUnboundedRaw,
-			fmt.Sprintf("%s %s %s no literal text and %s not anchored, so %s match any word rather than a specific one",
-				agree(n, "the `raw` entry", "the `raw` entries"), listPhrase(broad),
-				agree(n, "has", "have"), agree(n, "is", "are"), agree(n, "it can", "they can")),
+			fmt.Sprintf("the `raw` pattern `%s` names no text of its own, so it matches any word rather than a specific one", truncate(raw, 40)),
 			"add the literal term the rule is about, or anchor the entry; if it is meant as context for a neighboring term, `tokens` with a scope is usually the clearer form")
 	}
 
@@ -134,9 +126,16 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape) []a
 	// `nonword: true` turns off the word boundaries Vale wraps a token in, and
 	// it turns them off for the whole rule -- one token needing it is enough.
 	// A token that did not need it then matches inside longer words.
-	if r.Nonword {
+	// Only a token or a swap key had boundaries to lose: `raw` never gets them.
+	if r.Nonword && (strings.EqualFold(extends, "existence") || strings.EqualFold(extends, "substitution")) {
+		bounded := stringTokens(r)
+		for k := range r.Swap {
+			bounded = append(bounded, k)
+		}
+		sort.Strings(bounded)
+
 		var bare []string
-		for _, pat := range pats {
+		for _, pat := range bounded {
 			if endsOpen(pat) {
 				bare = appendNew(bare, pat)
 			}
@@ -152,10 +151,10 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape) []a
 
 	// `\s+` between two words spans a blank line, which is a paragraph break in
 	// every format and a nothing in plain text, where Vale scopes the whole
-	// file as one block.
+	// file as one block. A `raw` scope asks for the whole file by name.
 	var spanning []string
 	for _, pat := range pats {
-		if crossBlockGap(pat) {
+		if !scopeBases(r.Scope)["raw"] && crossBlockGap(pat) {
 			spanning = appendNew(spanning, pat)
 		}
 	}
@@ -167,6 +166,20 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape) []a
 			"use a gap that crosses one line break but not two -- `(?!\\s*\\n\\s*\\n)\\s+` -- so a wrapped line still matches and a paragraph break does not. Markup formats are scoped to blocks already; this is about `.txt`")
 	}
 
+	// What the reader is shown, checked against Vale's own dictionary.
+	if words := misspelledMessage(r.Message, accept); len(words) > 0 {
+		add(checkMisspelledText,
+			fmt.Sprintf("the message has %s that %s one slip from a dictionary word: %s",
+				agree(len(words), "a word", "words"), agree(len(words), "is", "are"), listPhrase(words)),
+			"correct the spelling; quote the term if the message is talking about it, or add it to the package's vocabulary (`config/vocabularies/<name>/accept.txt`) if it is spelled as meant")
+	}
+	if words := misspelledSwaps(r.Swap, accept); len(words) > 0 {
+		add(checkMisspelledText,
+			fmt.Sprintf("the rule suggests %s that %s one slip from a dictionary word: %s",
+				agree(len(words), "a replacement", "replacements"), agree(len(words), "is", "are"), listPhrase(words)),
+			"correct the replacement if it is a typo, since the rule is telling the writer to make it; add it to the package's vocabulary (`config/vocabularies/<name>/accept.txt`) if it is spelled as meant")
+	}
+
 	return out
 }
 
@@ -174,31 +187,161 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape) []a
 // asserting what comes after it.
 func endsOpen(pat string) bool {
 	pat = strings.TrimSpace(pat)
-	if pat == "" || strings.HasSuffix(pat, `\b`) || strings.HasSuffix(pat, "$") {
-		return false
+
+	// A lookbehind at the end consumes nothing, so what precedes it decides.
+	for strings.HasSuffix(pat, ")") {
+		open := groupStart(pat)
+		if open < 0 || !(strings.HasPrefix(pat[open:], "(?<=") || strings.HasPrefix(pat[open:], "(?<!")) {
+			break
+		}
+		pat = pat[:open]
 	}
-	if endsWithAssertion(pat) {
+	if pat == "" || strings.HasSuffix(pat, "$") || endsWithAssertion(pat) {
 		return false
 	}
 
 	rs := []rune(pat)
 	last := rs[len(rs)-1]
+
+	// An escape ends the pattern: `\w` is a word character, and the rest are
+	// a boundary (`\b`, `\z`), whitespace, punctuation, or a class of their own.
+	if len(rs) >= 2 && escaped(rs, len(rs)-1) {
+		return last == 'w'
+	}
 	if last != ')' {
-		return isWordChar(last)
+		// An underscore closes emphasis far more often than it ends a word.
+		return last != '_' && isWordChar(last)
 	}
 
-	// A group closes the pattern -- `(?:threat)`, `(?:of)`. Its contents decide
-	// the boundary: a word means one is needed.
-	i := strings.LastIndex(pat, "(")
-	if i < 0 {
+	// A group closes the pattern -- `(?:threat)`, `(?:of|off)`. Each branch
+	// can be the end of the match, so one open branch is enough.
+	open := groupStart(pat)
+	if open < 0 {
 		return false
 	}
-	inner := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSuffix(pat[i:], ")"), "("), "?:")
-	if inner == "" {
+	inner := pat[open+1 : len(pat)-1]
+	if strings.HasPrefix(inner, "?") {
+		colon := strings.Index(inner, ":")
+		if colon < 0 || strings.ContainsAny(inner[:colon], "=!<") {
+			return false
+		}
+		inner = inner[colon+1:]
+	}
+	for _, branch := range splitBranches(inner) {
+		if endsOpen(branch) {
+			return true
+		}
+	}
+	return false
+}
+
+// escaped reports whether the rune at i is the subject of a backslash.
+func escaped(rs []rune, i int) bool {
+	n := 0
+	for j := i - 1; j >= 0 && rs[j] == '\\'; j-- {
+		n++
+	}
+	return n%2 == 1
+}
+
+// groupStart returns the index of the paren that the one closing pat opens
+// with, or -1.
+func groupStart(pat string) int {
+	rs := []rune(pat)
+	depth, inClass := 0, false
+	stack := []int{}
+	start := -1
+	for i := 0; i < len(rs); i++ {
+		switch {
+		case rs[i] == '\\':
+			i++
+		case inClass:
+			if rs[i] == ']' {
+				inClass = false
+			}
+		case rs[i] == '[':
+			inClass = true
+		case rs[i] == '(':
+			stack = append(stack, i)
+			depth++
+		case rs[i] == ')' && depth > 0:
+			depth--
+			start = stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if i != len(rs)-1 {
+				start = -1
+			}
+		}
+	}
+	if start < 0 {
+		return -1
+	}
+	return len(string(rs[:start]))
+}
+
+// splitBranches splits a group's body on its own `|`s.
+func splitBranches(body string) []string {
+	var out []string
+	rs := []rune(body)
+	depth, inClass, from := 0, false, 0
+	for i := 0; i < len(rs); i++ {
+		switch {
+		case rs[i] == '\\':
+			i++
+		case inClass:
+			if rs[i] == ']' {
+				inClass = false
+			}
+		case rs[i] == '[':
+			inClass = true
+		case rs[i] == '(':
+			depth++
+		case rs[i] == ')':
+			depth--
+		case rs[i] == '|' && depth == 0:
+			out = append(out, string(rs[from:i]))
+			from = i + 1
+		}
+	}
+	return append(out, string(rs[from:]))
+}
+
+// probeWords are ordinary words. A pattern that matches every one of them
+// names no text of its own.
+var probeWords = []string{"the", "quick", "data", "is", "running"}
+
+// matchesAnyWord reports whether pat matches each of a handful of ordinary
+// words, which shows the breadth instead of inferring it from the syntax.
+func matchesAnyWord(pat string, ignorecase bool) bool {
+	if ignorecase {
+		pat = "(?i)" + pat
+	}
+	re, err := regex.Compile(pat)
+	if err != nil {
 		return false
 	}
-	ir := []rune(inner)
-	return isWordChar(ir[len(ir)-1])
+	for _, word := range probeWords {
+		if ok, merr := re.MatchString(word + " "); merr != nil || !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// filtersBlocks reports whether a scope picks out a kind of block, such as a
+// heading or a table cell, as opposed to dividing the same prose another way.
+func filtersBlocks(scope interface{}) bool {
+	bases := scopeBases(scope)
+	if len(bases) == 0 {
+		return false
+	}
+	for base := range bases {
+		switch base {
+		case "text", "sentence", "paragraph", "raw", "summary":
+			return false
+		}
+	}
+	return true
 }
 
 // endsWithAssertion reports whether the group closing pat is a lookaround.
@@ -362,10 +505,10 @@ func straddlingRanges(pat string) []string {
 	return out
 }
 
-// noOpGroups returns each `(?:…)` group that carries neither a top-level
-// alternation nor a quantifier. Such a group cannot affect what the pattern
-// matches — `Apr(?:il)` is exactly `April` — so it is either dead syntax or,
-// far more often, a `?` that was dropped.
+// noOpGroups returns each `(?:…)` group inside a word that carries neither a
+// top-level alternation nor a quantifier. Such a group cannot affect what the
+// pattern matches — `Apr(?:il)` is exactly `April` — so it is either dead
+// syntax or, far more often, a `?` that was dropped.
 func noOpGroups(pat string) []string {
 	var out []string
 	rs := []rune(pat)
@@ -387,6 +530,13 @@ func noOpGroups(pat string) []string {
 		}
 		if end == i+3 {
 			continue // an empty group is a different problem
+		}
+		// A dropped `?` leaves a group inside a word: `Apr(?:il)`. A group
+		// standing on its own is a wrapper, which a generator writes freely.
+		inWord := (i > 0 && isWordChar(rs[i-1]) && !escaped(rs, i-1)) ||
+			(end+1 < len(rs) && isWordChar(rs[end+1]))
+		if !inWord {
+			continue
 		}
 		out = append(out, string(rs[i:end+1]))
 		i = end

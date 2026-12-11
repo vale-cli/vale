@@ -317,6 +317,12 @@ func (s *Server) style(name string) (map[string]string, error) {
 	files := map[string]string{}
 	for path, src := range s.assets {
 		parts := strings.Split(path, "/")
+		// The project's vocabularies go with any style: they say which
+		// unknown words are meant.
+		if strings.HasSuffix(path, "/accept.txt") && strings.Contains(path, "/vocabularies/") {
+			files[path] = src
+			continue
+		}
 		if len(parts) < 3 || parts[1] == "config" || strings.HasPrefix(parts[1], ".") {
 			continue
 		}
@@ -328,7 +334,7 @@ func (s *Server) style(name string) (map[string]string, error) {
 			files[path] = src
 		}
 	}
-	if len(files) == 0 {
+	if len(ruleFiles(files)) == 0 {
 		sort.Strings(names)
 		return nil, fmt.Errorf("no style named %q on the StylesPath; it has %s", name, listPhrase(names))
 	}

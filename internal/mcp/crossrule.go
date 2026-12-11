@@ -88,6 +88,12 @@ func crossRuleFindings(fs *system.MemFS, files map[string]string) []auditFinding
 
 	for i := 0; i < len(rules); i++ {
 		for j := i + 1; j < len(rules); j++ {
+			// Two styles of one package may never be on together -- a style
+			// per kind of page, say -- so only one style's own rules are
+			// known to meet.
+			if refStyle(rules[i].ref) != refStyle(rules[j].ref) {
+				continue
+			}
 			shared := intersect(rules[i].terms, rules[j].terms)
 			if len(shared) == 0 {
 				continue
@@ -116,6 +122,11 @@ func crossRuleFindings(fs *system.MemFS, files map[string]string) []auditFinding
 		}
 	}
 	return out
+}
+
+// refStyle returns the style of a `Style.Rule` reference.
+func refStyle(ref string) string {
+	return strings.SplitN(ref, ".", 2)[0]
 }
 
 // findConfig returns the .vale.ini from the tree, or a synthesized one.
@@ -178,12 +189,11 @@ func confirmBothFire(fs *system.MemFS, files map[string]string, config string, s
 func synthConfig(files map[string]string) string {
 	seen := map[string]bool{}
 	var styles []string
-	rooted := true
+	// The directory the styles sit in, by how many rules agree on it: a
+	// package keeps them one level down, at Name/Style/Rule.yml.
+	roots := map[string]int{}
 
 	for _, path := range ruleFiles(files) {
-		if !strings.HasPrefix(path, "styles/") {
-			rooted = false
-		}
 		parts := strings.Split(strings.TrimSuffix(path, "/"), "/")
 		if len(parts) < 2 {
 			continue
@@ -192,15 +202,22 @@ func synthConfig(files map[string]string) string {
 			seen[style] = true
 			styles = append(styles, style)
 		}
+		roots[strings.Join(parts[:len(parts)-2], "/")]++
 	}
 	sort.Strings(styles)
 
-	root := "."
-	if rooted && len(styles) > 0 {
-		root = "styles"
-	}
 	if len(styles) == 0 {
 		return "StylesPath = styles\nMinAlertLevel = suggestion\n"
+	}
+
+	root, most := ".", 0
+	for dir, n := range roots {
+		if n > most || (n == most && dir < root) {
+			root, most = dir, n
+		}
+	}
+	if root == "" {
+		root = "."
 	}
 	return fmt.Sprintf("StylesPath = %s\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = %s\n",
 		root, strings.Join(styles, ", "))

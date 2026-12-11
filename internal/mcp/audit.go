@@ -96,6 +96,7 @@ type ruleShape struct {
 	Extends string      `yaml:"extends"`
 	Scope   interface{} `yaml:"scope"`
 	Nonword bool        `yaml:"nonword"`
+	Message string      `yaml:"message"`
 
 	// Raw is a list, not a flag: Vale declares it `Raw []string` (see
 	// internal/check/existence.go), each entry a verbatim regex spliced into
@@ -252,8 +253,9 @@ func auditStyle(fs *system.MemFS, files map[string]string, checks []string) []au
 	want := wantedChecks(checks)
 
 	findings := []auditFinding{}
+	accept := acceptedTerms(files)
 	for _, path := range ruleFiles(files) {
-		for _, f := range auditRule(fs, ruleRef(path), files[path]) {
+		for _, f := range auditRule(fs, ruleRef(path), files[path], accept) {
 			if want[f.Kind] {
 				findings = append(findings, f)
 			}
@@ -331,7 +333,7 @@ func ruleFiles(files map[string]string) []string {
 	return out
 }
 
-func auditRule(fs *system.MemFS, ref, src string) []auditFinding {
+func auditRule(fs *system.MemFS, ref, src string, accept lexicon) []auditFinding {
 	var out []auditFinding
 
 	// A rule the audit can't read is a finding, not a skip. Returning nil here
@@ -480,7 +482,7 @@ func auditRule(fs *system.MemFS, ref, src string) []auditFinding {
 
 	// Correctness — defects in what the rule matches, which the cost model has
 	// no reason to notice. auditStyle filters by kind.
-	out = append(out, correctnessFindings(fs, ref, extends, r)...)
+	out = append(out, correctnessFindings(fs, ref, extends, r, accept)...)
 
 	return out
 }

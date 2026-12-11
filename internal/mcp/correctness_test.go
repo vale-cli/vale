@@ -69,9 +69,11 @@ func TestNoOpGroups(t *testing.T) {
 		{`(foo)`, nil},
 		{`(\w+)+`, nil},
 
-		// A nested alternation belongs to the inner group; the outer really is
-		// a no-op wrapper around it.
-		{`(?:a(?:b|c))`, []string{`(?:a(?:b|c))`}},
+		// A group standing on its own is a wrapper, not a dropped `?`.
+		{`(?:a(?:b|c))`, nil},
+		{`(?:ergo)`, nil},
+		{`in (?:vitro) studies`, nil},
+		{`(?:un)necessary`, []string{"(?:un)"}},
 
 		// Degenerate input must not panic or claim anything.
 		{`(?:`, nil},

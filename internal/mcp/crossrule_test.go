@@ -121,3 +121,37 @@ func TestCrossRuleHonoursChecksFilter(t *testing.T) {
 		}
 	}
 }
+
+// Two styles of one package may never be on together, so a term they share
+// is not known to draw two alerts.
+func TestCrossRuleOverlapAcrossStylesIgnored(t *testing.T) {
+	files := map[string]string{
+		"styles/HowTo/Why.yml":    "extends: existence\nmessage: \"Avoid '%s'.\"\nlevel: warning\ntokens:\n  - in theory\n",
+		"styles/Tutorial/Why.yml": "extends: existence\nmessage: \"Avoid '%s'.\"\nlevel: warning\ntokens:\n  - in theory\n",
+	}
+	if f := overlapFinding(t, files); f != nil {
+		t.Errorf("rules of different styles must not be paired; got %+v", f)
+	}
+}
+
+// A package keeps its styles one level down. The probe has to find them
+// there, or nothing is confirmed and the package reads as clean.
+func TestSynthConfigFindsStyles(t *testing.T) {
+	for name, c := range map[string]struct {
+		paths []string
+		want  string
+	}{
+		"project":  {[]string{"styles/Acme/A.yml", "styles/Acme/B.yml"}, "StylesPath = styles\n"},
+		"bare":     {[]string{"Acme/A.yml"}, "StylesPath = .\n"},
+		"package":  {[]string{"Pkg/Acme/A.yml", "Pkg/Acme/B.yml"}, "StylesPath = Pkg\n"},
+		"with dir": {[]string{"Pkg/styles/Acme/A.yml", "Pkg/styles/Other/B.yml"}, "StylesPath = Pkg/styles\n"},
+	} {
+		files := map[string]string{}
+		for _, p := range c.paths {
+			files[p] = "extends: existence\nmessage: x\ntokens:\n  - a\n"
+		}
+		if got := synthConfig(files); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: synthConfig = %q, want it to start %q", name, got, c.want)
+		}
+	}
+}

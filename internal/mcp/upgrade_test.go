@@ -375,7 +375,7 @@ func TestByVersion(t *testing.T) {
 
 func TestAuditReadsAnOrderedSwap(t *testing.T) {
 	rule := "extends: substitution\nmessage: m\nswap:\n  - 'GitLab [Ss]elf-managed': GitLab Self-Managed\n  - GitLab dedicated: GitLab Dedicated\n"
-	for _, f := range auditRule(nil, "Acme.Swap", rule) {
+	for _, f := range auditRule(nil, "Acme.Swap", rule, nil) {
 		if f.Kind == kindAudit {
 			t.Errorf("a swap written as a list is read, got %+v", f)
 		}

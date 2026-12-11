@@ -92,7 +92,9 @@ func auditTree(root string, into map[string]string) error {
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".yml", ".yaml", ".tengo", ".tmpl":
 		default:
-			if name != "meta.json" {
+			// A vocabulary says which unknown words the package means.
+			vocab := name == "accept.txt" && strings.Contains(filepath.ToSlash(path), "/vocabularies/")
+			if name != "meta.json" && !vocab {
 				return nil
 			}
 		}
