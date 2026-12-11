@@ -278,6 +278,11 @@ func parseMatches(a []interface{}, text string) []map[string]interface{} {
 			}
 		}
 
+		// A match outside the text has nothing to report.
+		if b, e := match["begin"].(int), match["end"].(int); b < 0 || e > len(text) || b > e {
+			continue
+		}
+
 		if msg, ok := m["message"].(string); ok {
 			match["message"] = msg
 		}

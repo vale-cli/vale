@@ -1446,6 +1446,30 @@ cases:
       test.md:5:1:S.Long:Shorten this line.
       test.md:5:1:S.LongQuote:Shorten this quotation.
 
+  - name: script-match-outside-text
+    about: "a `script` rule that gives a match past the end of its text
+      reports nothing for it, and the rest of its matches stand."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = S
+      styles/S/Past.yml: |
+        extends: script
+        message: "Found '%s'."
+        level: warning
+        scope: raw
+        script: |
+          matches := [{begin: 0, end: 3}, {begin: 2, end: len(scope) + 5}, {begin: -1, end: 2}]
+      test.md: |
+        One two.
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:1:S.Past:Found 'One'.
+
   - name: script-block-offsets
     about: "a `script` rule's matches are offsets into the block it was given,
       and the block is not the file: a paragraph two paragraphs down starts
