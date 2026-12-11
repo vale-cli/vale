@@ -126,3 +126,23 @@ func TestBlocksKeepTheReadersLineWhenTheTextIsNotFound(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+// An image's alternative text is among a block's words, so it does not
+// carry the block's end to the same text further down.
+func TestBlocksEndBeforeLaterAltText(t *testing.T) {
+	src := "One image:a.svg[gear icon] here.\n\nTwo is longer.\n\nThree image:a.svg[gear icon] here.\n"
+	html := `<p>One <img src="a.svg" alt="gear icon"/> here.</p><p>Two is longer.</p>` +
+		`<p>Three <img src="a.svg" alt="gear icon"/> here.</p>`
+	got := blocksOf(t, html, src)
+	if len(got) != 3 || got[0].end != 1 || got[1].start != 3 || got[2].start != 5 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// Markup between a word and its punctuation does not hide the word.
+func TestBlocksFindAWordApartFromItsPunctuation(t *testing.T) {
+	held := Inside([]byte(`<p><strong>Test result</strong>:</p><ul><li><p>Failure stops it.</p></li></ul>`), []string{"* **Test result**:\n", "** Failure stops it.\n"})
+	if len(held) < 2 || held[0].Kind != "paragraph" || held[0].Start != 1 || held[0].End != 1 {
+		t.Fatalf("got %+v", held)
+	}
+}

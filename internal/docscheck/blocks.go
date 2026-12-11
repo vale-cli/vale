@@ -442,7 +442,14 @@ func place(blocks []*found, containers []*container, lines []string) []core.Bloc
 		// The text, then the images' alternative text. An image's source
 		// only says where a block starts when nothing else does: a
 		// reference-style image's URL is in its definition, further down.
-		words := append(strings.Fields(b.text.String()), strings.Fields(b.alt.String())...)
+		words := strings.Fields(b.text.String())
+		// The alternative text is written among the words, not after them:
+		// it ends a block only when the block has no words of its own.
+		shown := len(words)
+		words = append(words, strings.Fields(b.alt.String())...)
+		if shown == 0 {
+			shown = len(words)
+		}
 		at, pos := -1, -1
 		switch {
 		case b.kind == "rule":
@@ -468,10 +475,10 @@ func place(blocks []*found, containers []*container, lines []string) []core.Bloc
 					}
 				}
 			}
-			at, pos, used = findAnchor(src[:limit], words, from)
+			at, pos, used = findAnchor(src[:limit], words[:shown], from)
 			switch {
 			case at >= 0:
-				pos = findTail(src[:limit], words[used:], at, pos)
+				pos = findTail(src[:limit], words[used:shown], at, pos)
 			case lined && from < limit && !blank(b.line-1):
 				// Its text is not written as it is shown: the line the
 				// reader gave is where it is.
@@ -783,6 +790,12 @@ func findAnchor(src string, words []string, from int) (int, int, int) {
 			pos, ok := j+len(rest[0]), true
 			for _, w := range rest[1 : need+1] {
 				x := indexWord(src, w, pos, gap)
+				if x < 0 {
+					// Markup may stand between a word and its punctuation:
+					// `**result**:`.
+					w = strings.TrimFunc(w, unicode.IsPunct)
+					x = indexWord(src, w, pos, gap)
+				}
 				if x < 0 {
 					ok = false
 					break
