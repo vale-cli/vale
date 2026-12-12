@@ -457,20 +457,23 @@ type feature struct {
 	name  string
 	since string
 	find  *regexp.Regexp
+	// skipped is a scope an older Vale leaves its rule out on, rather than
+	// failing, so it doesn't set the floor.
+	skipped bool
 }
 
 // features are read against every rule, script, and template.
 var features = []feature{
 	{"`vale.regex`, `vale.mask`, or another of the `vale` module's prose helpers", "3.32.0",
-		regexp.MustCompile(`\bvale\.(?:regex|mask|sentences|words|tagged|cased|stats)\(`)},
-	{"a module under `config/scripts`", "3.32.0", regexp.MustCompile(`import\("config/scripts/`)},
+		regexp.MustCompile(`\bvale\.(?:regex|mask|sentences|words|tagged|cased|stats)\(`), false},
+	{"a module under `config/scripts`", "3.32.0", regexp.MustCompile(`import\("config/scripts/`), false},
 	{"a template's `.Errors`, `.Warnings`, or `.Suggestions`", "3.32.0",
-		regexp.MustCompile(`\{\{[^}]*\.(?:Errors|Warnings|Suggestions)\b`)},
-	{"the `vale` module", "3.31.0", regexp.MustCompile(`import\("vale"\)`)},
-	{"a script's `setup`", "3.31.0", regexp.MustCompile(`(?m)^extends:\s*script\b[\s\S]*^setup:|^setup:[\s\S]*^extends:\s*script\b`)},
-	{"a `raw` scope narrowed by `doc(...)`", "3.30.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\braw\s*&\s*~?doc\(`)},
-	{"a selector list, `:is`, or `:where` in `doc(...)`", "3.23.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bdoc\([^)]*(?::is\(|:where\(|,)`)},
-	{"a `doc(...)` scope", "3.21.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bdoc\(`)},
+		regexp.MustCompile(`\{\{[^}]*\.(?:Errors|Warnings|Suggestions)\b`), false},
+	{"the `vale` module", "3.31.0", regexp.MustCompile(`import\("vale"\)`), false},
+	{"a script's `setup`", "3.31.0", regexp.MustCompile(`(?m)^extends:\s*script\b[\s\S]*^setup:|^setup:[\s\S]*^extends:\s*script\b`), false},
+	{"a `raw` scope narrowed by `doc(...)`", "3.30.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\braw\s*&\s*~?doc\(`), true},
+	{"a selector list, `:is`, or `:where` in `doc(...)`", "3.23.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bdoc\([^)]*(?::is\(|:where\(|,)`), false},
+	{"a `doc(...)` scope", "3.21.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bdoc\(`), true},
 }
 
 // version reads the first x.y.z in s.
@@ -501,7 +504,8 @@ func newer(a, b string) bool {
 	return false
 }
 
-// needed returns the newest feature a tree uses, and the files that use it.
+// needed returns the newest feature a tree uses that an older Vale fails on,
+// and the files that use it.
 func needed(files map[string]string) (feature, []string) {
 	var top feature
 	var users []string
@@ -512,6 +516,10 @@ func needed(files map[string]string) (feature, []string) {
 		}
 		for _, f := range features {
 			if !f.find.MatchString(files[p]) {
+				continue
+			}
+			if f.skipped {
+				// A selector list in the same scope still fails.
 				continue
 			}
 			switch {

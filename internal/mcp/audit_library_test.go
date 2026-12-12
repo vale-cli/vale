@@ -64,13 +64,15 @@ func TestNoTestsSkipsInertBases(t *testing.T) {
 	}
 }
 
-// doc() shipped in 3.21.0, selector lists in 3.23.0, raw & doc() in 3.30.0.
+// Selector lists in doc() shipped in 3.23.0, and an older Vale fails on one.
+// doc() and raw & doc() it skips, so they leave the floor where it is.
 func TestDocFeatureVersions(t *testing.T) {
 	for scope, want := range map[string]string{
-		"doc(p)":          "3.21.0",
-		"doc(p, li)":      "3.23.0",
-		"doc(:is(p, li))": "3.23.0",
-		"raw & doc(p)":    "3.30.0",
+		"doc(p)":           "",
+		"doc(p, li)":       "3.23.0",
+		"doc(:is(p, li))":  "3.23.0",
+		"raw & doc(p)":     "",
+		"raw & doc(p, li)": "3.23.0",
 	} {
 		files := map[string]string{"styles/Acme/R.yml": "extends: existence\nmessage: x\nscope: '" + scope + "'\ntokens:\n  - a\n"}
 		if top, _ := needed(files); top.since != want {

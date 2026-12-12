@@ -222,6 +222,18 @@ func TestPackageFindings(t *testing.T) {
 	}
 }
 
+// An older Vale skips a rule on a doc() scope rather than failing, so a
+// package can keep an older floor with one.
+func TestPackageFloorBelowSkippedScope(t *testing.T) {
+	got := checksOf(packageFindings(map[string]string{
+		"P/meta.json":         `{"vale_version": ">=1.0.0", "feed": "x"}`,
+		"P/styles/Acme/R.yml": "extends: existence\nscope: raw & doc(pre)\ntokens: [a]\n",
+	}))
+	if len(got) != 0 {
+		t.Errorf("a skipped scope needs no higher floor, got %+v", got)
+	}
+}
+
 func TestAuditSplitsByTheFloor(t *testing.T) {
 	files := map[string]string{
 		"Pkg/meta.json":            `{"vale_version": ">=3.30.0", "feed": "x"}`,
