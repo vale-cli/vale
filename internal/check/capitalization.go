@@ -143,6 +143,12 @@ func (c Capitalization) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]co
 		}
 	}
 
+	if c.Match == "$title" {
+		if err := nlp.EnglishReady(); err != nil {
+			return alerts, err
+		}
+	}
+
 	expected, matched := check(blk.Text, c.exceptRe)
 	if !matched {
 		action := c.Fields().Action

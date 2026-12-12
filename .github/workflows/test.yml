@@ -195,3 +195,11 @@ jobs:
       # rules bring their own uses it. The rest of the spell tests need it.
       - name: Build without the default dictionary
         run: GOOS=js GOARCH=wasm go build -tags "$(make -s print-min-tags) vale_nodict" -o /dev/null ./cmd/valew && go test -tags vale_nodict ./internal/spell -run TestNoDefaultDictionary
+
+      # prose_nomodel leaves out the English part-of-speech model; a host that
+      # fetches it on demand uses it, and Vale reads it from config/models/en.
+      - name: Build without the English model
+        run: >-
+          GOOS=js GOARCH=wasm go build -tags "$(make -s print-min-tags) prose_nomodel" -o /dev/null ./cmd/valew &&
+          VALE_ENGLISH_MODEL="$(go list -m -f '{{.Dir}}' github.com/jdkato/prose/v3)/tag/aptagmodel/en.bin"
+          go test -tags prose_nomodel ./internal/nlp ./internal/core ./internal/check -run 'WithoutBuiltIn|LoadEnglishModel|WithoutModel'

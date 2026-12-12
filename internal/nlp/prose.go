@@ -1,6 +1,7 @@
 package nlp
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -8,6 +9,7 @@ import (
 	"github.com/jdkato/prose/v3/models"
 	"github.com/jdkato/prose/v3/segment"
 	"github.com/jdkato/prose/v3/tag"
+	"github.com/jdkato/prose/v3/tag/aptagmodel"
 	"github.com/jdkato/prose/v3/tokenize"
 
 	"github.com/vale-cli/vale/v3/internal/system"
@@ -60,6 +62,10 @@ var languages sync.Map // lang -> *languageEntry
 // now.
 func RegisterLanguage(lang string, model LanguageModel) {
 	lang = normalizeLang(lang)
+	if lang == "en" && !englishBuiltIn && model.Tagger != nil {
+		// prose's own callers, such as title case, read it from there.
+		tag.SetEnglish(model.Tagger)
+	}
 	languages.Store(lang, &languageEntry{model: model})
 	segmenters.Delete(lang)
 }
@@ -182,7 +188,7 @@ func RegisterModel(name, path string) error {
 		return err
 	}
 
-	base, err := tag.New()
+	base, err := englishTagger()
 	if err != nil {
 		return err
 	}
@@ -219,6 +225,33 @@ func TaggerFor(name, lang string) (tag.Interface, error) {
 	return t, nil
 }
 
+// englishBuiltIn is false in a build that leaves the English model out, as
+// prose's prose_nomodel tag does. The model then comes from the StylesPath.
+var englishBuiltIn = len(aptagmodel.English) > 0
+
+// EnglishBuiltIn reports whether this build carries the English model.
+func EnglishBuiltIn() bool { return englishBuiltIn }
+
+// errNoEnglish names the file a build without the English model reads it from.
+var errNoEnglish = errors.New("this build has no English model; add config/models/en/tagger.bin to the StylesPath")
+
+// EnglishReady reports whether English can be tagged. Title case tags words
+// too, so a rule that uses it asks first.
+func EnglishReady() error {
+	_, err := englishTagger()
+	return err
+}
+
+// englishTagger returns prose's English tagger, whose model is built in or
+// was handed to prose by RegisterLanguage.
+func englishTagger() (*tag.Tagger, error) {
+	t, err := tag.New()
+	if errors.Is(err, tag.ErrNoModel) {
+		return nil, errNoEnglish
+	}
+	return t, err
+}
+
 // taggerForLanguage returns the tagger for a language: English's, which is
 // built in; a registered model's; or, failing both, whatever prose has linked.
 //
@@ -226,7 +259,7 @@ func TaggerFor(name, lang string) (tag.Interface, error) {
 // depends on whether prose publishes a model for it at all.
 func taggerForLanguage(lang string) (tag.Interface, error) {
 	if IsEnglish(lang) {
-		return tag.New()
+		return englishTagger()
 	}
 	if e, ok := languageFor(lang); ok && e.model.Tagger != nil {
 		e.taggerOnce.Do(func() {

@@ -15,6 +15,7 @@ import (
 	"github.com/jdkato/prose/v3/strcase"
 
 	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/nlp"
 	rx "github.com/vale-cli/vale/v3/internal/regex"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
@@ -470,6 +471,9 @@ func editStep(match string, step []string) (string, error) {
 	case "upper":
 		return strings.ToUpper(match), nil
 	case "title":
+		if err := nlp.EnglishReady(); err != nil {
+			return "", err
+		}
 		return titleCase.Convert(match), nil
 	case "sentence":
 		return sentenceCase.Convert(match), nil

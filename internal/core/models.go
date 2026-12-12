@@ -43,8 +43,14 @@ const (
 // A language with no directory is left alone: it may be one prose segments
 // by rules alone, and a rule that needs its tags reports the missing model
 // when it runs.
+//
+// A build without the English model reads English's the same way.
 func LoadLanguageModels(cfg *Config) error {
-	for _, lang := range cfg.Languages() {
+	langs := cfg.Languages()
+	if !nlp.EnglishBuiltIn() {
+		langs = append(langs, "en")
+	}
+	for _, lang := range langs {
 		dir := modelDir(cfg, lang)
 		if dir == "" {
 			continue
