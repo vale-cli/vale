@@ -191,6 +191,25 @@ func TestKeptValuesForgetsTheOldest(t *testing.T) {
 	}
 }
 
+// A text too large for the limit keeps everything kept for it: what makes
+// room is what was kept for other texts.
+func TestKeptValuesKeepTheirOwnText(t *testing.T) {
+	k := keptValues{limit: 4}
+	one := &tengo.Int{Value: 1}
+	k.put(keptKey{"n", "other"}, one, 1)
+	k.put(keptKey{"paras", "large"}, one, 5)
+	k.put(keptKey{"words", "large"}, one, 1)
+	if _, ok := k.get(keptKey{"paras", "large"}, nil); !ok {
+		t.Error("a value was forgotten for another kept for the same text")
+	}
+	if _, ok := k.get(keptKey{"n", "other"}, nil); ok {
+		t.Error("a value for another text was not forgotten")
+	}
+	if len(k.order) != 2 || k.size != 6 {
+		t.Errorf("kept %d values of size %d", len(k.order), k.size)
+	}
+}
+
 // A run that asks after a value another is working out waits for it, and
 // is let go when that run keeps nothing.
 func TestKeptValuesWaitForTheOneBeingMade(t *testing.T) {

@@ -2,6 +2,7 @@ package check
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -108,12 +109,23 @@ func (k *keptValues) put(key keptKey, value tengo.Object, size int) tengo.Object
 		k.values = map[keptKey]tengo.Object{}
 		k.sizes = map[keptKey]int{}
 	}
-	for len(k.order) > 0 && k.size+size > k.limit {
-		oldest := k.order[0]
-		k.size -= k.sizes[oldest]
-		delete(k.values, oldest)
-		delete(k.sizes, oldest)
-		k.order = k.order[1:]
+	// The oldest go first, but never one kept for this text: a block too
+	// large for the limit lost its paragraphs to its own words, and every
+	// rule read them again.
+	for k.size+size > k.limit {
+		i := slices.IndexFunc(k.order, func(old keptKey) bool { return old.text != key.text })
+		if i < 0 {
+			break
+		}
+		old := k.order[i]
+		k.size -= k.sizes[old]
+		delete(k.values, old)
+		delete(k.sizes, old)
+		if i == 0 {
+			k.order = k.order[1:]
+		} else {
+			k.order = slices.Delete(k.order, i, i+1)
+		}
 	}
 	k.values[key] = value
 	k.sizes[key] = size
