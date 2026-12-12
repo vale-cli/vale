@@ -62,7 +62,7 @@ func TestShadowedTokenDetected(t *testing.T) {
 	if !strings.Contains(found.Reason, "we'(?:ve|re)") {
 		t.Errorf("reason should name the dead token; got %q", found.Reason)
 	}
-	if !strings.Contains(found.Reason, "starved by") {
+	if !strings.Contains(found.Reason, "(behind `") {
 		t.Errorf("reason should name the token doing the starving; got %q", found.Reason)
 	}
 }

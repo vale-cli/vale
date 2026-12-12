@@ -106,10 +106,10 @@ func TestAuditIgnoresWordTokensWithoutNonword(t *testing.T) {
 	}
 }
 
-// `\s+` between two words matches a blank line too, and a plain-text file is
-// one block to Vale -- so the match can join two paragraphs.
+// `\s+` between two words matches a blank line too, and `summary` is every
+// paragraph in one block -- so the match can join two paragraphs.
 func TestAuditFlagsCrossBlockGap(t *testing.T) {
-	rule := "extends: substitution\nmessage: x\nlevel: error\nscope: heading\nswap:\n  \"to\\\\s+they\": \"to them\"\n"
+	rule := "extends: existence\nmessage: x\nlevel: error\nscope: summary\ntokens:\n  - \"to\\\\s+they\"\n"
 
 	findings := auditFindings(t, map[string]string{"styles/Acme/Gap.yml": rule})
 	if !hasFindingCheck(findings, "Acme.Gap", checkCrossBlockGap) {
@@ -117,9 +117,19 @@ func TestAuditFlagsCrossBlockGap(t *testing.T) {
 	}
 }
 
+// A scope read a block at a time can't join two paragraphs.
+func TestAuditAcceptsBlockScopedGap(t *testing.T) {
+	rule := "extends: substitution\nmessage: x\nlevel: error\nscope: heading\nswap:\n  \"to\\\\s+they\": \"to them\"\n"
+
+	findings := auditFindings(t, map[string]string{"styles/Acme/Gap.yml": rule})
+	if hasFindingCheck(findings, "Acme.Gap", checkCrossBlockGap) {
+		t.Errorf("a block can't hold two paragraphs; got %+v", findings)
+	}
+}
+
 // The guarded form is the fix the finding recommends, so it must not fire.
 func TestAuditAcceptsGuardedGap(t *testing.T) {
-	rule := "extends: substitution\nmessage: x\nlevel: error\nscope: heading\nswap:\n  \"to(?!\\\\s*\\\\n\\\\s*\\\\n)\\\\s+they\": \"to them\"\n"
+	rule := "extends: existence\nmessage: x\nlevel: error\nscope: summary\ntokens:\n  - \"to(?!\\\\s*\\\\n\\\\s*\\\\n)\\\\s+they\"\n"
 
 	findings := auditFindings(t, map[string]string{"styles/Acme/Guarded.yml": rule})
 	if hasFindingCheck(findings, "Acme.Guarded", checkCrossBlockGap) {

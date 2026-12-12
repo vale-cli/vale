@@ -106,7 +106,7 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 		if s.Duplicate {
 			duplicated = appendNew(duplicated, s.Token)
 		} else {
-			shadowed = appendNew(shadowed, fmt.Sprintf("%s (starved by %s)", s.Token, s.Shadow))
+			shadowed = appendNew(shadowed, fmt.Sprintf("`%s` (behind `%s`)", truncate(s.Token, 40), truncate(s.Shadow, 40)))
 		}
 	}
 	if n := len(duplicated); n > 0 {
@@ -118,7 +118,7 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 	if n := len(shadowed); n > 0 {
 		add(checkShadowedToken,
 			fmt.Sprintf("%s %s never %s: an earlier token in the list already matches everywhere %s would, and Vale joins tokens into one alternation that is tried left to right. Confirmed by linting the text %s matches with and without %s — the alerts are identical",
-				agree(n, "the token", "the tokens"), listPhrase(shadowed), agree(n, "fires", "fire"),
+				agree(n, "the token", "the tokens"), joinPhrase(shadowed), agree(n, "fires", "fire"),
 				agree(n, "it", "they"), agree(n, "it", "they"), agree(n, "it", "them")),
 			"reorder so the more specific token comes first, or drop the shadowed entry if the earlier one already says what you meant")
 	}
@@ -149,28 +149,23 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 		}
 	}
 
-	// `\s+` between two words spans a blank line. Vale reads a plain-text
-	// file as one block, and `summary` is every paragraph in one block, so the
-	// match can join two paragraphs. A `raw` scope asks for the whole file.
+	// `\s+` between two words spans a blank line, and `summary` is every
+	// paragraph in one block, so the match can join two paragraphs. Other
+	// scopes are a block at a time, or the whole file on purpose.
 	var spanning []string
-	bases := scopeBases(r.Scope)
-	for _, pat := range pats {
-		if !bases["raw"] && crossBlockGap(pat) {
-			spanning = appendNew(spanning, pat)
+	if scopeBases(r.Scope)["summary"] {
+		for _, pat := range pats {
+			if crossBlockGap(pat) {
+				spanning = appendNew(spanning, pat)
+			}
 		}
 	}
-	if n := len(spanning); n > 0 && bases["summary"] {
+	if n := len(spanning); n > 0 {
 		add(checkCrossBlockGap,
 			fmt.Sprintf("%s %s %s two words with `\\s+`, which matches a blank line as readily as a space, and `summary` holds every paragraph of the document in one block, so %s can join the end of one paragraph to the start of the next",
 				agree(n, "the pattern", "the patterns"), listPhrase(spanning),
 				agree(n, "joins", "join"), agree(n, "the match", "the matches")),
 			"write the gap as `(?!\\s*\\n\\s*\\n)\\s+`, which stops at a blank line")
-	} else if n > 0 {
-		add(checkCrossBlockGap,
-			fmt.Sprintf("%s %s %s two words with `\\s+`, which matches a blank line as readily as a space. Vale scopes a plain-text file as one block, so %s can join the end of one paragraph to the start of the next",
-				agree(n, "the pattern", "the patterns"), listPhrase(spanning),
-				agree(n, "joins", "join"), agree(n, "the match", "the matches")),
-			"use a gap that crosses one line break but not two -- `(?!\\s*\\n\\s*\\n)\\s+` -- so a wrapped line still matches and a paragraph break does not. Markup formats are scoped to blocks already; this is about `.txt`")
 	}
 
 	// What the reader is shown, checked against Vale's own dictionary.
@@ -433,19 +428,20 @@ func appendNew(dst []string, add ...string) []string {
 // listPhrase renders up to three items inline and counts the rest, so one
 // finding can name what it found without unbounded prose.
 func listPhrase(items []string) string {
-	const show = 3
-	quoted := make([]string, 0, show)
+	quoted := make([]string, len(items))
 	for i, s := range items {
-		if i == show {
-			break
-		}
-		quoted = append(quoted, "`"+truncate(s, 40)+"`")
+		quoted[i] = "`" + truncate(s, 40) + "`"
 	}
-	joined := strings.Join(quoted, ", ")
-	if len(items) > show {
-		return fmt.Sprintf("%s and %d more", joined, len(items)-show)
+	return joinPhrase(quoted)
+}
+
+// joinPhrase lists items already written as code, the first three by name.
+func joinPhrase(items []string) string {
+	const show = 3
+	if len(items) <= show {
+		return strings.Join(items, ", ")
 	}
-	return joined
+	return fmt.Sprintf("%s and %d more", strings.Join(items[:show], ", "), len(items)-show)
 }
 
 // agree picks a form to match the count, so a finding about one group doesn't
