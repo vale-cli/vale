@@ -3,6 +3,7 @@
 package lint
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -61,5 +62,35 @@ func TestADocOptions(t *testing.T) {
 	}
 	if !strings.Contains(html, "1. One") {
 		t.Errorf("the configuration's sectnums = YES should turn them on:\n%s", html)
+	}
+}
+
+// A name written twice is two anchors, each where it is written.
+func TestPageLinkedRepeatedAnchor(t *testing.T) {
+	linked, _ := linkedOf(t, "adoc", "= Title\n\n[[setup]]Text.\n\n[[setup]]More.\n")
+	if linked == nil {
+		t.Fatal("no links")
+	}
+	var got []int
+	for _, a := range linked.Anchors {
+		if a.ID == "setup" {
+			got = append(got, a.Line)
+		}
+	}
+	if !slices.Equal(got, []int{2, 4}) {
+		t.Errorf("got lines %v, want [2 4]", got)
+	}
+}
+
+// An anchor inside a paragraph is placed where it is written.
+func TestPageLinkedInlineAnchor(t *testing.T) {
+	linked, page := linkedOf(t, "adoc", "= Title\n\nText.\n\nA [[one]]More.\n")
+	if linked == nil {
+		t.Fatal("no links")
+	}
+	for _, a := range linked.Anchors {
+		if a.ID == "one" && page[a.Begin:a.End] != "one" {
+			t.Errorf("placed on %q", page[a.Begin:a.End])
+		}
 	}
 }
