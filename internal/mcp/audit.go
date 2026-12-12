@@ -229,18 +229,6 @@ func auditStyle(fs *system.MemFS, files map[string]string, checks []string) []au
 		findings = append(findings, upgradeFindings(files)...)
 	}
 
-	// A package whose floor already reads plain text by paragraph has nothing
-	// to gain from the gap upgrade.
-	if m, ok := packageMeta(files); ok && m.Vale != "" && !newer(paragraphScoping, m.Vale) {
-		kept := findings[:0]
-		for _, f := range findings {
-			if f.Check != checkCrossBlockGap || f.Kind != kindUpgrade {
-				kept = append(kept, f)
-			}
-		}
-		findings = kept
-	}
-
 	findings = collapseInherent(findings)
 
 	sort.SliceStable(findings, func(i, j int) bool {
