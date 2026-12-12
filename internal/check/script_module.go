@@ -5,9 +5,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/d5/tengo/v2"
-	"github.com/d5/tengo/v2/parser"
-	"github.com/d5/tengo/v2/token"
+	"github.com/vale-cli/tengo/v2"
+	"github.com/vale-cli/tengo/v2/parser"
+	"github.com/vale-cli/tengo/v2/token"
 )
 
 // styleModule is one file of a style's, read once for every rule that

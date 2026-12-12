@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/d5/tengo/v2"
+	"github.com/vale-cli/tengo/v2"
 )
 
 // kept is what scripts have worked out about a text and left for each
@@ -44,9 +44,24 @@ type making struct {
 	done chan struct{}
 }
 
-// keepWait is how long a run waits for a value another is working out
-// before it works it out too.
-const keepWait = 10 * time.Second
+// keepWait is how long a run with no deadline of its own waits for a value
+// another is working out before it works it out too.
+var keepWait = 10 * time.Second
+
+// deadlines is when each run must be done, by the text it was given. A run
+// waits for a value until then: it could not finish later anyway, and a
+// value slower to make than a fixed wait was made again by every rule.
+var deadlines sync.Map
+
+// waitFor is how long the run given by may wait.
+func waitFor(by *tengo.String) time.Duration {
+	if d, ok := deadlines.Load(by); ok {
+		if at, isTime := d.(time.Time); isTime {
+			return time.Until(at)
+		}
+	}
+	return keepWait
+}
 
 // get is what is kept for key. When nothing is, the first run to ask is
 // told so, and those after it wait for what it keeps.
@@ -66,10 +81,12 @@ func (k *keptValues) get(key keptKey, by *tengo.String) (tengo.Object, bool) {
 		return v, ok
 	}
 
+	timer := time.NewTimer(waitFor(by))
 	select {
 	case <-m.done:
-	case <-time.After(keepWait):
+	case <-timer.C:
 	}
+	timer.Stop()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	v, ok = k.values[key]
@@ -92,6 +109,28 @@ func (k *keptValues) abandon(by *tengo.String) {
 		}
 	}
 }
+
+// forget lets go of everything kept for text.
+func (k *keptValues) forget(text string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.values) == 0 {
+		return
+	}
+	k.order = slices.DeleteFunc(k.order, func(key keptKey) bool {
+		if key.text != text {
+			return false
+		}
+		k.size -= k.sizes[key]
+		delete(k.values, key)
+		delete(k.sizes, key)
+		return true
+	})
+}
+
+// ForgetKept lets go of what scripts kept for a block once every rule has
+// read it: held to the limit, a run's last blocks were most of its memory.
+func ForgetKept(text string) { kept.forget(text) }
 
 // put keeps value for key unless one is kept already, and returns what is.
 func (k *keptValues) put(key keptKey, value tengo.Object, size int) tengo.Object {
@@ -158,6 +197,10 @@ func valeKeep(args ...tengo.Object) (tengo.Object, error) {
 	key, err := keepKey(args, 3)
 	if err != nil {
 		return nil, err
+	}
+	// Another rule's value is what this one gets: copying its own is waste.
+	if v, ok := kept.peek(key); ok {
+		return v, nil
 	}
 	size := 0
 	value, ok := frozenCopy(args[2], &size)

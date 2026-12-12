@@ -8,7 +8,7 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/d5/tengo/v2"
+	"github.com/vale-cli/tengo/v2"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"

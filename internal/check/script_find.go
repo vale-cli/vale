@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/d5/tengo/v2"
+	"github.com/vale-cli/tengo/v2"
 )
 
 // A pattern is what `vale.finder` looks for in a list of tokens, each a map

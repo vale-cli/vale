@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/d5/tengo/v2"
+	"github.com/vale-cli/tengo/v2"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -204,6 +204,8 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 	if s.Timeout > 0 {
 		limit = time.Duration(s.Timeout * float64(time.Second))
 	}
+	deadlines.Store(scope, time.Now().Add(limit))
+	defer deadlines.Delete(scope)
 	out, err := s.compiled.run(limit, set, "matches")
 	if errors.Is(err, errProgramTimeout) && f != nil && skipTimedOut(s.Name, f.Path, limit) {
 		// One slow file doesn't cost the run what every other rule finds.

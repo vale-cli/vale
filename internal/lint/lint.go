@@ -763,6 +763,7 @@ func (w *blockWork) done() {
 // on the scheduler.
 func (l *Linter) lintBlock(f *core.File, blk nlp.Block, lines, pad int, lookup bool) error {
 	f.StartBlock()
+	defer check.ForgetKept(blk.Text)
 
 	if l.BlockHook != nil {
 		l.BlockHook(blk)

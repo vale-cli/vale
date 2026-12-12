@@ -10,10 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/d5/tengo/v2"
-	"github.com/d5/tengo/v2/parser"
-	"github.com/d5/tengo/v2/stdlib"
-	"github.com/d5/tengo/v2/token"
+	"github.com/vale-cli/tengo/v2"
+	"github.com/vale-cli/tengo/v2/parser"
+	"github.com/vale-cli/tengo/v2/stdlib"
+	"github.com/vale-cli/tengo/v2/token"
 )
 
 // program is a Tengo script compiled once and run many times: a `script`

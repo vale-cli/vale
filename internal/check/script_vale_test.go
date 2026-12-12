@@ -6,8 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/d5/tengo/v2"
+	"github.com/vale-cli/tengo/v2"
 
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
@@ -241,6 +242,86 @@ func TestKeptValuesWaitForTheOneBeingMade(t *testing.T) {
 	k.abandon(first)
 	if v := <-got; v != tengo.FalseValue {
 		t.Error("a value was kept by a run that kept none")
+	}
+}
+
+// A run waits for a value until its own deadline, not for a fixed time:
+// one slower to make than that was made again by every rule.
+func TestKeptValuesWaitUntilTheDeadline(t *testing.T) {
+	saved := keepWait
+	keepWait = 10 * time.Millisecond
+	t.Cleanup(func() { keepWait = saved })
+
+	var k keptValues
+	k.limit = 2
+	key := keptKey{"n", "slow"}
+	maker, waiter := &tengo.String{Value: "slow"}, &tengo.String{Value: "slow"}
+	k.get(key, maker)
+
+	deadlines.Store(waiter, time.Now().Add(5*time.Second))
+	t.Cleanup(func() { deadlines.Delete(waiter) })
+	got := make(chan tengo.Object)
+	go func() {
+		v, _ := k.get(key, waiter)
+		got <- v
+	}()
+	time.Sleep(5 * keepWait)
+	value := &tengo.Int{Value: 1}
+	k.put(key, value, 1)
+	if v := <-got; v != value {
+		t.Errorf("the run gave up before its deadline and got %v", v)
+	}
+
+	// With no deadline of its own, a run waits the fixed time.
+	other := keptKey{"n", "never"}
+	k.get(other, maker)
+	if _, ok := k.get(other, &tengo.String{Value: "slow"}); ok {
+		t.Error("a value was kept that no run made")
+	}
+}
+
+// What is kept for a block is let go once the block is done, and what is
+// kept for other texts stays.
+func TestKeptValuesForgetABlock(t *testing.T) {
+	k := keptValues{limit: 10}
+	one := &tengo.Int{Value: 1}
+	k.put(keptKey{"paras", "done"}, one, 3)
+	k.put(keptKey{"words", "done"}, one, 1)
+	k.put(keptKey{"paras", "next"}, one, 2)
+	k.forget("done")
+	if _, ok := k.peek(keptKey{"paras", "done"}); ok {
+		t.Error("a finished block's value was kept")
+	}
+	if _, ok := k.peek(keptKey{"paras", "next"}); !ok {
+		t.Error("another block's value was let go")
+	}
+	if len(k.order) != 1 || k.size != 2 {
+		t.Errorf("kept %d values of size %d", len(k.order), k.size)
+	}
+}
+
+// A value kept already is returned as it is, with no copy made of the one
+// a rule was about to keep.
+func TestValeKeepCopiesNothingWhenKept(t *testing.T) {
+	text := &tengo.String{Value: "a text kept once"}
+	name := &tengo.String{Value: "copies"}
+	list := make([]tengo.Object, 1000)
+	for i := range list {
+		list[i] = &tengo.Map{Value: map[string]tengo.Object{"i": &tengo.Int{Value: int64(i)}}}
+	}
+	value := &tengo.Array{Value: list}
+	first, err := valeKeep(name, text, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allocs := testing.AllocsPerRun(10, func() {
+		again, kerr := valeKeep(name, text, value)
+		if kerr != nil || again != first {
+			t.Fatal("a second keep was not given the first value")
+		}
+	})
+	if allocs > 2 {
+		t.Errorf("a second keep made %.0f allocations: it copied the value", allocs)
 	}
 }
 

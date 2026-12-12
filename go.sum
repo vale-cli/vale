@@ -38,8 +38,6 @@ github.com/coregx/ahocorasick v0.3.1 h1:1kG0szrBH+HBUaG6bRm2TWdJ+x6yJivmBsv6dfzk
 github.com/coregx/ahocorasick v0.3.1/go.mod h1:SDcS9KTiwLP8FHNpYSO3Q3mRqrK8SYJAYpygrhcIils=
 github.com/coregx/coregex v0.12.30 h1:2G6qIVWUT56NsIqUstVzWDL49mG1LHHiK3IpsVN+3Gc=
 github.com/coregx/coregex v0.12.30/go.mod h1:NoNLGw2x6oaJzZwNYzMgyWDkRpQHLbG3K31P2bFMQkA=
-github.com/d5/tengo/v2 v2.17.0 h1:BWUN9NoJzw48jZKiYDXDIF3QrIVZRm1uV1gTzeZ2lqM=
-github.com/d5/tengo/v2 v2.17.0/go.mod h1:XRGjEs5I9jYIKTxly6HCF8oiiilk5E/RYXOZ5b0DZC8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
@@ -67,8 +65,6 @@ github.com/huandu/xstrings v1.5.0 h1:2ag3IFq9ZDANvthTwTiqSSZLjDc+BedvHPAp5tJy2TI
 github.com/huandu/xstrings v1.5.0/go.mod h1:y5/lhBue+AyNmUVz9RLU9xbLR0o4KIIExikq4ovT0aE=
 github.com/jdkato/go-tree-sitter-julia v0.1.0 h1:z+6zTbd6PHMKAge7GJx9QIwPQX2NOKb4Pj5jteJvaYY=
 github.com/jdkato/go-tree-sitter-julia v0.1.0/go.mod h1:lXNEZorcvU63DcANEklLMbDRjwam4VQ44MIV1Cck0w8=
-github.com/jdkato/prose/v3 v3.3.8 h1:LCa8altcw+yIJFfls/0dyHaoRrCBVpActz/otcLSzcI=
-github.com/jdkato/prose/v3 v3.3.8/go.mod h1:nPWUYnf5cl04JHq+eNftwpVl7ZfMpTufT4A4QPhoWIM=
 github.com/jdkato/prose/v3 v3.4.0 h1:DZoeymt03fiV0VOGPNsi1r8rg7E8EOwKZGO3laKkC/k=
 github.com/jdkato/prose/v3 v3.4.0/go.mod h1:nPWUYnf5cl04JHq+eNftwpVl7ZfMpTufT4A4QPhoWIM=
 github.com/jdkato/regexp2/v2 v2.5.7 h1:x7uGNYW9EcDucrgII1EUWG6DOz1NHVKMlF0uq8it8Ec=
@@ -151,6 +147,8 @@ github.com/tomwright/dasel/v2 v2.8.1 h1:mo5SlL0V2d3a0uPsD9Rrndn0cHWpbNDheB4+Fm++
 github.com/tomwright/dasel/v2 v2.8.1/go.mod h1:6bNDNAnmGEtGpuIvksuQwiNcAgQ87pmzndynsqTNglc=
 github.com/tomwright/dasel/v3 v3.11.2 h1:rrvsZv0w4M7sEJ4inuORr7AD7KPG6CbgL3fHHpAcvNE=
 github.com/tomwright/dasel/v3 v3.11.2/go.mod h1:NMZl2F0lmpBnSsBg1rYUqGwwiLsB8SIWuqTVnT6wpfg=
+github.com/vale-cli/tengo/v2 v2.17.1-0.20261212194828-d97e784202b2 h1:PTJU+0vxeexpNFWtUR76MEALoam2qJZjggc5b28aVqs=
+github.com/vale-cli/tengo/v2 v2.17.1-0.20261212194828-d97e784202b2/go.mod h1:41GKXO5zPbXdfpNT/YRJPwNdF5NV7HlbqhoeMKksJFw=
 github.com/xo/terminfo v0.0.0-20210125001918-ca9a967f8778/go.mod h1:2MuV+tbUrU1zIOPMxZ5EncGwgmMJsa+9ucAQZXxsObs=
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e h1:JVG44RsyaB9T2KIHavMF/ppJZNG9ZpyihvCd0w101no=
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e/go.mod h1:RbqR21r5mrJuqunuUZ/Dhy/avygyECGrLceyNeo4LiM=

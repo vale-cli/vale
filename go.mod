@@ -11,7 +11,6 @@ require (
 	github.com/andybalholm/cascadia v1.3.6-0.20260923003020-d56114046656
 	github.com/bmatcuk/doublestar/v4 v4.7.1
 	github.com/coregx/coregex v0.12.30
-	github.com/d5/tengo/v2 v2.17.0
 	github.com/errata-ai/ini v1.63.0
 	github.com/expr-lang/expr v1.17.7
 	github.com/gobwas/glob v1.1.0
@@ -29,11 +28,13 @@ require (
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tomwright/dasel/v2 v2.8.1
 	github.com/tomwright/dasel/v3 v3.11.2
+	github.com/vale-cli/tengo/v2 v2.17.1-0.20261212194828-d97e784202b2
 	github.com/yuin/goldmark v1.8.6
 	golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8
 	golang.org/x/net v0.62.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/text v0.43.0
+	gopkg.in/yaml.v2 v2.4.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -68,5 +69,4 @@ require (
 	golang.org/x/term v0.47.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20190902080502-41f04d3bba15 // indirect
 	gopkg.in/neurosnap/sentences.v1 v1.0.7 // indirect
-	gopkg.in/yaml.v2 v2.4.0 // indirect
 )

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/d5/tengo/v2"
+	"github.com/vale-cli/tengo/v2"
 )
 
 // scriptRowsName is what a script on a table reads its rows by, on the

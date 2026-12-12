@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/d5/tengo/v2"
-	"github.com/d5/tengo/v2/stdlib"
 	"github.com/jdkato/prose/v3/strcase"
+	"github.com/vale-cli/tengo/v2"
+	"github.com/vale-cli/tengo/v2/stdlib"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
