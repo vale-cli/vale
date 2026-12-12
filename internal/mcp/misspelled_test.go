@@ -3,6 +3,8 @@ package mcp
 import (
 	"reflect"
 	"testing"
+
+	"github.com/vale-cli/vale/v3/internal/system"
 )
 
 func TestMisspelledMessage(t *testing.T) {
@@ -80,5 +82,29 @@ func TestAuditIgnoresMisspelledTokens(t *testing.T) {
 	findings := auditFindings(t, map[string]string{"styles/Acme/Typos.yml": rule})
 	if hasFindingCheck(findings, "Acme.Typos", checkMisspelledText) {
 		t.Errorf("tokens are what the rule looks for; got %+v", findings)
+	}
+}
+
+// Vale's dictionary is English, so a package in another language is not
+// checked against it.
+func TestAuditSkipsSpellingInAnotherLanguage(t *testing.T) {
+	if dictionary() == nil {
+		t.Skip("no default dictionary in this build")
+	}
+	rule := "extends: substitution\nmessage: \"Usa '%s' en vez de '%s'.\"\nlevel: error\nswap:\n  librería: biblioteca\n"
+	files := map[string]string{"Espanol/styles/Espanol/Terminos.yml": rule}
+
+	if !hasFindingCheck(auditStyle(system.NewMemFS(), files, nil), "Espanol.Terminos", checkMisspelledText) {
+		t.Fatal("expected a finding against the English dictionary")
+	}
+
+	files["Espanol/.vale.ini"] = "StylesPath = styles\nLang = es\n"
+	if got := auditStyle(system.NewMemFS(), files, nil); hasFindingCheck(got, "Espanol.Terminos", checkMisspelledText) {
+		t.Errorf("a Spanish package must not be spell-checked in English; got %+v", got)
+	}
+
+	files["Espanol/.vale.ini"] = "StylesPath = styles\nLang = en_GB\n"
+	if !hasFindingCheck(auditStyle(system.NewMemFS(), files, nil), "Espanol.Terminos", checkMisspelledText) {
+		t.Error("an English variant is still checked")
 	}
 }

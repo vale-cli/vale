@@ -86,7 +86,8 @@ func auditTree(root string, into map[string]string) error {
 			}
 			return nil
 		}
-		if strings.HasPrefix(name, ".") {
+		// A package's own configuration says what language it is in.
+		if strings.HasPrefix(name, ".") && name != ".vale.ini" {
 			return nil
 		}
 		switch strings.ToLower(filepath.Ext(name)) {
@@ -94,7 +95,7 @@ func auditTree(root string, into map[string]string) error {
 		default:
 			// A vocabulary says which unknown words the package means.
 			vocab := name == "accept.txt" && strings.Contains(filepath.ToSlash(path), "/vocabularies/")
-			if name != "meta.json" && !vocab {
+			if name != "meta.json" && name != ".vale.ini" && !vocab {
 				return nil
 			}
 		}

@@ -40,6 +40,12 @@ func dictionary() *spell.Checker {
 // A lexicon is the words a package accepts in its own vocabularies.
 type lexicon []*regex.Regexp
 
+// iniLang reads a configuration's `Lang`.
+var iniLang = regexp.MustCompile(`(?m)^\s*Lang\s*=\s*(\S+)`)
+
+// anyWord is the lexicon of a package in another language.
+var anyWord = regex.MustCompile(`^.*$`)
+
 // acceptedTerms reads every `config/vocabularies/<name>/accept.txt` among
 // files. An entry is a pattern, as it is to Vale.
 func acceptedTerms(files map[string]string) lexicon {
@@ -47,6 +53,13 @@ func acceptedTerms(files map[string]string) lexicon {
 	for path := range files {
 		if strings.HasSuffix(path, "/accept.txt") && strings.Contains(path, "vocabularies/") {
 			paths = append(paths, path)
+		}
+		// Vale's dictionary is English, so it has no say over another language.
+		if strings.HasSuffix(path, ".ini") {
+			if m := iniLang.FindStringSubmatch(files[path]); m != nil &&
+				!strings.HasPrefix(strings.ToLower(m[1]), "en") {
+				return lexicon{anyWord}
+			}
 		}
 	}
 	sort.Strings(paths)

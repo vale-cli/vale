@@ -1,6 +1,10 @@
 package mcp
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/vale-cli/vale/v3/internal/system"
+)
 
 // `nonword: true` is all-or-nothing: one token needing it turns Vale's word
 // boundaries off for the whole rule, and the tokens that did not need them then
@@ -106,14 +110,40 @@ func TestAuditIgnoresWordTokensWithoutNonword(t *testing.T) {
 	}
 }
 
-// `\s+` between two words matches a blank line too, and a plain-text file is
-// one block to Vale -- so the match can join two paragraphs.
+// `\s+` between two words matches a blank line too, and a Vale before 3.32.0
+// reads a plain-text file as one block -- so the match can join two
+// paragraphs there. Since then it can't, which makes it an upgrade.
 func TestAuditFlagsCrossBlockGap(t *testing.T) {
 	rule := "extends: substitution\nmessage: x\nlevel: error\nscope: heading\nswap:\n  \"to\\\\s+they\": \"to them\"\n"
 
 	findings := auditFindings(t, map[string]string{"styles/Acme/Gap.yml": rule})
-	if !hasFindingCheck(findings, "Acme.Gap", checkCrossBlockGap) {
+	found := false
+	for _, f := range findings {
+		if f.Rule == "Acme.Gap" && f.Check == checkCrossBlockGap {
+			found = true
+			if f.Kind != kindUpgrade || f.Since != paragraphScoping {
+				t.Errorf("want an upgrade since %s; got %+v", paragraphScoping, f)
+			}
+		}
+	}
+	if !found {
 		t.Errorf("an unguarded gap between words must be flagged; got %+v", findings)
+	}
+}
+
+// A package whose floor already reads plain text by paragraph gains nothing.
+func TestAuditDropsCrossBlockGapAtFloor(t *testing.T) {
+	rule := "extends: substitution\nmessage: x\nlevel: error\nscope: heading\nswap:\n  \"to\\\\s+they\": \"to them\"\n"
+	files := map[string]string{"styles/Acme/Gap.yml": rule}
+
+	files["meta.json"] = `{"vale_version": ">=3.31.0"}`
+	if !hasFindingCheck(auditStyle(system.NewMemFS(), files, nil), "Acme.Gap", checkCrossBlockGap) {
+		t.Error("a floor below 3.32.0 still gains from the upgrade")
+	}
+
+	files["meta.json"] = `{"vale_version": ">=3.32.0"}`
+	if got := auditStyle(system.NewMemFS(), files, nil); hasFindingCheck(got, "Acme.Gap", checkCrossBlockGap) {
+		t.Errorf("a floor of 3.32.0 has nothing to gain; got %+v", got)
 	}
 }
 

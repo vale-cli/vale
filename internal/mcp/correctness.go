@@ -32,6 +32,9 @@ const (
 	checkMisspelledText   = "misspelled-text"
 )
 
+// paragraphScoping is the release that reads plain text a paragraph at a time.
+const paragraphScoping = "3.32.0"
+
 // correctnessFindings runs every correctness check over one rule.
 //
 // One finding per check per rule, listing what it found — the same convention
@@ -149,9 +152,9 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 		}
 	}
 
-	// `\s+` between two words spans a blank line, which is a paragraph break in
-	// every format and a nothing in plain text, where Vale scopes the whole
-	// file as one block. A `raw` scope asks for the whole file by name.
+	// `\s+` between two words spans a blank line. A Vale before 3.32.0 reads a
+	// plain-text file as one block, so the match can join two paragraphs there.
+	// A `raw` scope asks for the whole file.
 	var spanning []string
 	for _, pat := range pats {
 		if !scopeBases(r.Scope)["raw"] && crossBlockGap(pat) {
@@ -159,11 +162,14 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 		}
 	}
 	if n := len(spanning); n > 0 {
-		add(checkCrossBlockGap,
-			fmt.Sprintf("%s %s %s two words with `\\s+`, which matches a blank line as readily as a space. Vale scopes a plain-text file as one block, so %s can join the end of one paragraph to the start of the next",
+		out = append(out, auditFinding{
+			Rule: ref, Extends: extends, Kind: kindUpgrade,
+			Check: checkCrossBlockGap, Since: paragraphScoping, Link: docsRoot + "formats/text",
+			Reason: fmt.Sprintf("%s %s %s two words with `\\s+`, which matches a blank line as readily as a space. A Vale before %s reads a plain-text file as one block, so there %s can join the end of one paragraph to the start of the next",
 				agree(n, "the pattern", "the patterns"), listPhrase(spanning),
-				agree(n, "joins", "join"), agree(n, "the match", "the matches")),
-			"use a gap that crosses one line break but not two -- `(?!\\s*\\n\\s*\\n)\\s+` -- so a wrapped line still matches and a paragraph break does not. Markup formats are scoped to blocks already; this is about `.txt`")
+				agree(n, "joins", "join"), paragraphScoping, agree(n, "the match", "the matches")),
+			Fix: fmt.Sprintf("nothing to change in the rule: Vale %s reads plain text a paragraph at a time. Raise `vale_version` to `>=%s` to rely on it, or write the gap as `(?!\\s*\\n\\s*\\n)\\s+` for an older Vale", paragraphScoping, paragraphScoping),
+		})
 	}
 
 	// What the reader is shown, checked against Vale's own dictionary.
