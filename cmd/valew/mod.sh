@@ -7,6 +7,7 @@
 # of it before the module starts. The copy made here drops the count.
 set -e
 
+go mod download github.com/yuin/goldmark
 src=$(go list -m -f '{{.Dir}}' github.com/yuin/goldmark)
 if ! grep -q '{1,256}' "$src/extension/linkify.go"; then
 	echo "mod.sh: goldmark's link patterns have changed" >&2
