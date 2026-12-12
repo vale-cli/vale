@@ -65,3 +65,34 @@ func TestAuditTreeReadsAPackage(t *testing.T) {
 		t.Error("a path that is no directory is an error")
 	}
 }
+
+// A spelling rule's dictionary is part of the package: without it the
+// package doesn't build, and the overlap check, which lints through it,
+// found nothing.
+func TestAuditTreeKeepsDictionaries(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"Acme/Spelling.yml":                  "extends: spelling\nmessage: \"'%s'?\"\nlevel: error\ndicpath: Acme/dictionaries\ndictionaries:\n  - acme\nignore:\n  - Acme/words.txt\n",
+		"Acme/dictionaries/acme.dic":         "1\nwidget\n",
+		"Acme/dictionaries/acme.aff":         "SET UTF-8\n",
+		"Acme/words.txt":                     "gizmo\n",
+		"Acme/Simple.yml":                    "extends: existence\nmessage: \"'%s'\"\nlevel: warning\ntokens:\n  - utilize\n",
+		"Acme/Terms.yml":                     "extends: existence\nmessage: \"'%s'\"\nlevel: error\ntokens:\n  - utilize\n",
+		"Acme/README.md":                     "# Acme\n",
+		"Acme/config/dictionaries/acme.dict": "model",
+		"Acme/config/views/Doc.yml":          "engine: tree-sitter\n",
+	})
+	files := map[string]string{}
+	if err := auditTree(filepath.Join(root, "Acme"), files); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Acme/dictionaries/acme.dic", "Acme/dictionaries/acme.aff", "Acme/words.txt", "Acme/config/dictionaries/acme.dict", "Acme/config/views/Doc.yml"} {
+		if _, ok := files[want]; !ok {
+			t.Errorf("%s was not read; got %v", want, files)
+		}
+	}
+
+	out, _ := json.Marshal(mcp.AuditFiles(files, []string{"correctness"}))
+	if !strings.Contains(string(out), `"check":"overlapping-rules"`) {
+		t.Errorf("the overlap went unconfirmed:\n%s", out)
+	}
+}

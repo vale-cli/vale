@@ -33,27 +33,13 @@ func TestMisspelledMessage(t *testing.T) {
 	}
 }
 
-// A misspelled replacement tells the writer to make the mistake.
-func TestAuditFlagsMisspelledReplacement(t *testing.T) {
-	if dictionary() == nil {
-		t.Skip("no default dictionary in this build")
-	}
-	rule := "extends: substitution\nmessage: \"Use '%s' instead of '%s'.\"\nlevel: error\nswap:\n  backup plan: contigency\n  data base: database\n"
-
-	findings := auditFindings(t, map[string]string{"styles/Acme/Swap.yml": rule})
-	if !hasFindingCheck(findings, "Acme.Swap", checkMisspelledText) {
-		t.Errorf("a misspelled replacement must be flagged; got %+v", findings)
-	}
-}
-
-// A word carried over from the matched text is not the rule's suggestion.
-func TestMisspelledSwapsSkipsMatchedWords(t *testing.T) {
-	if dictionary() == nil {
-		t.Skip("no default dictionary in this build")
-	}
-	swap := pairs{`hitted\s+the nail in`: "hitted the nail on"}
-	if got := misspelledSwaps(swap, nil); len(got) != 0 {
-		t.Errorf("got %v", got)
+// A replacement is chosen on purpose and is often a rare word -- nibling,
+// picine -- so one slip from a dictionary word says nothing about it.
+func TestAuditLeavesReplacementsAlone(t *testing.T) {
+	rule := "extends: substitution\nmessage: \"Use '%s' instead of '%s'.\"\nlevel: error\nswap:\n  niece or nephew: nibling\n  woodpecker-like: picine\n"
+	findings := auditFindings(t, map[string]string{"styles/Acme/Kin.yml": rule})
+	if hasFindingCheck(findings, "Acme.Kin", checkMisspelledText) {
+		t.Errorf("got %+v", findings)
 	}
 }
 
@@ -62,7 +48,7 @@ func TestAuditAcceptsVocabularyTerms(t *testing.T) {
 	if dictionary() == nil {
 		t.Skip("no default dictionary in this build")
 	}
-	rule := "extends: substitution\nmessage: \"Use '%s' instead of '%s'.\"\nlevel: error\nswap:\n  niece or nephew: nibling\n  woodpecker-like: picine\n"
+	rule := "extends: existence\nmessage: \"Say nibling or picine.\"\nlevel: error\ntokens:\n  - x\n"
 	files := map[string]string{"styles/Acme/Kin.yml": rule}
 
 	if !hasFindingCheck(auditFindings(t, files), "Acme.Kin", checkMisspelledText) {
@@ -91,7 +77,7 @@ func TestAuditSkipsSpellingInAnotherLanguage(t *testing.T) {
 	if dictionary() == nil {
 		t.Skip("no default dictionary in this build")
 	}
-	rule := "extends: substitution\nmessage: \"Usa '%s' en vez de '%s'.\"\nlevel: error\nswap:\n  librería: biblioteca\n"
+	rule := "extends: existence\nmessage: \"Usa biblioteca en vez de '%s'.\"\nlevel: error\ntokens:\n  - x\n"
 	files := map[string]string{"Espanol/styles/Espanol/Terminos.yml": rule}
 
 	if !hasFindingCheck(auditStyle(system.NewMemFS(), files, nil), "Espanol.Terminos", checkMisspelledText) {

@@ -23,6 +23,8 @@ type upgrade struct {
 	find  *regexp.Regexp
 	// unless holds what a source that already made the change reads.
 	unless *regexp.Regexp
+	// raw is set when the replacement exists only on a bare `raw` scope.
+	raw    bool
 	reason string
 	fix    string
 	// docs is where the replacement is documented, under docsRoot.
@@ -34,10 +36,12 @@ const docsRoot = "https://docs.vale.sh/"
 // scriptUpgrades are read against the source of a `script` rule.
 var scriptUpgrades = []upgrade{
 	{
-		check:  "own-lines",
-		docs:   "checks/script#the-page-as-written",
-		since:  "3.30.0",
-		find:   regexp.MustCompile(`text\.(?:re_)?split(?:_after)?\(\s*(?:scope\s*,\s*"\\n"|"\\n"\s*,\s*scope)`),
+		check: "own-lines",
+		docs:  "checks/script#the-page-as-written",
+		since: "3.30.0",
+		find:  regexp.MustCompile(`text\.(?:re_)?split(?:_after)?\(\s*(?:scope\s*,\s*"\\n"|"\\n"\s*,\s*scope)`),
+		// A script that rewrites scope first splits text Vale's lines aren't of.
+		unless: regexp.MustCompile(`(?m)^\s*scope\s*\+?=[^=]`),
 		reason: "splits the scope into lines itself",
 		fix:    "read `lines`, which Vale has already split, and `line_starts` for where each one begins",
 	},
@@ -64,6 +68,7 @@ var scriptUpgrades = []upgrade{
 		since:  "3.32.0",
 		find:   regexp.MustCompile(`<!--|////`),
 		unless: regexp.MustCompile(`vale\.mask\(`),
+		raw:    true,
 		reason: "finds or strips comments itself",
 		fix:    "on `raw`, read `comments` for each one's `[begin, end]`, and blank them with `vale.mask(scope, comments)` so that every offset stays where it was",
 	},
@@ -73,6 +78,7 @@ var scriptUpgrades = []upgrade{
 		since:  "3.32.0",
 		find:   regexp.MustCompile(`==\s*"(?:---|\+\+\+)"|\^(?:---(?:[^-]|\z)|\\\+\\\+\\\+)`),
 		unless: regexp.MustCompile(`\bfront_matter\b`),
+		raw:    true,
 		reason: "finds the page's front matter itself",
 		fix:    "on `raw`, read `front_matter`, which is its `[begin, end]` or `undefined` on a page with none",
 	},
@@ -86,18 +92,24 @@ var scriptUpgrades = []upgrade{
 		fix:    "call `vale.sentences(s)`, which uses Vale's own segmenter and gives each sentence's `text`, `begin`, and `end`",
 	},
 	{
-		check:  "own-sections",
-		docs:   "checks/script#sections",
-		since:  "3.32.0",
-		find:   regexp.MustCompile(`text\.re_split\([^\n]*\^(?:#|=)|["` + "`" + `](?:\(\?m\))?\^\(?(?:#|=)(?:\+|\{\d)`),
+		check: "own-sections",
+		docs:  "checks/script#sections",
+		since: "3.32.0",
+		// A heading marker is followed by a space; `^={4}$` is a block delimiter.
+		// A heading marker repeats and is followed by a space it requires:
+		// `^={4,}[ \t]*$` is a block delimiter, and `^# ` a commit comment.
+		find:   regexp.MustCompile(`["` + "`" + `](?:\(\?m\))?\^\(?(?:#|=)(?:\+|\{\d+,?\d*\})\)?(?: |\\{1,2}s|\[ \\{1,2}t\])(?:[^*?]|\z)`),
+		unless: regexp.MustCompile(`\bheading_level\b|\bsections\b`),
+		raw:    true,
 		reason: "finds headings by their markup, which is one format's and also matches inside code",
 		fix:    "on `raw`, read `sections` for the page by its headings (`level`, `title`, `body`), or `blocks` and keep those whose `kind` is `heading`",
 	},
 	{
-		check:  "scripted-line-length",
-		docs:   "topics/markup#layout",
-		since:  "3.30.0",
-		find:   regexp.MustCompile(`len\(\s*\w*line\w*\s*\)\s*>=?\s*[\w.]+`),
+		check: "scripted-line-length",
+		docs:  "topics/markup#layout",
+		since: "3.30.0",
+		// One line's length against a limit, not whether a list is empty.
+		find:   regexp.MustCompile(`len\(\s*\w*line\s*\)\s*>=?\s*(?:[1-9]\d*|[A-Za-z_][\w.]*)`),
 		reason: "measures each line against a limit in a script",
 		fix:    "write it as a `metric` rule on `raw & doc(p, li)` with `formula: width` and a `max`, or `wrap` to pass a line that couldn't have been broken; a configuration can then set the limit",
 	},
@@ -114,11 +126,12 @@ var scriptUpgrades = []upgrade{
 // templateUpgrades are read against an output template.
 var templateUpgrades = []upgrade{
 	{
-		check:  "own-counts",
-		docs:   "topics/templates#the-data",
-		since:  "3.32.0",
-		find:   regexp.MustCompile(`\$\w+\s*=\s*add1?\s+[^}\n]*\$\w+[\s\S]*\$\w+\s*=\s*add1?\s+[^}\n]*\$\w+`),
-		unless: regexp.MustCompile(`\.(?:Errors|Warnings|Suggestions)\b`),
+		check: "own-counts",
+		docs:  "topics/templates#the-data",
+		since: "3.32.0",
+		find:  regexp.MustCompile(`\$\w+\s*=\s*add1?\s+[^}\n]*\$\w+[\s\S]*\$\w+\s*=\s*add1?\s+[^}\n]*\$\w+`),
+		// Counts reset for each file are per file; `.Errors` is the run's.
+		unless: regexp.MustCompile(`\.(?:Errors|Warnings|Suggestions)\b|range\s+\.Files\s*-?\}\}[^$]{0,200}\$\w+\s*:=\s*0`),
 		reason: "counts the run's alerts by level in variables of its own",
 		fix:    "read `.Errors`, `.Warnings`, and `.Suggestions`",
 	},
@@ -151,10 +164,10 @@ func scriptSource(files map[string]string, script string) string {
 }
 
 // matched applies each upgrade to a source.
-func matched(upgrades []upgrade, ref, extends, src string) []auditFinding {
+func matched(upgrades []upgrade, ref, extends, scope, src string) []auditFinding {
 	var out []auditFinding
 	for _, u := range upgrades {
-		if !u.find.MatchString(src) {
+		if !u.find.MatchString(src) || u.raw && strings.TrimSpace(scope) != "raw" {
 			continue
 		}
 		if u.unless != nil && u.unless.MatchString(src) {
@@ -174,6 +187,7 @@ func upgradeFindings(files map[string]string) []auditFinding {
 	var out []auditFinding
 	scripts := map[string]string{}
 	var held []scripted
+	refs := ruleRefs(files)
 
 	for _, p := range ruleFiles(files) {
 		var r struct {
@@ -190,10 +204,10 @@ func upgradeFindings(files map[string]string) []auditFinding {
 		if src == "" {
 			continue
 		}
-		scripts[ruleRef(p)] = src
-		out = append(out, matched(scriptUpgrades, ruleRef(p), "script", src)...)
+		scripts[refs[p]] = src
+		out = append(out, matched(scriptUpgrades, refs[p], "script", r.Scope, src)...)
 
-		rule := scripted{ref: ruleRef(p), scope: strings.TrimSpace(r.Scope), setup: r.Setup, src: src}
+		rule := scripted{ref: refs[p], scope: strings.TrimSpace(r.Scope), setup: r.Setup, src: src}
 		out = append(out, slowScript(rule)...)
 		held = append(held, rule)
 	}
@@ -210,7 +224,7 @@ func upgradeFindings(files map[string]string) []auditFinding {
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
-		out = append(out, matched(templateUpgrades, "templates/"+path.Base(p), "template", files[p])...)
+		out = append(out, matched(templateUpgrades, "templates/"+path.Base(p), "template", "", files[p])...)
 	}
 	return append(packageFindings(files), out...)
 }
@@ -275,10 +289,10 @@ func slowScript(r scripted) []auditFinding {
 			"declares its tables and functions in `script`, which runs them again on every block",
 			"move the imports, tables, and functions to `setup`, which runs once, and leave `script` the part that reads the block")
 	}
-	if compilesInLoop(r.src) && !strings.Contains(r.src, "vale.regex(") {
-		add("recompiled-regex", "3.32.0", "checks/script#regular-expressions",
+	if compilesInLoop(r.src) && !strings.Contains(r.src, "vale.regex(") && !strings.Contains(r.src, "re_compile(") {
+		add("recompiled-regex", "", "checks/script#regular-expressions",
 			"calls `text.re_find` or `text.re_match` inside two loops, and each call compiles its pattern again",
-			"compile each pattern once with `vale.regex(p)`, in `setup`, and call its `find` or `match` in the loop")
+			"compile each pattern once with `text.re_compile(p)` before the loops, and call its `find` or `match` inside them")
 	}
 	return out
 }
@@ -292,7 +306,7 @@ func repeatedWork(rules []scripted) []auditFinding {
 		if strings.Contains(r.src, "vale.kept(") {
 			continue
 		}
-		call := splitting.FindString(r.src)
+		call := topLevelCall(r.src)
 		if call == "" {
 			continue
 		}
@@ -317,6 +331,19 @@ func repeatedWork(rules []scripted) []auditFinding {
 		})
 	}
 	return out
+}
+
+// topLevelCall is the first block-splitting call a script makes on every
+// block: one inside a branch may run once, or never.
+func topLevelCall(src string) string {
+	for _, line := range strings.Split(src, "\n") {
+		if line != "" && line[0] != ' ' && line[0] != '\t' {
+			if call := splitting.FindString(line); call != "" {
+				return call
+			}
+		}
+	}
+	return ""
 }
 
 // codeLines returns a script's lines without blanks, comments, or indents.
@@ -441,7 +468,9 @@ var features = []feature{
 		regexp.MustCompile(`\{\{[^}]*\.(?:Errors|Warnings|Suggestions)\b`)},
 	{"the `vale` module", "3.31.0", regexp.MustCompile(`import\("vale"\)`)},
 	{"a script's `setup`", "3.31.0", regexp.MustCompile(`(?m)^extends:\s*script\b[\s\S]*^setup:|^setup:[\s\S]*^extends:\s*script\b`)},
-	{"a `doc(...)` scope", "3.30.0", regexp.MustCompile(`(?m)^scope:.*\bdoc\(`)},
+	{"a `raw` scope narrowed by `doc(...)`", "3.30.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\braw\s*&\s*~?doc\(`)},
+	{"a selector list, `:is`, or `:where` in `doc(...)`", "3.23.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bdoc\([^)]*(?::is\(|:where\(|,)`)},
+	{"a `doc(...)` scope", "3.21.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bdoc\(`)},
 }
 
 // version reads the first x.y.z in s.
@@ -476,6 +505,7 @@ func newer(a, b string) bool {
 func needed(files map[string]string) (feature, []string) {
 	var top feature
 	var users []string
+	refs := ruleRefs(files)
 	for _, p := range sortedPaths(files) {
 		if path.Base(p) == "meta.json" || strings.HasSuffix(p, testFileSuffix) {
 			continue
@@ -486,9 +516,9 @@ func needed(files map[string]string) (feature, []string) {
 			}
 			switch {
 			case top.since == "" || newer(f.since, top.since):
-				top, users = f, []string{fileRef(p)}
+				top, users = f, []string{fileRef(refs, p)}
 			case f.since == top.since:
-				users = append(users, fileRef(p))
+				users = append(users, fileRef(refs, p))
 			}
 			break // the list is newest first
 		}
@@ -497,9 +527,9 @@ func needed(files map[string]string) (feature, []string) {
 }
 
 // fileRef names a file as a finding does: a rule by its reference.
-func fileRef(p string) string {
-	if isRuleFile(p) {
-		return ruleRef(p)
+func fileRef(refs map[string]string, p string) string {
+	if ref, ok := refs[p]; ok {
+		return ref
 	}
 	return path.Base(p)
 }
@@ -561,11 +591,6 @@ func packageFindings(files map[string]string) []auditFinding {
 			fmt.Sprintf("declares `%s`, and uses %s, which needs Vale %s", m.Vale, top.name, top.since),
 			fmt.Sprintf("raise `vale_version` to `>=%s`", top.since), users))
 	}
-	if m.Vale != "" && m.Feed == "" && len(m.Releases) == 0 {
-		out = append(out, add("no-fallback", "3.23.0",
-			"names no earlier releases, so a Vale below the floor has no release to fall back to and raising the floor breaks it",
-			"add a `feed` of the package's releases, or list them under `releases` with the Vale each needs; `vale sync` then installs the newest one a reader's Vale supports", nil))
-	}
 	return out
 }
 
@@ -574,6 +599,18 @@ var casesFor = regexp.MustCompile(`(?m)^\s*(?:-\s+)?rule:\s*["']?([^"'\s#]+)`)
 
 // ownCases finds a rule's own `tests`.
 var ownCases = regexp.MustCompile(`(?m)^tests:`)
+
+// inert reports whether a rule sits in a `_` or `.` folder: a base other
+// rules extend, which Vale doesn't load and `vale test --coverage` skips.
+func inert(p string) bool {
+	parts := strings.Split(p, "/")
+	for _, seg := range parts[:len(parts)-1] {
+		if strings.HasPrefix(seg, "_") || strings.HasPrefix(seg, ".") {
+			return true
+		}
+	}
+	return false
+}
 
 // untested reports the rules no test case runs.
 func untested(files map[string]string) []auditFinding {
@@ -588,9 +625,10 @@ func untested(files map[string]string) []auditFinding {
 	}
 	var bare []string
 	rules := ruleFiles(files)
+	refs := ruleRefs(files)
 	for _, p := range rules {
-		if !covered[p] && !ownCases.MatchString(files[p]) {
-			bare = append(bare, ruleRef(p))
+		if !covered[p] && !ownCases.MatchString(files[p]) && !inert(p) {
+			bare = append(bare, refs[p])
 		}
 	}
 	if len(bare) == 0 {
@@ -769,6 +807,7 @@ func said(files map[string]string, text, format string) (map[string]string, erro
 // ruleLines counts each rule's lines, with the script it names.
 func ruleLines(files map[string]string) map[string]int {
 	out := map[string]int{}
+	refs := ruleRefs(files)
 	for _, p := range ruleFiles(files) {
 		var r struct {
 			Script string `yaml:"script"`
@@ -778,7 +817,7 @@ func ruleLines(files map[string]string) map[string]int {
 		if strings.HasSuffix(strings.TrimSpace(r.Script), ".tengo") {
 			n += len(codeLines(scriptSource(files, r.Script)))
 		}
-		out[ruleRef(p)] = n
+		out[refs[p]] = n
 	}
 	return out
 }

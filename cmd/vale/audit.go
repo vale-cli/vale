@@ -90,12 +90,14 @@ func auditTree(root string, into map[string]string) error {
 		if strings.HasPrefix(name, ".") && name != ".vale.ini" {
 			return nil
 		}
+		// A rule loads what sits beside it or under config/: dictionaries,
+		// models, word lists, views, scripts. Without them the package
+		// doesn't build, and a check that lints through it finds nothing.
+		inConfig := strings.Contains(filepath.ToSlash(path), "/config/")
 		switch strings.ToLower(filepath.Ext(name)) {
-		case ".yml", ".yaml", ".tengo", ".tmpl":
+		case ".yml", ".yaml", ".tengo", ".tmpl", ".dic", ".aff", ".txt":
 		default:
-			// A vocabulary says which unknown words the package means.
-			vocab := name == "accept.txt" && strings.Contains(filepath.ToSlash(path), "/vocabularies/")
-			if name != "meta.json" && name != ".vale.ini" && !vocab {
+			if !inConfig && name != "meta.json" && name != ".vale.ini" {
 				return nil
 			}
 		}
@@ -115,7 +117,8 @@ func auditTree(root string, into map[string]string) error {
 		}
 		// A repository holds YAML that is no rule: a workflow, a lockfile.
 		if ext := strings.ToLower(filepath.Ext(path)); (ext == ".yml" || ext == ".yaml") &&
-			!strings.HasSuffix(path, ".test.yml") && !ruleLike.Match(data) {
+			!strings.HasSuffix(path, ".test.yml") && !ruleLike.Match(data) &&
+			!strings.Contains(filepath.ToSlash(path), "/config/") {
 			continue
 		}
 		rel, _ := filepath.Rel(filepath.Dir(abs), path)

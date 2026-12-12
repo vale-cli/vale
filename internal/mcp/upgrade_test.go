@@ -201,8 +201,10 @@ func TestPackageFindings(t *testing.T) {
 	if low.Since != "3.32.0" || len(low.Rules) != 1 || low.Rules[0] != "Acme.S" || !strings.Contains(low.Fix, ">=3.32.0") {
 		t.Errorf("a floor under what the rules use is told, got %+v", got)
 	}
-	if _, ok := got["no-fallback"]; !ok {
-		t.Errorf("a floor with no earlier releases can't be raised safely, got %+v", got)
+	// A GitHub release has a feed sync finds itself, so no earlier releases
+	// is no defect.
+	if _, ok := got["no-fallback"]; ok {
+		t.Errorf("got %+v", got)
 	}
 
 	got = check(`{"vale_version": ">=3.32.0", "feed": "https://example.com/releases.atom"}`)
@@ -264,7 +266,8 @@ script: |
 	if f := got["no-setup"]; f.Since != "3.31.0" || f.Link != docsRoot+"checks/script#setup" {
 		t.Errorf("a table rebuilt on every block belongs in setup, got %+v", got)
 	}
-	if f := got["recompiled-regex"]; f.Since != "3.32.0" {
+	// text.re_compile is Tengo's own, so the fix needs no newer Vale.
+	if f, ok := got["recompiled-regex"]; !ok || f.Since != "" || !strings.Contains(f.Fix, "text.re_compile") {
 		t.Errorf("a pattern compiled in a loop is told, got %+v", got)
 	}
 
@@ -303,7 +306,7 @@ func TestUpgradeRepeatedWork(t *testing.T) {
 func TestAuditGroupsASharedCost(t *testing.T) {
 	files := map[string]string{}
 	for _, name := range []string{"A", "B", "C", "D"} {
-		files["styles/Acme/"+name+".yml"] = "extends: script\nscope: raw\nscript: |\n  matches := [] // " + name + "\n"
+		files["styles/Acme/"+name+".yml"] = "extends: sequence\nmessage: " + name + "\ntokens:\n  - tag: DT\n  - tag: NN\n"
 	}
 	var inherent []auditFinding
 	for _, f := range auditStyle(nil, files, []string{"performance"}) {
@@ -311,8 +314,8 @@ func TestAuditGroupsASharedCost(t *testing.T) {
 			inherent = append(inherent, f)
 		}
 	}
-	if len(inherent) != 1 || len(inherent[0].Rules) != 4 || !strings.HasPrefix(inherent[0].Reason, "4 rules: each runs a Tengo") {
-		t.Errorf("four scripts pay one cost, told once; got %+v", inherent)
+	if len(inherent) != 1 || len(inherent[0].Rules) != 4 || !strings.HasPrefix(inherent[0].Reason, "4 rules: no token names") {
+		t.Errorf("four rules pay one cost, told once; got %+v", inherent)
 	}
 }
 

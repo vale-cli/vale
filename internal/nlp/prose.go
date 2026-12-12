@@ -169,7 +169,7 @@ var (
 // resolves the same way a spelling dictionary does. Words the dictionary does
 // not know fall back to prose's English tagger, since a dictionary carries no
 // language of its own.
-func RegisterModel(name, path string) error {
+func RegisterModel(fsys system.FS, name, path string) error {
 	taggersMu.Lock()
 	defer taggersMu.Unlock()
 
@@ -177,7 +177,8 @@ func RegisterModel(name, path string) error {
 		return nil
 	}
 
-	f, err := system.Open(path)
+	// Read through the configuration's filesystem, which may be in memory.
+	f, err := fsys.Open(path)
 	if err != nil {
 		return err
 	}

@@ -177,25 +177,3 @@ func nearWord(d *spell.Checker, word string) string {
 func misspelledMessage(message string, accept lexicon) []string {
 	return misspelledWords(quotedSpan.ReplaceAllString(message, " "), accept)
 }
-
-// misspelledSwaps checks the replacements a substitution offers. A word the
-// rule also matches on is carried over from the text, not chosen.
-func misspelledSwaps(swap pairs, accept lexicon) []string {
-	var keys, values []string
-	for k, v := range swap {
-		keys = append(keys, k)
-		values = append(values, strings.Split(v, "|")...)
-	}
-	sort.Strings(values)
-	matched := strings.Join(keys, " ")
-
-	var out []string
-	for _, v := range values {
-		for _, w := range misspelledWords(v, accept) {
-			if !strings.Contains(matched, strings.SplitN(w, " ", 2)[0]) {
-				out = appendNew(out, w)
-			}
-		}
-	}
-	return out
-}

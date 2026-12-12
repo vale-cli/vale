@@ -6,19 +6,17 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
+	rx "github.com/vale-cli/vale/v3/internal/regex"
 	"github.com/vale-cli/vale/v3/internal/system"
 	"gopkg.in/yaml.v2"
 )
 
 // audit_style statically audits a style package on two axes: correctness (does
 // the rule match what it means to — see correctness.go) and performance (what
-// does it cost, per Vale's own cost model — this file). See
-// docs/style-perf-audit.md for the cost heuristics and the reasoning.
-//
-// Both are static, no corpus needed. A measured performance mode that profiles
-// rules over sample text is a planned follow-up; so is corpus diffing, which
-// answers the different question of what a rule *change* did to real output.
+// does it cost — this file). A performance finding names a cost that was
+// measured to matter; `sample` measures the rest.
 
 // Finding kinds. `audit` is the audit talking about itself — a rule it could
 // not fully read — and is always returned, whatever `checks` asks for: a caller
@@ -40,7 +38,7 @@ type auditFinding struct {
 	// Check names the correctness smell (correctness findings only); CostClass
 	// names the cost model's class (performance and audit findings only).
 	Check     string `json:"check,omitempty"`
-	CostClass string `json:"costClass,omitempty"` // unreadable | inherent | compile | pattern | scope
+	CostClass string `json:"costClass,omitempty"` // unreadable | unverified | inherent | compile | pattern
 
 	// Since is the Vale release an upgrade finding's fix arrived in, Link is
 	// where the fix is documented, and Raises says the fix needs a newer
@@ -150,60 +148,18 @@ var ruleFileRe = regexp.MustCompile(`(?i)\.ya?ml$`)
 // every audit start reporting test files as broken rules.
 const testFileSuffix = ".test.yml"
 
-// bigListThreshold is where a tokens/swap list is large enough that the single
-// compiled alternation is worth flagging. Heuristic, not a hard limit.
-const bigListThreshold = 50
-
 // compileVolumeThreshold is where one rule holds enough pattern text to become
 // the critical path for the whole style's startup.
 //
 // Rules compile concurrently, one goroutine per file, so what a style waits on
 // is its largest rule rather than its total. A 151KB rule was measured at 389ms
 // of an 809ms style; split across eight files, the same patterns dropped off
-// the critical path entirely. This is deliberately far above bigListThreshold:
-// a long list is a match-cost note, while this is the rule that alone decides
-// when the style is ready.
-const compileVolumeThreshold = 24_000
-
-// negatedClassRe finds a negated character class, `[^...]`.
-var negatedClassRe = regexp.MustCompile(`\[\^`)
-
-// A scopeless rule is the normal case for a prose style, where running over
-// every block is the intent. Reported per rule it drowns everything else, so
-// auditStyle collapses the set into one finding naming the rules.
+// the critical path entirely. Below 100KB it is a few milliseconds; case
+// folding costs about five times as much, so ignorecase lowers the bar.
 const (
-	noScopeReason = "no scope set, so the rule runs over every block in the document"
-	noScopeFix    = "narrow it to the block types the rule is about — heading, table, list, code — which the markup parser has already identified, so matching fewer of them is a straight saving. Not sentence or paragraph: those subdivide the same text instead of filtering it, and cost more than the default"
+	compileVolumeThreshold     = 100_000
+	compileVolumeThresholdFold = 24_000
 )
-
-// collapseNoScope replaces the per-rule scopeless findings with a single one
-// listing the rules, leaving every other finding untouched and in order.
-func collapseNoScope(findings []auditFinding) []auditFinding {
-	var named []string
-	out := findings[:0:0]
-	for _, f := range findings {
-		if f.Reason == noScopeReason {
-			named = append(named, f.Rule)
-			continue
-		}
-		out = append(out, f)
-	}
-	if len(named) == 0 {
-		return out
-	}
-	if len(named) == 1 {
-		return append(out, auditFinding{
-			Rule: named[0], Kind: kindPerformance, CostClass: "scope",
-			Reason: noScopeReason, Fix: noScopeFix,
-		})
-	}
-	return append(out, auditFinding{
-		Kind: kindPerformance, CostClass: "scope",
-		Reason: fmt.Sprintf("%d rules set no scope, so each runs over every block: %s",
-			len(named), strings.Join(named, ", ")),
-		Fix: noScopeFix,
-	})
-}
 
 // collapseInherent folds a cost that many rules pay for the same reason, such
 // as being a script, into one finding that names them.
@@ -222,7 +178,7 @@ func collapseInherent(findings []auditFinding) []auditFinding {
 			out = append(out, f)
 		case rules[0] == f.Rule:
 			f.Rule, f.Rules = "", rules
-			f.Reason = fmt.Sprintf("%d rules: each %s", len(rules), f.Reason)
+			f.Reason = fmt.Sprintf("%d rules: %s", len(rules), f.Reason)
 			out = append(out, f)
 		}
 	}
@@ -254,8 +210,9 @@ func auditStyle(fs *system.MemFS, files map[string]string, checks []string) []au
 
 	findings := []auditFinding{}
 	accept := acceptedTerms(files)
+	refs := ruleRefs(files)
 	for _, path := range ruleFiles(files) {
-		for _, f := range auditRule(fs, ruleRef(path), files[path], accept) {
+		for _, f := range auditRule(fs, refs[path], files[path], accept) {
 			if want[f.Kind] {
 				findings = append(findings, f)
 			}
@@ -277,14 +234,13 @@ func auditStyle(fs *system.MemFS, files map[string]string, checks []string) []au
 	if m, ok := packageMeta(files); ok && m.Vale != "" && !newer(paragraphScoping, m.Vale) {
 		kept := findings[:0]
 		for _, f := range findings {
-			if f.Check != checkCrossBlockGap {
+			if f.Check != checkCrossBlockGap || f.Kind != kindUpgrade {
 				kept = append(kept, f)
 			}
 		}
 		findings = kept
 	}
 
-	findings = collapseNoScope(findings)
 	findings = collapseInherent(findings)
 
 	sort.SliceStable(findings, func(i, j int) bool {
@@ -382,114 +338,33 @@ func auditRule(fs *system.MemFS, ref, src string, accept lexicon) []auditFinding
 		})
 	}
 
-	// Inherent costs — expensive regardless of how the rule is written.
-	switch extends {
-	case "sequence":
-		if sequenceUsesTags(r.Tokens) {
-			add("inherent",
-				"uses tag: tokens, so it POS-tags every sentence in scope (~5MB tagger)",
-				"rewrite pattern-only if the grammar allows; otherwise narrow the scope to prose files")
-		}
-	case "spelling":
+	// A sequence rule skips a sentence that lacks a word one of its tokens
+	// requires. Without one, it walks every tagged word of every sentence.
+	if extends == "sequence" && !sequenceHasLiteral(r.Tokens) {
 		add("inherent",
-			"loads a Hunspell dictionary; each distinct spelling rule is a separate load",
-			"consolidate spelling into one rule and keep any custom .dic/.aff lean")
-	case "readability", "metric":
-		add("inherent",
-			"computes whole-document statistics (segmentation, syllables) per file",
-			"keep to a single "+extends+" rule — it is a fixed per-file cost")
-	case "script":
-		add("inherent",
-			"runs a Tengo interpreter per scope; cost is whatever the script does (its text.re_* is RE2/linear, so no backtracking risk)",
-			"narrow the scope, avoid heavy loops over large scopes, and profile with the measured audit")
+			"no token names a literal word, so no sentence can be ruled out before matching: the rule walks every tagged word of every sentence in scope, about 5x the cost of a sequence rule with a literal token",
+			"give at least one token a `pattern` with a literal word in it, so sentences without that word are skipped")
 	}
 
-	// Pattern cost — backtracking-prone regex on regexp2.
+	// A repeat inside an unbounded repeat can split almost-matching text
+	// exponentially many ways, and Vale sets no match timeout.
 	for _, pat := range rulePatterns(r) {
-		if reason := backtrackingRisk(pat); reason != "" {
+		if nestedRepeat(pat) {
 			add("pattern",
-				"a pattern may backtrack on regexp2 ("+reason+"): "+truncate(pat, 60),
-				"anchor the pattern; avoid nested quantifiers and .*/.+ around quantified groups")
+				"a quantified group repeats inside another unbounded repeat: on text that almost matches, regexp2 can try exponentially many ways to split it, and Vale sets no match timeout: "+truncate(pat, 60),
+				"make the inner repeat unable to match what follows it, with a separator or a class that excludes it, or bound the outer repeat")
 			break // one flag per rule is enough
 		}
 	}
 
-	if n := listSize(r); n >= bigListThreshold {
-		add("pattern",
-			fmt.Sprintf("%d tokens/swaps compile into one large alternation", n),
-			"split into narrower rules, or move fixed terms into a vocabulary")
+	limit := compileVolumeThreshold
+	if r.Ignorecase {
+		limit = compileVolumeThresholdFold
 	}
-
-	// Compile cost — paid at startup, before any text is read, whether or not
-	// the rule ever fires. See docs/style-perf-audit.md.
-	for _, pat := range rulePatterns(r) {
-		if r.Ignorecase && negatedClassRe.MatchString(pat) {
-			add("compile",
-				"a negated character class under ignorecase: true — regexp2 works out the case orbit of every member, and a negated class is nearly the whole rune range: "+truncate(pat, 60),
-				`use a built-in class (\s, \d, \w) or a small positive class of characters that have no case; measured at 3.6x the compile CPU of the equivalent \s`)
-			break
-		}
-	}
-
-	for _, pat := range rulePatterns(r) {
-		if nestedLookaround(pat) {
-			add("compile",
-				"a lookaround nested inside another lookaround: "+truncate(pat, 60),
-				"flatten it — the inner assertion is usually guarding something the outer one already decides, and the cost is paid once per alternative in the list")
-			break
-		}
-	}
-
-	if n := patternBytes(r); n >= compileVolumeThreshold {
+	if n := patternBytes(r); n >= limit {
 		add("compile",
-			fmt.Sprintf("%d bytes of pattern in one rule — Vale compiles rules in parallel, one goroutine per file, so a rule far larger than the rest becomes the critical path and sets the floor on how fast the style starts", n),
+			fmt.Sprintf("%d bytes of pattern in one rule: rules compile in parallel, one per file, so this rule alone sets how long the style takes to start", n),
 			"split it across several rule files: the same patterns then compile alongside each other instead of behind one another")
-	}
-
-	if r.Nonword && (extends == "existence" || extends == "substitution") {
-		add("pattern",
-			"nonword: true drops word boundaries, so the pattern is tried at many more positions",
-			"keep the default word-bounded matching unless nonword is genuinely required")
-	}
-
-	// Sub-document scopes cost more than the default, not less.
-	//
-	// nlp.doNLP *appends* sentence/paragraph sub-blocks and then appends the
-	// base block anyway ("the block itself, which is what most rules run
-	// against"), so these scopes subdivide rather than filter. And the switch
-	// is global: check.Manager.AssignNLP sets Segmentation from
-	// HasScope("sentence") across the whole run, so one rule turns the pass on
-	// for every file.
-	//
-	// The findings state the mechanism, not a multiplier: the structure above
-	// is durable and readable in the source, but the ratio is a property of a
-	// given engine build. BenchmarkScope* in scope_bench_test.go measures it
-	// when someone wants a current number.
-	bases := scopeBases(r.Scope)
-	if bases["sentence"] || extends == "sequence" {
-		lead := "sentence scope loads the punkt model and segments every file in the run"
-		if extends == "sequence" && !bases["sentence"] {
-			lead = "every sequence rule is forced to sentence scope (check/sequence.go), which loads the punkt model and segments every file in the run"
-		}
-		add("inherent",
-			lead+" — and the sentence blocks are added to the base block rather than replacing it, so this scope costs more than the default text scope rather than less",
-			"use the default text scope unless the rule genuinely needs sentence boundaries; the pass is global, so the first rule that asks for it pays for all of them")
-	}
-	if bases["paragraph"] {
-		add("inherent",
-			"paragraph scope splits every block for the whole run and adds the pieces to the base block rather than replacing it, so it costs more than the default text scope rather than less",
-			"use the default text scope unless the rule genuinely needs paragraph boundaries")
-	}
-
-	// Scope cost — how broadly the rule runs.
-	scope := scopeString(r.Scope)
-	if len(r.Raw) > 0 || strings.Contains(scope, "raw") {
-		add("scope",
-			"raw scope runs verbatim regex over the whole block, skipping the word-boundary short-circuit tokens get",
-			"use a token-based scope unless you truly need raw matching")
-	}
-	if scope == "" && (extends == "existence" || extends == "substitution" || extends == "capitalization" || extends == "sequence") {
-		add("scope", noScopeReason, noScopeFix)
 	}
 
 	// Correctness — defects in what the rule matches, which the cost model has
@@ -499,12 +374,20 @@ func auditRule(fs *system.MemFS, ref, src string, accept lexicon) []auditFinding
 	return out
 }
 
-func sequenceUsesTags(tokens []interface{}) bool {
+// sequenceHasLiteral reports whether any token requires a literal word, as
+// check.Sequence's prefilter reads them: a negated or skippable token
+// requires nothing.
+func sequenceHasLiteral(tokens []interface{}) bool {
 	for _, t := range tokens {
-		if m, ok := t.(map[interface{}]interface{}); ok {
-			if _, has := m["tag"]; has {
-				return true
-			}
+		m, ok := t.(map[interface{}]interface{})
+		if !ok {
+			continue
+		}
+		pat, _ := m["pattern"].(string)
+		negate, _ := m["negate"].(bool)
+		skip, _ := m["skip"].(int)
+		if pat != "" && !negate && skip <= 0 && len(rx.Required(pat)) > 0 {
+			return true
 		}
 	}
 	return false
@@ -547,26 +430,138 @@ func rulePatterns(r ruleShape) []string {
 	return pats
 }
 
-var (
-	reLookaround  = regexp.MustCompile(`\(\?[=!<]`)
-	reBackref     = regexp.MustCompile(`\\[1-9]`)
-	reNestedQuant = regexp.MustCompile(`\([^)]*[*+][^)]*\)[*+?]`) // (…+…)+ style
-)
+// nestedRepeat reports whether a pattern repeats, without bound, a group
+// that can split the same text more than one way: one whose body, past any
+// leading `x*` that can match nothing, is a single repeated atom, as in
+// `(\w+)+` or `(?:\S*\s+){3,}`. A group with a fixed separator, such as
+// `(?:_[A-Z]+)+`, can't, however its parts repeat.
+func nestedRepeat(pat string) bool {
+	var opens []int
+	for i := 0; i < len(pat); i++ {
+		switch pat[i] {
+		case '\\':
+			i++
+		case '[':
+			i = classEnd(pat, i)
+		case '(':
+			opens = append(opens, i)
+		case ')':
+			if len(opens) == 0 {
+				continue
+			}
+			start := opens[len(opens)-1]
+			opens = opens[:len(opens)-1]
+			if unboundedAt(pat, i+1) && ambiguousBody(groupBody(pat[start+1:i])) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
-// backtrackingRisk returns a short reason if a pattern looks prone to
-// catastrophic backtracking on regexp2, or "" if it looks fine. Conservative:
-// it says "may backtrack," never "will hang" — a false positive here is cheap;
-// a missed catastrophic pattern is not.
-func backtrackingRisk(pat string) string {
+// groupBody drops a group's `?:`, `?<name>` or flags prefix; a lookaround
+// isn't a repeat.
+func groupBody(g string) string {
+	if !strings.HasPrefix(g, "?") {
+		return g
+	}
 	switch {
-	case reNestedQuant.MatchString(pat):
-		return "nested quantifier"
-	case reLookaround.MatchString(pat):
-		return "lookaround"
-	case reBackref.MatchString(pat):
-		return "back-reference"
+	case strings.HasPrefix(g, "?:"):
+		return g[2:]
+	case strings.HasPrefix(g, "?<") && !strings.HasPrefix(g, "?<=") && !strings.HasPrefix(g, "?<!"):
+		if end := strings.IndexByte(g, '>'); end > 0 {
+			return g[end+1:]
+		}
+	case strings.HasPrefix(g, "?P<"):
+		if end := strings.IndexByte(g, '>'); end > 0 {
+			return g[end+1:]
+		}
 	}
 	return ""
+}
+
+func ambiguousBody(body string) bool {
+	if body == "" || strings.ContainsAny(body, "|()") {
+		return false
+	}
+	for {
+		end := atomEnd(body, 0)
+		if end >= len(body) {
+			return false
+		}
+		q, rest := quantifier(body[end:])
+		switch {
+		case rest == "" && (q == "+" || q == "*" || strings.HasSuffix(q, ",}")):
+			return true
+		case q == "*" || q == "*?":
+			body = rest
+		default:
+			return false
+		}
+	}
+}
+
+// atomEnd returns where the atom at i ends: an escape, a class or one rune.
+func atomEnd(s string, i int) int {
+	switch s[i] {
+	case '\\':
+		if i+1 < len(s) && (s[i+1] == 'p' || s[i+1] == 'P') && i+2 < len(s) && s[i+2] == '{' {
+			if j := strings.IndexByte(s[i:], '}'); j > 0 {
+				return i + j + 1
+			}
+		}
+		return min(i+2, len(s))
+	case '[':
+		return classEnd(s, i) + 1
+	}
+	_, n := utf8.DecodeRuneInString(s[i:])
+	return i + n
+}
+
+// classEnd returns the index of the `]` that closes the class opening at i.
+func classEnd(s string, i int) int {
+	j := i + 1
+	if j < len(s) && s[j] == '^' {
+		j++
+	}
+	if j < len(s) && s[j] == ']' {
+		j++
+	}
+	for ; j < len(s); j++ {
+		switch s[j] {
+		case '\\':
+			j++
+		case ']':
+			return j
+		}
+	}
+	return len(s) - 1
+}
+
+// quantifier splits a leading quantifier, lazy mark included, off s.
+func quantifier(s string) (string, string) {
+	n := 0
+	switch {
+	case s == "":
+		return "", ""
+	case s[0] == '*' || s[0] == '+' || s[0] == '?':
+		n = 1
+	case s[0] == '{':
+		if j := strings.IndexByte(s, '}'); j > 0 {
+			n = j + 1
+		}
+	}
+	if n > 0 && n < len(s) && (s[n] == '?' || s[n] == '+') {
+		n++
+	}
+	return s[:n], s[n:]
+}
+
+// unboundedAt reports whether an unbounded quantifier starts at i.
+func unboundedAt(pat string, i int) bool {
+	q, _ := quantifier(pat[i:])
+	return strings.HasPrefix(q, "*") || strings.HasPrefix(q, "+") ||
+		strings.HasPrefix(q, "{") && strings.Contains(q, ",}")
 }
 
 // patternBytes totals the regex text a rule compiles.
@@ -581,62 +576,6 @@ func patternBytes(r ruleShape) int {
 		n += len(p)
 	}
 	return n
-}
-
-// nestedLookaround reports whether a lookaround opens inside another one.
-//
-// Escapes and character classes are skipped, so `\(` and `[(?=]` are not read
-// as groups.
-func nestedLookaround(pat string) bool {
-	var depths []int // paren depth at which each open lookaround started
-
-	depth, inClass := 0, false
-	for i := 0; i < len(pat); i++ {
-		switch {
-		case pat[i] == '\\':
-			i++ // whatever follows is literal
-		case inClass:
-			if pat[i] == ']' {
-				inClass = false
-			}
-		case pat[i] == '[':
-			inClass = true
-		case pat[i] == '(':
-			depth++
-			if isLookaround(pat[i:]) {
-				if len(depths) > 0 {
-					return true
-				}
-				depths = append(depths, depth)
-			}
-		case pat[i] == ')':
-			if n := len(depths); n > 0 && depths[n-1] == depth {
-				depths = depths[:n-1]
-			}
-			depth--
-		}
-	}
-	return false
-}
-
-// isLookaround reports whether s opens with `(?=`, `(?!`, `(?<=` or `(?<!`.
-func isLookaround(s string) bool {
-	for _, p := range []string{"(?=", "(?!", "(?<=", "(?<!"} {
-		if strings.HasPrefix(s, p) {
-			return true
-		}
-	}
-	return false
-}
-
-func listSize(r ruleShape) int {
-	if n := len(r.Swap); n > 0 {
-		return n
-	}
-	if n := len(r.Either); n > 0 {
-		return n
-	}
-	return len(r.Tokens)
 }
 
 // scopeBases returns the first segment of each scope entry — `sentence` from

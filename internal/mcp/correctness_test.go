@@ -172,8 +172,10 @@ func TestAuditCorrectnessNoFalsePositives(t *testing.T) {
 // `checks` selects kinds; an unreadable rule is reported whatever it says.
 func TestAuditChecksFilter(t *testing.T) {
 	files := map[string]string{
-		// Straddling range (correctness) + no scope (performance).
+		// Straddling range (correctness).
 		"styles/Acme/Both.yml": "extends: existence\nmessage: x\ntokens:\n  - '[A-z]+'\n",
+		// Nested repeat (performance).
+		"styles/Acme/Slow.yml": "extends: existence\nmessage: x\ntokens:\n  - '(\\w+)+'\n",
 		"styles/Acme/Bad.yml":  "extends: existence\nmessage: x\ntokens:\n  a: 1\n",
 	}
 
@@ -238,6 +240,20 @@ func TestHasQuantifiedGroup(t *testing.T) {
 	for _, c := range cases {
 		if got := hasQuantifiedGroup(c.pat); got != c.want {
 			t.Errorf("hasQuantifiedGroup(%q) = %v, want %v", c.pat, got, c.want)
+		}
+	}
+}
+
+// A block's summary is built once and shared, so a readability or metric
+// rule adds no cost of its own.
+func TestAuditLeavesReadabilityUnflagged(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Grade.yml": "extends: readability\nmessage: x\nmetrics:\n  - Flesch-Kincaid\ngrade: 8\n",
+		"styles/Acme/Words.yml": "extends: metric\nmessage: x\nformula: words\ncondition: '> 100'\n",
+	}
+	for _, f := range auditStyle(system.NewMemFS(), files, []string{"performance"}) {
+		if f.CostClass == "inherent" {
+			t.Errorf("unexpected inherent cost: %+v", f)
 		}
 	}
 }

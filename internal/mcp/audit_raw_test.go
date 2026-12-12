@@ -35,19 +35,16 @@ func hasFinding(findings []auditFinding, rule, class, reasonSubstr string) bool 
 // auditRule dropped the rule entirely -- reporting nothing for a rule nobody
 // audited. A rule using raw must be audited like any other.
 func TestAuditReadsRawRules(t *testing.T) {
-	// A lookaround in raw: the audit flags lookarounds, so a rule that is
+	// A nested repeat in raw: the audit flags those, so a rule that is
 	// actually being read cannot come back clean here.
-	withRaw := "extends: existence\nmessage: x\nlevel: error\nscope: sentence\nraw:\n  - '(?=foo)bar'\n"
+	withRaw := "extends: existence\nmessage: x\nlevel: error\nscope: sentence\nraw:\n  - '(\\w+)+bar'\n"
 
 	findings := auditFindings(t, map[string]string{"styles/Acme/Raw.yml": withRaw})
 	if len(findings) == 0 {
 		t.Fatalf("a rule using raw: was skipped entirely; expected it to be audited")
 	}
-	if !hasFinding(findings, "Acme.Raw", "pattern", "backtrack") {
+	if !hasFinding(findings, "Acme.Raw", "pattern", "repeats inside") {
 		t.Errorf("raw entries are regex and must be scanned for backtracking; got %+v", findings)
-	}
-	if !hasFinding(findings, "Acme.Raw", "scope", "raw scope") {
-		t.Errorf("the raw-scope heuristic must fire for a list-valued raw; got %+v", findings)
 	}
 	for _, f := range findings {
 		if f.CostClass == "unreadable" {
@@ -74,48 +71,52 @@ func TestAuditReportsUnreadableRule(t *testing.T) {
 // A type error still populates the fields that did decode, so the audit should
 // report what it can rather than throwing the rule away.
 func TestAuditContinuesAfterTypeError(t *testing.T) {
-	// `nonword` is the wrong type; `extends: spelling` still decodes, and
-	// spelling carries an unconditional inherent finding.
-	partial := "extends: spelling\nmessage: x\nnonword: [1, 2]\n"
+	// `nonword` is the wrong type; the tokens still decode, and a sequence
+	// with no literal word is an inherent cost.
+	partial := "extends: sequence\nmessage: x\nnonword: [1, 2]\ntokens:\n  - tag: NN\n"
 
 	findings := auditFindings(t, map[string]string{"styles/Acme/Partial.yml": partial})
 	if !hasFinding(findings, "Acme.Partial", "unreadable", "did not fully parse") {
 		t.Errorf("expected the parse problem to be reported; got %+v", findings)
 	}
-	if !hasFinding(findings, "Acme.Partial", "inherent", "dictionary") {
+	if !hasFinding(findings, "Acme.Partial", "inherent", "literal word") {
 		t.Errorf("expected the audit to continue on the fields that decoded; got %+v", findings)
 	}
 }
 
-// A narrower scope is not automatically a cheaper one. `sentence` and
-// `paragraph` subdivide the same text and switch on a global NLP pass, so the
-// audit has to flag them rather than recommend them.
-func TestAuditFlagsSubDocumentScopes(t *testing.T) {
+// A scope costs what its blocks cost: sentence and paragraph splitting is
+// shared by the run, and a rule reads only the blocks in its scope.
+func TestAuditLeavesScopesUnflagged(t *testing.T) {
 	files := map[string]string{
-		"styles/Acme/Sent.yml": "extends: existence\nmessage: x\nscope: sentence\ntokens:\n  - very\n",
-		"styles/Acme/Para.yml": "extends: existence\nmessage: x\nscope: paragraph\ntokens:\n  - very\n",
-		"styles/Acme/Head.yml": "extends: existence\nmessage: x\nscope: heading\ntokens:\n  - very\n",
-		// No `tag:` tokens, so the POS finding does not apply -- but sequence
-		// is forced to sentence scope regardless, so segmentation still does.
-		"styles/Acme/Seq.yml": "extends: sequence\nmessage: x\ntokens:\n  - pattern: hot water heater\n",
+		"styles/Acme/Sent.yml":  "extends: existence\nmessage: x\nscope: sentence\ntokens:\n  - very\n",
+		"styles/Acme/Para.yml":  "extends: existence\nmessage: x\nscope: paragraph\ntokens:\n  - quite\n",
+		"styles/Acme/Raw.yml":   "extends: existence\nmessage: x\nscope: raw\ntokens:\n  - '<br>'\n",
+		"styles/Acme/None.yml":  "extends: existence\nmessage: x\ntokens:\n  - rather\n",
+		"styles/Acme/Seq.yml":   "extends: sequence\nmessage: x\ntokens:\n  - pattern: hot water heater\n",
+		"styles/Acme/Spell.yml": "extends: spelling\nmessage: x\n",
+		"styles/Acme/Run.yml":   "extends: script\nmessage: x\nscript: |\n  matches := []\n",
 	}
-	findings := auditFindings(t, files)
+	for _, f := range auditStyle(nil, files, []string{"performance"}) {
+		t.Errorf("unexpected: %+v", f)
+	}
+}
 
-	if !hasFinding(findings, "Acme.Sent", "inherent", "punkt") {
-		t.Errorf("sentence scope should be flagged as an inherent cost; got %+v", findings)
+// A sequence rule with no literal word can't skip a sentence.
+func TestAuditFlagsLiteralFreeSequence(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Tags.yml":   "extends: sequence\nmessage: x\ntokens:\n  - tag: DT\n  - tag: NN\n",
+		"styles/Acme/Mixed.yml":  "extends: sequence\nmessage: x\ntokens:\n  - tag: DT\n  - pattern: heater\n",
+		"styles/Acme/Negate.yml": "extends: sequence\nmessage: x\ntokens:\n  - tag: DT\n  - pattern: heater\n    negate: true\n",
 	}
-	if !hasFinding(findings, "Acme.Para", "inherent", "splits every block") {
-		t.Errorf("paragraph scope should be flagged; got %+v", findings)
-	}
-	if !hasFinding(findings, "Acme.Seq", "inherent", "forced to sentence scope") {
-		t.Errorf("a pattern-only sequence still segments; got %+v", findings)
-	}
-
-	// A scope that genuinely filters must not be flagged as a cost.
-	for _, f := range findings {
-		if f.Rule == "Acme.Head" && f.CostClass == "inherent" {
-			t.Errorf("heading scope filters and should not be an inherent cost: %s", f.Reason)
+	got := map[string]bool{}
+	for _, f := range auditStyle(nil, files, []string{"performance"}) {
+		got[f.Rule] = true
+		for _, r := range f.Rules {
+			got[r] = true
 		}
+	}
+	if !got["Acme.Tags"] || !got["Acme.Negate"] || got["Acme.Mixed"] {
+		t.Errorf("got %v, want Acme.Tags and Acme.Negate only", got)
 	}
 }
 

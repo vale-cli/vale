@@ -220,7 +220,7 @@ func NewSequence(cfg *core.Config, generic baseCheck, path string) (Sequence, er
 				fmt.Sprintf("model %q not found in %s", rule.Model, core.DictDir),
 				rule.Model, path)
 		}
-		if merr := nlp.RegisterModel(rule.Model, asset); merr != nil {
+		if merr := nlp.RegisterModel(cfg.FS, rule.Model, asset); merr != nil {
 			return rule, core.NewE201FromTarget(merr.Error(), rule.Model, path)
 		}
 	}

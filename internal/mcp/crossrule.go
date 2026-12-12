@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -43,6 +44,7 @@ type ruleTerms struct {
 // bar shadow detection uses.
 func collectRuleTerms(files map[string]string) []ruleTerms {
 	var out []ruleTerms
+	refs := ruleRefs(files)
 	for _, path := range ruleFiles(files) {
 		var r ruleShape
 		_ = yaml.Unmarshal([]byte(files[path]), &r)
@@ -69,7 +71,7 @@ func collectRuleTerms(files map[string]string) []ruleTerms {
 			}
 		}
 		if len(terms) > 0 {
-			out = append(out, ruleTerms{ref: ruleRef(path), terms: terms})
+			out = append(out, ruleTerms{ref: refs[path], terms: terms})
 		}
 	}
 	return out
@@ -82,7 +84,7 @@ func crossRuleFindings(fs *system.MemFS, files map[string]string) []auditFinding
 		return nil
 	}
 
-	config := findConfig(files)
+	off := disabledRules(files)
 	var out []auditFinding
 	verified := 0
 
@@ -94,6 +96,9 @@ func crossRuleFindings(fs *system.MemFS, files map[string]string) []auditFinding
 			if refStyle(rules[i].ref) != refStyle(rules[j].ref) {
 				continue
 			}
+			if off[rules[i].ref] || off[rules[j].ref] {
+				continue
+			}
 			shared := intersect(rules[i].terms, rules[j].terms)
 			if len(shared) == 0 {
 				continue
@@ -103,7 +108,16 @@ func crossRuleFindings(fs *system.MemFS, files map[string]string) []auditFinding
 			}
 			verified++
 
-			confirmed := confirmBothFire(fs, files, config, shared, rules[i].ref, rules[j].ref)
+			confirmed, err := confirmBothFire(fs, files, shared, rules[i].ref, rules[j].ref)
+			if err != nil {
+				// A package that won't load can't show an overlap, and saying
+				// nothing would read as a clean result.
+				return append(out, auditFinding{
+					Rule: rules[i].ref, Kind: kindAudit, CostClass: "unverified",
+					Reason: "the overlap check could not lint through this package, so overlapping rules went unchecked: " + firstLine(err.Error()),
+					Fix:    "make sure every file a rule needs, such as a dictionary or a style it extends, is part of the package",
+				})
+			}
 			if len(confirmed) == 0 {
 				continue // could not demonstrate it, so do not claim it
 			}
@@ -129,14 +143,33 @@ func refStyle(ref string) string {
 	return strings.SplitN(ref, ".", 2)[0]
 }
 
-// findConfig returns the .vale.ini from the tree, or a synthesized one.
-func findConfig(files map[string]string) string {
-	for path, content := range files {
-		if strings.HasSuffix(path, ".vale.ini") || path == "vale.ini" {
-			return content
+// probeConfig turns on the two rules and nothing else. A package's own
+// .vale.ini can name dependencies, a View, or globs a probe file doesn't
+// match, none of which say whether the two rules meet.
+func probeConfig(files map[string]string, a, b string) string {
+	return fmt.Sprintf("StylesPath = %s\nMinAlertLevel = suggestion\n\n[*]\n%s = YES\n%s = YES\n",
+		rulesStylesPath(files), a, b)
+}
+
+// iniOff matches a configuration line that turns a rule off.
+var iniOff = regexp.MustCompile(`(?mi)^\s*([\w-]+\.[\w-]+)\s*=\s*NO\s*$`)
+
+// disabledRules is every rule a .vale.ini in the tree turns off.
+func disabledRules(files map[string]string) map[string]bool {
+	off := map[string]bool{}
+	for path, text := range files {
+		if path == ".vale.ini" || strings.HasSuffix(path, "/.vale.ini") {
+			for _, m := range iniOff.FindAllStringSubmatch(text, -1) {
+				off[m[1]] = true
+			}
 		}
 	}
-	return synthConfig(files)
+	return off
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	return s
 }
 
 func intersect(a, b map[string]bool) []string {
@@ -153,7 +186,8 @@ func intersect(a, b map[string]bool) []string {
 // confirmBothFire lints each shared term through the whole package and keeps
 // only the terms where both rules genuinely produce an alert. A term that one
 // of them is scoped, disabled, or excepted out of is not an overlap.
-func confirmBothFire(fs *system.MemFS, files map[string]string, config string, shared []string, a, b string) []string {
+func confirmBothFire(fs *system.MemFS, files map[string]string, shared []string, a, b string) ([]string, error) {
+	config := probeConfig(files, a, b)
 	var confirmed []string
 	for _, term := range shared {
 		// A bare term needs a sentence around it: some rules are scoped, and an
@@ -161,7 +195,7 @@ func confirmBothFire(fs *system.MemFS, files map[string]string, config string, s
 		doc := "The " + term + " appears here.\n"
 		byPath, err := alertsForStyle(fs, files, config, map[string]string{"probe.md": doc})
 		if err != nil {
-			return nil
+			return nil, err
 		}
 		sawA, sawB := false, false
 		for _, al := range byPath["probe.md"] {
@@ -176,7 +210,7 @@ func confirmBothFire(fs *system.MemFS, files map[string]string, config string, s
 			confirmed = append(confirmed, term)
 		}
 	}
-	return confirmed
+	return confirmed, nil
 }
 
 // synthConfig enables every style present in the tree, used when the caller

@@ -11,12 +11,10 @@ import (
 func TestAuditStyleFlagsCosts(t *testing.T) {
 	fs := system.NewMemFS()
 	files := map[string]string{
-		// sequence with a tag: token → forces POS tagging (inherent).
-		"styles/Acme/Redundant.yml": "extends: sequence\nmessage: \"redundant\"\ntokens:\n  - tag: DT\n  - pattern: hot water heater\n",
-		// existence with a nested quantifier → backtracking risk (pattern).
+		// sequence with no literal word → no sentence can be skipped (inherent).
+		"styles/Acme/Redundant.yml": "extends: sequence\nmessage: \"redundant\"\ntokens:\n  - tag: DT\n  - tag: NN\n",
+		// existence with a nested unbounded repeat → backtracking risk (pattern).
 		"styles/Acme/Wordy.yml": "extends: existence\nmessage: \"avoid\"\ntokens:\n  - '(\\w+)+'\n",
-		// spelling → dictionary load (inherent).
-		"styles/Acme/Spell.yml": "extends: spelling\nmessage: \"typo\"\n",
 	}
 	out := call(t, fs, "audit_style", obj{"files": files})
 
@@ -36,13 +34,10 @@ func TestAuditStyleFlagsCosts(t *testing.T) {
 		}
 		return false
 	}
-	if !find("Acme.Redundant", "inherent", "POS") {
-		t.Errorf("expected sequence POS-tagging finding; got %+v", r.Findings)
+	if !find("Acme.Redundant", "inherent", "literal word") {
+		t.Errorf("expected literal-free sequence finding; got %+v", r.Findings)
 	}
-	if !find("Acme.Spell", "inherent", "dictionary") {
-		t.Errorf("expected spelling dictionary finding; got %+v", r.Findings)
-	}
-	if !find("Acme.Wordy", "pattern", "backtrack") {
+	if !find("Acme.Wordy", "pattern", "repeats inside") {
 		t.Errorf("expected backtracking finding; got %+v", r.Findings)
 	}
 	// Inherent findings must sort ahead of pattern ones.

@@ -155,3 +155,33 @@ func TestSynthConfigFindsStyles(t *testing.T) {
 		}
 	}
 }
+
+// The probe turns on the two rules alone, so what the package's own config
+// needs to load, such as a dependency it names, doesn't hide an overlap.
+func TestCrossRuleIgnoresPackageSetup(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Gender.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+		"styles/Acme/Vocab.yml":  "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+		".vale.ini":              "StylesPath = styles\nPackages = Missing\n\n[COMMIT_EDITMSG]\nBasedOnStyles = Acme\nView = Commit\n",
+	}
+	for _, f := range auditStyle(system.NewMemFS(), files, nil) {
+		if f.Check == checkOverlappingRules {
+			return
+		}
+	}
+	t.Error("expected an overlap")
+}
+
+// A rule that won't load is reported, never read as no overlap.
+func TestCrossRuleReportsLoadFailure(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Gender.yml": "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n",
+		"styles/Acme/Vocab.yml":  "extends: existence\nmessage: x\nlevel: warning\ntokens:\n  - he\n  - '(?<'\n",
+	}
+	for _, f := range auditStyle(system.NewMemFS(), files, []string{"correctness"}) {
+		if f.Kind == kindAudit && strings.Contains(f.Reason, "overlap check could not lint") {
+			return
+		}
+	}
+	t.Errorf("expected the failure to be reported; got %+v", auditStyle(system.NewMemFS(), files, []string{"correctness"}))
+}

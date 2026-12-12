@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -68,7 +70,9 @@ func measureStyle(fs *system.MemFS, files map[string]string, text, format string
 
 	// The floor: the whole style, no text. Everything it spends here is
 	// compilation, which is paid whether or not a rule ever fires.
-	floor, err := timeStyle(fs, files, "", format)
+	ini, skipped := measureConfig(fs, files, format)
+
+	floor, err := timeStyle(fs, files, ini, "", format)
 	if err != nil {
 		return out, err
 	}
@@ -81,7 +85,7 @@ func measureStyle(fs *system.MemFS, files map[string]string, text, format string
 
 	for i := 0; i < measureRuns; i++ {
 		took := map[string]time.Duration{}
-		linted, ms, rerr := runWithHook(fs, files, text, format, took)
+		linted, ms, rerr := runWithHook(fs, files, ini, text, format, took)
 		if rerr != nil {
 			return out, rerr
 		}
@@ -101,10 +105,14 @@ func measureStyle(fs *system.MemFS, files map[string]string, text, format string
 	sort.Float64s(wall)
 	out.LintMs = round(wall[len(wall)/2])
 
+	refs := ruleRefs(files)
 	for _, path := range ruleFiles(files) {
-		name := ruleRef(path)
+		name := refs[path]
 		row := measuredRule{Rule: name, Alerts: alerts[name]}
-		if times := runs[name]; len(times) > 0 {
+		if why, ok := skipped[core.StyleName(name)]; ok {
+			row.Error = "its style doesn't load on its own, so it was left out: " + why
+			out.Idle++
+		} else if times := runs[name]; len(times) > 0 {
 			sort.Float64s(times)
 			row.LintMs = round(times[len(times)/2])
 			if row.LintMs > 0 {
@@ -128,9 +136,7 @@ func measureStyle(fs *system.MemFS, files map[string]string, text, format string
 
 // runWithHook lints the sample once with every rule enabled, attributing time
 // per rule as the linter goes.
-func runWithHook(fs *system.MemFS, files map[string]string, text, format string, took map[string]time.Duration) ([]*core.File, float64, error) {
-	ini := "StylesPath = " + rulesStylesPath(files) + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + styleOf(files) + "\n"
-
+func runWithHook(fs *system.MemFS, files map[string]string, ini, text, format string, took map[string]time.Duration) ([]*core.File, float64, error) {
 	if err := loadFiles(fs, files); err != nil {
 		return nil, 0, err
 	}
@@ -155,9 +161,7 @@ func runWithHook(fs *system.MemFS, files map[string]string, text, format string,
 }
 
 // timeStyle returns the median wall time of linting text with these files.
-func timeStyle(fs *system.MemFS, files map[string]string, text, format string) (float64, error) {
-	ini := "StylesPath = " + rulesStylesPath(files) + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + styleOf(files) + "\n"
-
+func timeStyle(fs *system.MemFS, files map[string]string, ini, text, format string) (float64, error) {
 	var runs []float64
 	for i := 0; i < measureRuns; i++ {
 		if err := loadFiles(fs, files); err != nil {
@@ -196,29 +200,143 @@ func timeStyle(fs *system.MemFS, files map[string]string, text, format string) (
 // Where the rules disagree, the folder most of them are under.
 func rulesStylesPath(files map[string]string) string {
 	counts := map[string]int{}
-	best, most := "styles", 0
 	for _, path := range ruleFiles(files) {
 		parts := strings.Split(strings.Trim(path, "/"), "/")
 		if len(parts) < 2 {
 			continue
 		}
-		dir := strings.Join(parts[:len(parts)-2], "/")
-		if dir == "" {
-			dir = "."
+		counts[joinDir(parts[:len(parts)-2])]++
+	}
+	// A rule in a subfolder of its style, Style/sub/Rule.yml, looks like one
+	// a level down. Its rules belong to the folder its style sits in.
+	for dir, n := range counts {
+		for up := dir; up != "."; {
+			at := strings.LastIndexByte(up, '/')
+			parent := "."
+			if at >= 0 {
+				parent = up[:at]
+			}
+			if counts[parent] > 0 && parent != dir {
+				counts[parent] += n
+				delete(counts, dir)
+				break
+			}
+			up = parent
 		}
-		counts[dir]++
-		if counts[dir] > most || counts[dir] == most && dir < best {
-			best, most = dir, counts[dir]
+	}
+	best, most := "styles", 0
+	for dir, n := range counts {
+		if n > most || n == most && dir < best {
+			best, most = dir, n
 		}
 	}
 	return best
 }
 
+func joinDir(parts []string) string {
+	if len(parts) == 0 {
+		return "."
+	}
+	return strings.Join(parts, "/")
+}
+
+// ruleRefs names each rule as the engine does: Style.Rule, and
+// Style.sub.Rule for one in a subfolder of its style.
+func ruleRefs(files map[string]string) map[string]string {
+	root := rulesStylesPath(files)
+	out := map[string]string{}
+	for _, path := range ruleFiles(files) {
+		rel, ok := strings.CutPrefix(strings.Trim(path, "/"), root+"/")
+		if root == "." {
+			rel, ok = strings.Trim(path, "/"), true
+		}
+		if parts := strings.Split(ruleFileRe.ReplaceAllString(rel, ""), "/"); ok && len(parts) >= 2 {
+			out[path] = strings.Join(parts, ".")
+		} else {
+			out[path] = ruleRef(path)
+		}
+	}
+	return out
+}
+
+// measureConfig turns on every style. A View the package names comes too
+// when its rules won't load without one: a scope it defines, such as a
+// commit's body, is unknown otherwise. A View for another format, such as
+// a notebook's, would read the sample as that format, so it's left out
+// when it isn't needed. A style that won't load even alone, such as one
+// that needs a dictionary its user supplies, is left out and returned.
+func measureConfig(fs *system.MemFS, files map[string]string, format string) (string, map[string]string) {
+	view := ""
+	for path, text := range files {
+		if path == ".vale.ini" || strings.HasSuffix(path, "/.vale.ini") {
+			if m := iniView.FindStringSubmatch(text); m != nil {
+				view = "\n[*." + format + "]\nView = " + m[1] + "\n"
+				break
+			}
+		}
+	}
+	root := rulesStylesPath(files)
+	build := func(styles []string) (string, error) {
+		ini := "StylesPath = " + root + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + strings.Join(styles, ", ") + "\n"
+		err := loads(fs, files, ini)
+		if err != nil && view != "" && loads(fs, files, ini+view) == nil {
+			return ini + view, nil
+		}
+		return ini, err
+	}
+
+	styles := strings.Split(styleOf(files), ", ")
+	ini, err := build(styles)
+	if err == nil || len(styles) < 2 {
+		return ini, nil
+	}
+	skipped := map[string]string{}
+	var kept []string
+	for _, style := range styles {
+		if _, serr := build([]string{style}); serr != nil {
+			skipped[style] = loadError(serr)
+		} else {
+			kept = append(kept, style)
+		}
+	}
+	if len(kept) == 0 || len(skipped) == 0 {
+		return ini, nil
+	}
+	if trimmed, terr := build(kept); terr == nil {
+		return trimmed, skipped
+	}
+	return ini, nil
+}
+
+// loadError is what went wrong, without the error's title.
+func loadError(err error) string {
+	var verr *core.Error
+	if errors.As(err, &verr) && verr.Msg != "" {
+		return firstLine(verr.Msg)
+	}
+	return firstLine(err.Error())
+}
+
+func loads(fs *system.MemFS, files map[string]string, ini string) error {
+	if err := loadFiles(fs, files); err != nil {
+		return err
+	}
+	cfg, err := core.LoadConfigFromStringFS(fs, ini)
+	if err != nil {
+		return err
+	}
+	_, err = lint.NewLinter(cfg)
+	return err
+}
+
+var iniView = regexp.MustCompile(`(?m)^\s*View\s*=\s*(\S+)`)
+
 func styleOf(files map[string]string) string {
 	seen := map[string]bool{}
 	var styles []string
+	refs := ruleRefs(files)
 	for _, path := range ruleFiles(files) {
-		ref := ruleRef(path)
+		ref := refs[path]
 		if i := strings.IndexByte(ref, '.'); i > 0 && !seen[ref[:i]] {
 			seen[ref[:i]] = true
 			styles = append(styles, ref[:i])

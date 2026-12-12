@@ -154,14 +154,22 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 
 	// `\s+` between two words spans a blank line. A Vale before 3.32.0 reads a
 	// plain-text file as one block, so the match can join two paragraphs there.
-	// A `raw` scope asks for the whole file.
+	// A `raw` scope asks for the whole file. `summary` is every paragraph in
+	// one block, in any format and any version.
 	var spanning []string
+	bases := scopeBases(r.Scope)
 	for _, pat := range pats {
-		if !scopeBases(r.Scope)["raw"] && crossBlockGap(pat) {
+		if !bases["raw"] && crossBlockGap(pat) {
 			spanning = appendNew(spanning, pat)
 		}
 	}
-	if n := len(spanning); n > 0 {
+	if n := len(spanning); n > 0 && bases["summary"] {
+		add(checkCrossBlockGap,
+			fmt.Sprintf("%s %s %s two words with `\\s+`, which matches a blank line as readily as a space, and `summary` holds every paragraph of the document in one block, so %s can join the end of one paragraph to the start of the next",
+				agree(n, "the pattern", "the patterns"), listPhrase(spanning),
+				agree(n, "joins", "join"), agree(n, "the match", "the matches")),
+			"write the gap as `(?!\\s*\\n\\s*\\n)\\s+`, which stops at a blank line")
+	} else if n > 0 {
 		out = append(out, auditFinding{
 			Rule: ref, Extends: extends, Kind: kindUpgrade,
 			Check: checkCrossBlockGap, Since: paragraphScoping, Link: docsRoot + "formats/text",
@@ -178,12 +186,6 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 			fmt.Sprintf("the message has %s that %s one slip from a dictionary word: %s",
 				agree(len(words), "a word", "words"), agree(len(words), "is", "are"), listPhrase(words)),
 			"correct the spelling; quote the term if the message is talking about it, or add it to the package's vocabulary (`config/vocabularies/<name>/accept.txt`) if it is spelled as meant")
-	}
-	if words := misspelledSwaps(r.Swap, accept); len(words) > 0 {
-		add(checkMisspelledText,
-			fmt.Sprintf("the rule suggests %s that %s one slip from a dictionary word: %s",
-				agree(len(words), "a replacement", "replacements"), agree(len(words), "is", "are"), listPhrase(words)),
-			"correct the replacement if it is a typo, since the rule is telling the writer to make it; add it to the package's vocabulary (`config/vocabularies/<name>/accept.txt`) if it is spelled as meant")
 	}
 
 	return out

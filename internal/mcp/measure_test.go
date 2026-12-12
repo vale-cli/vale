@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,5 +196,58 @@ func TestMeasureStyleUnderAnyStylesPath(t *testing.T) {
 	}
 	if got := rulesStylesPath(map[string]string{"Acme/Plain.yml": rule}); got != "." {
 		t.Fatalf("rules with no folder before the style: %q", got)
+	}
+}
+
+// A rule in a subfolder of its style is Style.sub.Rule to the engine; read
+// as a style of its own, it stopped the run.
+func TestMeasuredNamesRulesInSubfolders(t *testing.T) {
+	files := map[string]string{
+		"Acme/One.yml":       "extends: existence\nmessage: x\nlevel: error\ntokens:\n  - obviously\n",
+		"Acme/Two.yml":       "extends: existence\nmessage: x\nlevel: error\ntokens:\n  - clearly\n",
+		"Acme/extra/Sub.yml": "extends: existence\nmessage: x\nlevel: error\ntokens:\n  - wordy\n",
+	}
+	m, err := measureStyle(system.NewMemFS(), files, "This is obviously wordy.\n", "md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range m.Rules {
+		names = append(names, r.Rule)
+		if r.Rule == "Acme.extra.Sub" && r.Alerts != 1 {
+			t.Errorf("Acme.extra.Sub: %d alerts, want 1", r.Alerts)
+		}
+	}
+	if !slices.Contains(names, "Acme.extra.Sub") {
+		t.Errorf("got %v, want Acme.extra.Sub among them", names)
+	}
+}
+
+func TestRulesStylesPathWithSubfolders(t *testing.T) {
+	files := map[string]string{
+		"pkg/styles/Acme/One.yml":     "extends: existence\n",
+		"pkg/styles/Acme/a/Two.yml":   "extends: existence\n",
+		"pkg/styles/Acme/a/Three.yml": "extends: existence\n",
+		"pkg/styles/Acme/b/Four.yml":  "extends: existence\n",
+	}
+	if got := rulesStylesPath(files); got != "pkg/styles" {
+		t.Errorf("got %q, want pkg/styles", got)
+	}
+}
+
+// A sequence rule's model is read through the configuration's filesystem,
+// so a package held in memory loads it.
+func TestModelLoadsFromMemory(t *testing.T) {
+	files := map[string]string{
+		"styles/config/dictionaries/memtest.dict": "zorble\tVB\n",
+		"styles/Acme/Verb.yml": "extends: sequence\nmessage: x\nlevel: error\nmodel: memtest\ntokens:\n" +
+			"  - pattern: to\n  - tag: VB\n    pattern: zorble\n",
+	}
+	got, err := alertsForStyle(system.NewMemFS(), files, "", map[string]string{"t.md": "I want to zorble it.\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got["t.md"]) != 1 {
+		t.Errorf("got %+v, want one alert", got)
 	}
 }
