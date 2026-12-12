@@ -410,6 +410,21 @@ func (w *walker) popTag(tag string) {
 	}
 }
 
+// scopeTags returns the tags that decide a block's scope. The history is
+// reset at the end of each block, so a quotation's later blocks get its tag
+// from the containers still open around them. See #1251.
+func (w *walker) scopeTags() []string {
+	if core.StringInSlice("blockquote", w.tagHistory) {
+		return w.tagHistory
+	}
+	for _, o := range w.enclosing {
+		if o.tag == "blockquote" {
+			return append([]string{"blockquote"}, w.tagHistory...)
+		}
+	}
+	return w.tagHistory
+}
+
 // An openTag is one still-open block container.
 type openTag struct {
 	tag string

@@ -2719,3 +2719,86 @@ cases:
       test.md:4:5:M.Ref:refers to '[^a]'
       test.md:4:13:M.Ref:refers to '[^b]'
       test.md:11:1:M.Empty:an empty footnote
+
+  - name: every-block-of-a-quotation
+    about: "#1251 -- every block of a quotation is scoped as `blockquote`, not
+      only the first: a later paragraph, a list item, a nested quotation and
+      the text after it. Text after the quotation is outside it again."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{md,rst,adoc}]
+        BasedOnStyles = Repro
+      styles/Repro/NotInQuote.yml: |
+        extends: existence
+        message: "outside: %s"
+        level: warning
+        scope: ~blockquote
+        tokens:
+          - foo
+      styles/Repro/OnlyInQuote.yml: |
+        extends: existence
+        message: "inside: %s"
+        level: warning
+        scope: blockquote
+        tokens:
+          - foo
+      test.md: |
+        Outside foo.
+
+        > First paragraph foo.
+        >
+        > Second paragraph foo.
+        >
+        > > Nested foo.
+        >
+        > Back out foo.
+
+        > - item one foo
+        > - item two foo
+
+        After foo.
+      test.rst: |
+        Title
+        =====
+
+        Outside foo.
+
+            First quoted foo.
+
+            Second quoted foo.
+
+        After foo.
+      test.adoc: |
+        = Title
+
+        Outside foo.
+
+        ____
+        First quoted foo.
+
+        Second quoted foo.
+        ____
+
+        After foo.
+    args: test.md test.rst test.adoc
+    exit: 0
+    want: |
+      test.adoc:3:9:Repro.NotInQuote:outside: foo
+      test.adoc:6:14:Repro.OnlyInQuote:inside: foo
+      test.adoc:8:15:Repro.OnlyInQuote:inside: foo
+      test.adoc:11:7:Repro.NotInQuote:outside: foo
+      test.md:1:9:Repro.NotInQuote:outside: foo
+      test.md:3:19:Repro.OnlyInQuote:inside: foo
+      test.md:5:20:Repro.OnlyInQuote:inside: foo
+      test.md:7:12:Repro.OnlyInQuote:inside: foo
+      test.md:9:12:Repro.OnlyInQuote:inside: foo
+      test.md:11:14:Repro.OnlyInQuote:inside: foo
+      test.md:12:14:Repro.OnlyInQuote:inside: foo
+      test.md:14:7:Repro.NotInQuote:outside: foo
+      test.rst:4:9:Repro.NotInQuote:outside: foo
+      test.rst:6:18:Repro.OnlyInQuote:inside: foo
+      test.rst:8:19:Repro.OnlyInQuote:inside: foo
+      test.rst:10:7:Repro.NotInQuote:outside: foo

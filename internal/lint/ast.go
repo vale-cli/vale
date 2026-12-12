@@ -513,7 +513,7 @@ func (l *Linter) lintScope(f *core.File, state *walker, txt string) error {
 		return l.lintBlock(f, b, state.lines, 0, false)
 	}
 
-	for _, tag := range state.tagHistory {
+	for _, tag := range state.scopeTags() {
 		scope, match := tagToScope[tag]
 		if (match && !core.StringInSlice(tag, inlineTags)) || heading.MatchString(tag) {
 			// A table's cells are words a reader reads, as an item's are.

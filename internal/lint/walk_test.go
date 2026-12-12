@@ -3,6 +3,7 @@ package lint
 import (
 	"index/suffixarray"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -416,5 +417,28 @@ func TestOpensID(t *testing.T) {
 		if got := w.opensID(tc.ctx, strings.Index(tc.ctx, tc.id)); got != tc.want {
 			t.Errorf("%s %q: got %v, want %v", tc.ext, tc.ctx, got, tc.want)
 		}
+	}
+}
+
+// A quotation's later blocks take its tag from the containers still open
+// around them. See #1251.
+func TestScopeTagsInsideQuotation(t *testing.T) {
+	w := &walker{}
+	w.enclose("blockquote", "", "")
+	w.addTag("p", "", "")
+	if got := w.scopeTags(); !slices.Equal(got, []string{"blockquote", "p"}) {
+		t.Errorf("got %v", got)
+	}
+
+	// The first block already has it, and it isn't added twice.
+	w.tagHistory = []string{"blockquote", "p"}
+	if got := w.scopeTags(); !slices.Equal(got, []string{"blockquote", "p"}) {
+		t.Errorf("got %v", got)
+	}
+
+	w.unclose("blockquote")
+	w.tagHistory = []string{"p"}
+	if got := w.scopeTags(); !slices.Equal(got, []string{"p"}) {
+		t.Errorf("after the quotation closes, got %v", got)
 	}
 }
