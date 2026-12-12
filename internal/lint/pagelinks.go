@@ -111,16 +111,29 @@ func pageLinked(f *core.File, m *metaDoc) *nlp.Linked {
 			}
 			out.Links = append(out.Links, l)
 		}
+		written := map[string]int{}
 		for _, a := range m.links.Anchors {
 			if made(a.ID) {
 				continue
 			}
 			at := anchorAt(p, a)
 			if at < 0 {
-				// The reader gave it no line: where the page first writes it.
-				if at = strings.Index(src, a.ID); at < 0 {
+				// The reader gave it no line: where the page next writes
+				// it, past the anchor of the same name before it.
+				if i := strings.Index(src[written[a.ID]:], a.ID); i >= 0 {
+					at = written[a.ID] + i
+				} else if at = strings.Index(src, a.ID); at < 0 {
 					continue
 				}
+			} else if at < written[a.ID] || !strings.HasPrefix(src[at:], a.ID) {
+				// Placed on an anchor already listed, or on no id at all:
+				// where the page next writes it as one.
+				if next := nextID(src, a.ID, written[a.ID]); next >= 0 {
+					at = next
+				}
+			}
+			if strings.HasPrefix(src[at:], a.ID) {
+				written[a.ID] = at + len(a.ID)
 			}
 			anchor := nlp.PageAnchor{Kind: "anchor", ID: a.ID, Begin: at, End: at + len(a.ID), Line: lineOf(at)}
 			if a.Level > 0 {
@@ -148,6 +161,30 @@ func pageLinked(f *core.File, m *metaDoc) *nlp.Linked {
 	}
 	sort.SliceStable(out.Links, func(i, j int) bool { return out.Links[i].Begin < out.Links[j].Begin })
 	return out
+}
+
+// nextID is where src next writes id as an id, at or after from: after
+// the `#`, bracket or quote that says so, and not inside a longer name.
+func nextID(src, id string, from int) int {
+	word := func(b byte) bool {
+		return b == '-' || b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	}
+	for from < len(src) {
+		i := strings.Index(src[from:], id)
+		if i < 0 {
+			return -1
+		}
+		at := from + i
+		from = at + 1
+		if at == 0 || strings.IndexByte("#(<{\"'[=", src[at-1]) < 0 {
+			continue
+		}
+		if end := at + len(id); end < len(src) && word(src[end]) {
+			continue
+		}
+		return at
+	}
+	return -1
 }
 
 // definedLines is the lines a definition is written on, given where its
