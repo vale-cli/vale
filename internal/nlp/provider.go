@@ -342,6 +342,10 @@ func (b *Block) resolveOffset() int {
 	if b.Text == b.Context {
 		return 0
 	}
+	if len(b.Runs) > 0 {
+		// Placed by its runs: a single copy found by search is another block.
+		return -1
+	}
 
 	// Recovering the offset means scanning the context, once per block. On a
 	// large document that is quadratic, so give up past a threshold and let

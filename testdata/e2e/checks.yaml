@@ -561,6 +561,86 @@ cases:
       test.md:4:31:Demo.Passive:Passive voice: was
       test.md:7:33:Demo.Passive:Passive voice: was
 
+  - name: existence-inline-spaces
+    about: "A run of spaces beside inline markup reaches a rule as written,
+      as one between plain words does, and is placed where it is; it used
+      to arrive as a single space"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Spaces.yml: |
+        extends: existence
+        message: "Use one space."
+        level: error
+        nonword: true
+        tokens:
+          - ' {2,}'
+      test.md: |
+        One  two plain words.
+
+        Use  `code` after two spaces.
+
+        Use `code`  then two spaces.
+
+        End of one.  [link](http://x.y) after.
+
+        A  **bold** word and *it*  again.
+
+        One `code` and a [link](http://x.y) with *single* spaces.
+    args: test.md
+    exit: 1
+    want: |
+      test.md:1:4:T.Spaces:Use one space.
+      test.md:3:4:T.Spaces:Use one space.
+      test.md:5:11:T.Spaces:Use one space.
+      test.md:7:12:T.Spaces:Use one space.
+      test.md:9:2:T.Spaces:Use one space.
+      test.md:9:26:T.Spaces:Use one space.
+
+  - name: existence-linked-repeat
+    about: "A paragraph holding a link is placed on its own line when the
+      same words appear further down without the link; its alerts used to
+      be placed on the later copy and merged with that copy's own"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/See.yml: |
+        extends: existence
+        message: "Found '%s'."
+        level: error
+        tokens:
+          - details
+      styles/T/Para.yml: |
+        extends: existence
+        message: "Paragraph."
+        level: warning
+        scope: paragraph
+        nonword: true
+        tokens:
+          - '^.*$'
+      test.md: |
+        For details, see [Test before push](test-before-push.md).
+
+        Filler paragraph here.
+
+        For details, see Test before push.
+    args: test.md
+    exit: 1
+    want: |
+      test.md:1:1:T.Para:Paragraph.
+      test.md:1:5:T.See:Found 'details'.
+      test.md:3:1:T.Para:Paragraph.
+      test.md:5:1:T.Para:Paragraph.
+      test.md:5:5:T.See:Found 'details'.
+
   - name: existence-trailing-space-repeat
     about: "#1249 -- a match in a link or emphasis is placed on its own line
       when the line before it holds inline markup and ends in a space, and the

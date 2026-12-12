@@ -618,13 +618,21 @@ func (w *walker) block(text, scope string, shift int) nlp.Block {
 	}
 
 	b := nlp.NewLinedBlock(w.getCtx(), text, scope, line)
+	cursor := w.cursor
 	b.Offset = w.locate(text)
 
 	// A block whose text is in the source verbatim needs nothing more; one
 	// holding inline markup is not there to be found, and only its runs can
 	// place a match inside it. See #502.
+	runs := w.runs(shift, len(text))
+	if n := len(runs); n > 0 && b.Offset > runs[n-1].Src {
+		// Found past its own last run: a later copy written without the
+		// markup, which is left for the block that is that copy.
+		b.Offset = -1
+		w.cursor = max(cursor, runs[n-1].Src+runs[n-1].N)
+	}
 	if b.Offset < 0 {
-		b.Runs = w.runs(shift, len(text))
+		b.Runs = runs
 		if len(b.Runs) == 0 {
 			b.Runs = w.locateWrapped(text)
 		}
@@ -909,6 +917,26 @@ func (w *walker) mapRun(at int, raw string) {
 	src := w.srcCursor + i
 	w.srcCursor = src + len(raw)
 	w.spans = append(w.spans, nlp.Run{At: at, Src: src, N: len(raw)})
+}
+
+// mapGap maps the run of n spaces at `at` in the current block, which the
+// source has after the run before it or before the run after it.
+func (w *walker) mapGap(at, n int) {
+	ctx := w.getCtx()
+	gap := strings.Repeat(" ", n)
+	for _, r := range w.spans {
+		src := -1
+		switch {
+		case r.At+r.N == at:
+			src = r.Src + r.N
+		case r.At == at+n:
+			src = r.Src - n
+		}
+		if src >= 0 && src+n <= len(ctx) && ctx[src:src+n] == gap {
+			w.spans = append(w.spans, nlp.Run{At: at, Src: src, N: n})
+			return
+		}
+	}
 }
 
 // mapWords maps a run that isn't in the source as written one word at a

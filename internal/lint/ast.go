@@ -368,7 +368,12 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// element: inline code never reaches the block, so a capture of
 				// it has nothing else to read.
 				raw := txt
-				txt, skip = clean(txt, attr, skip || skipClass, inline, sep, closedInline)
+				// A run of spaces before the markup pads it as written.
+				pad := " "
+				if len(trailing) > 1 {
+					pad = trailing
+				}
+				txt, skip = clean(txt, attr, skip || skipClass, inline, sep, pad, closedInline)
 				closedInline = false
 				// `clean` prefixes inline content with a space so it doesn't
 				// fuse with the preceding text. When that content directly
@@ -395,8 +400,12 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// Only a run that survived extraction unchanged can be mapped;
 				// `clean` may have prefixed a separator, which belongs to the
 				// block and not to the source.
-				if body := strings.TrimLeft(txt, " \n"); body == raw && authored && !lean {
+				body := strings.TrimLeft(txt, " \n")
+				if body == raw && authored && !lean {
 					walker.mapRun(buf.Len()+(len(txt)-len(body)), raw)
+				}
+				if gap := len(txt) - len(body); gap > 1 && authored && !lean && txt[:gap] == strings.Repeat(" ", gap) {
+					walker.mapGap(buf.Len(), gap)
 				}
 				buf.WriteString(txt)
 				// Feed the same text to any inline element still open, so a
@@ -850,7 +859,8 @@ func endsWithUnicodeSpace(buf *bytes.Buffer) bool {
 }
 
 // leadingSpace returns the separator the source put before s: a newline for a
-// line break, a space for any other whitespace, and "" when there was none.
+// line break, a run of spaces as written, a space for any other whitespace,
+// and "" when there was none.
 // It's applied to raw token data -- before `walk` trims it -- to recover how
 // the source actually separated a text node from the markup preceding it.
 func leadingSpace(s string) string {
@@ -861,9 +871,17 @@ func leadingSpace(s string) string {
 	case '\n', '\r':
 		return "\n"
 	case ' ', '\t':
+		if n := len(s) - len(strings.TrimLeft(s, " ")); n > 1 && !startsLine(s[n:]) {
+			return s[:n]
+		}
 		return " "
 	}
 	return ""
+}
+
+// startsLine reports whether s begins with a line break.
+func startsLine(s string) bool {
+	return s != "" && (s[0] == '\n' || s[0] == '\r')
 }
 
 // trailingSpace returns the separator the source put after s, the way
@@ -876,12 +894,15 @@ func trailingSpace(s string) string {
 	case '\n', '\r':
 		return "\n"
 	case ' ', '\t':
+		if n := len(strings.TrimRight(s, " ")); len(s)-n > 1 {
+			return s[n:]
+		}
 		return " "
 	}
 	return ""
 }
 
-func clean(txt, attr string, skip, inline bool, sep string, closedInline bool) (string, bool) {
+func clean(txt, attr string, skip, inline bool, sep, pad string, closedInline bool) (string, bool) {
 	// Closing brackets are included so that inline content immediately
 	// followed by one (e.g., a link inside parentheses) doesn't get a spurious
 	// space inserted before it -- "(HNSW)" rather than "(HNSW )" (#1056). Dashes
@@ -906,7 +927,7 @@ func clean(txt, attr string, skip, inline bool, sep string, closedInline bool) (
 	if closedInline && sep != "" {
 		txt = sep + txt
 	} else if !closedInline && inline && !starter {
-		txt = " " + txt
+		txt = pad + txt
 	}
 
 	return txt, skip

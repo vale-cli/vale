@@ -38,6 +38,9 @@ func TestLeadingSpace(t *testing.T) {
 		{"\ntext", "\n"},
 		{"\r\ntext", "\n"},
 		{"\n  text", "\n"},
+		{"  text", "  "},
+		{"   ", "   "},
+		{"  \ntext", " "},
 	}
 	for _, c := range cases {
 		if got := leadingSpace(c.raw); got != c.want {
@@ -59,6 +62,8 @@ func TestTrailingSpace(t *testing.T) {
 		{"text\r\n", "\n"},
 		{"text  \n", "\n"},
 		{" ", " "},
+		{"text  ", "  "},
+		{"  ", "  "},
 	}
 	for _, c := range cases {
 		if got := trailingSpace(c.raw); got != c.want {
@@ -77,6 +82,7 @@ func TestClean(t *testing.T) {
 		txt          string
 		inline       bool
 		sep          string
+		pad          string
 		closedInline bool
 		want         string
 	}{
@@ -114,6 +120,13 @@ func TestClean(t *testing.T) {
 			want:   " code",
 		},
 		{
+			desc:   "inside markup, after two spaces",
+			txt:    "code", // `in  <code>code</code> for`
+			inline: true,
+			pad:    "  ",
+			want:   "  code",
+		},
+		{
 			desc:   "inside markup, opens with punctuation",
 			txt:    ") here", // `(<a>x</a>) here` (#1056)
 			inline: true,
@@ -138,7 +151,10 @@ func TestClean(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		got, _ := clean(c.txt, "", false, c.inline, c.sep, c.closedInline)
+		if c.pad == "" {
+			c.pad = " "
+		}
+		got, _ := clean(c.txt, "", false, c.inline, c.sep, c.pad, c.closedInline)
 		if got != c.want {
 			t.Errorf("%s: clean(%q) = %q, want %q", c.desc, c.txt, got, c.want)
 		}
