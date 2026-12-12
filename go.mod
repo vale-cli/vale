@@ -16,7 +16,7 @@ require (
 	github.com/expr-lang/expr v1.17.7
 	github.com/gobwas/glob v1.1.0
 	github.com/jdkato/go-tree-sitter-julia v0.1.0
-	github.com/jdkato/prose/v3 v3.3.8
+	github.com/jdkato/prose/v3 v3.4.0
 	github.com/mattn/go-isatty v0.0.20
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/olekukonko/tablewriter v1.1.4

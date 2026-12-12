@@ -69,6 +69,8 @@ github.com/jdkato/go-tree-sitter-julia v0.1.0 h1:z+6zTbd6PHMKAge7GJx9QIwPQX2NOKb
 github.com/jdkato/go-tree-sitter-julia v0.1.0/go.mod h1:lXNEZorcvU63DcANEklLMbDRjwam4VQ44MIV1Cck0w8=
 github.com/jdkato/prose/v3 v3.3.8 h1:LCa8altcw+yIJFfls/0dyHaoRrCBVpActz/otcLSzcI=
 github.com/jdkato/prose/v3 v3.3.8/go.mod h1:nPWUYnf5cl04JHq+eNftwpVl7ZfMpTufT4A4QPhoWIM=
+github.com/jdkato/prose/v3 v3.4.0 h1:DZoeymt03fiV0VOGPNsi1r8rg7E8EOwKZGO3laKkC/k=
+github.com/jdkato/prose/v3 v3.4.0/go.mod h1:nPWUYnf5cl04JHq+eNftwpVl7ZfMpTufT4A4QPhoWIM=
 github.com/jdkato/regexp2/v2 v2.5.7 h1:x7uGNYW9EcDucrgII1EUWG6DOz1NHVKMlF0uq8it8Ec=
 github.com/jdkato/regexp2/v2 v2.5.7/go.mod h1:1n+mjFZuqC5X6WEkQsenuS9JbxTRoHL6Jzs1UzGLcPk=
 github.com/klauspost/cpuid/v2 v2.0.9/go.mod h1:FInQzS24/EEf25PyTYn52gqo7WaD8xa0213Md/qVLRg=
