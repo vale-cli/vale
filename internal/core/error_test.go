@@ -29,8 +29,8 @@ func TestGutterHonorsNoColor(t *testing.T) {
 	pterm.DisableColor()
 	defer pterm.EnableColor()
 
-	if g := gutter(7); strings.Contains(g, "\x1b[") {
-		t.Errorf("gutter(7) = %q; want no escape codes", g)
+	if g := styleGutter(7); strings.Contains(g, "\x1b[") {
+		t.Errorf("styleGutter(7) = %q; want no escape codes", g)
 	}
 }
 

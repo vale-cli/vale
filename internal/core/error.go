@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/pterm/pterm"
-
 	"github.com/vale-cli/vale/v3/internal/system"
 )
 
@@ -66,22 +64,16 @@ func (e *Error) Error() string {
 			if l.Marked {
 				mark = "*"
 			}
-			fmt.Fprintf(&sb, "%s%s %s\n", gutter(l.Number), mark, l.Text)
+			fmt.Fprintf(&sb, "%s%s %s\n", styleGutter(l.Number), mark, l.Text)
 		}
 		body = sb.String() + "\n" + e.Msg
 	}
 
 	return fmt.Sprintf("%s %s\n\n%s\n\n%s",
-		pterm.BgRed.Sprint(e.Code),
+		styleCode(e.Code),
 		title,
 		body,
-		pterm.Fuzzy.Sprint(pterm.Italic.Sprintf("Execution stopped with code 2.")))
-}
-
-// gutter is a line number in an error's excerpt, colored through pterm so
-// `--no-color` reaches it.
-func gutter(n int) string {
-	return pterm.NewStyle(pterm.FgGreen, pterm.Bold).Sprintf("%4d", n)
+		styleStopped("Execution stopped with code 2."))
 }
 
 type errorCondition func(position int, line, target string) bool
@@ -133,7 +125,7 @@ func annotate(file []byte, target string, finder errorCondition) (placed, error)
 // It goes to stderr to stay clear of `--output=JSON` and the other formats a
 // caller parses, which are written to stdout.
 func Warn(msg string) {
-	fmt.Fprintf(os.Stderr, "%s %s\n", pterm.BgYellow.Sprint("W101"), msg)
+	fmt.Fprintf(os.Stderr, "%s %s\n", styleWarning("W101"), msg)
 }
 
 // NewE100 creates an "unexpected" error, with a context that says where it
