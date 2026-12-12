@@ -219,9 +219,9 @@ cases:
 
   - name: scoped-text
     dir: scoped
-    about: "plain text is one block with no line of its own, and its paragraphs
-      and sentences inherit that, so each is placed by its offset in the
-      file's content: it lands where it begins, the same as in Markdown. A
+    about: "plain text is linted a paragraph at a time, and each paragraph
+      and sentence is placed by its offset in the file's content: it lands
+      where it begins, the same as in Markdown. A
       condition reads its formula's value as `result`, so Band holds both
       ends of a range without repeating the formula."
     args: test.txt

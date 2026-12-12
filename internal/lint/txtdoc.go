@@ -11,7 +11,7 @@ import (
 // as a document, those lines are headings and what follows each is its
 // section, so a rule scoped to `heading` or a `doc(...)` selection reaches
 // a `.txt` manuscript as it does a Markdown one. A file with no such line
-// is read as it always was: one block of prose.
+// is read as prose, a paragraph at a time.
 
 // chapterLine is a heading by name: the word, then at most a short title.
 var chapterLine = regexp.MustCompile(`(?i)^(?:chapter|prologue|epilogue|interlude|afterword|foreword|preface)\b[^.!?]{0,60}$`)
@@ -85,4 +85,29 @@ func isChapterNext(paras []string) bool {
 		return ok && (chapterLine.MatchString(line) || numberLine.MatchString(line) || partLine.MatchString(line))
 	}
 	return false
+}
+
+// txtBreak is a line break followed by one or more blank lines.
+var txtBreak = regexp.MustCompile(`\n(?:[ \t]*\n)+`)
+
+// leadingBlanks are the blank lines that open a file.
+var leadingBlanks = regexp.MustCompile(`\A(?:[ \t]*\n)+`)
+
+// txtParagraphs locates the runs of lines between blank lines. Each begins
+// at the start of its first line, so its indentation is kept.
+func txtParagraphs(text string) [][2]int {
+	var out [][2]int
+	add := func(at, end int) {
+		at += len(leadingBlanks.FindString(text[at:end]))
+		if strings.TrimSpace(text[at:end]) != "" {
+			out = append(out, [2]int{at, end})
+		}
+	}
+	at := 0
+	for _, m := range txtBreak.FindAllStringIndex(text, -1) {
+		add(at, m[0])
+		at = m[1]
+	}
+	add(at, len(text))
+	return out
 }

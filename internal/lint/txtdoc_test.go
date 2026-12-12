@@ -6,7 +6,7 @@ import (
 )
 
 // A plain-text manuscript is read as a document when a line of its own
-// names a chapter; everything else stays one block of prose.
+// names a chapter; everything else stays prose.
 func TestTextToHTML(t *testing.T) {
 	doc, ok := textToHTML("The Long Way Home\n\nChapter One\n\nIt rained. \"Fine,\" he said.\n\n* * *\n\nHe waited.\n\nPart II\n\n7\n\nThe end & after.\n")
 	if !ok {
@@ -35,5 +35,19 @@ func TestTextToHTML(t *testing.T) {
 	doc, _ = textToHTML("It rained all day.\n\nHe waited.\n\nChapter Two\n\nMore.\n")
 	if !strings.HasPrefix(doc, "<p>It rained all day.</p>") {
 		t.Errorf("a first paragraph before prose became a title: %s", doc)
+	}
+}
+
+// A paragraph is a run of lines between blank lines; a line holding only
+// spaces is blank too.
+func TestTxtParagraphs(t *testing.T) {
+	text := "\nOne line\nwrapped.\n\nTwo.\n  \n\n\tThree.\n"
+	var got []string
+	for _, loc := range txtParagraphs(text) {
+		got = append(got, text[loc[0]:loc[1]])
+	}
+	want := []string{"One line\nwrapped.", "Two.", "\tThree.\n"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

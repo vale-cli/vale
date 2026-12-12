@@ -604,8 +604,21 @@ func (l *Linter) lintTxt(f *core.File) error {
 		}
 	}
 
-	if err := l.lintProse(f, block, len(f.Lines), true); err != nil {
-		return err
+	// Each paragraph is a block, as it is in markup, so a match can't join
+	// the end of one paragraph to the start of the next.
+	for _, loc := range txtParagraphs(f.Content) {
+		start, end := loc[0], loc[1]
+		line := strings.Count(f.Content[:start], "\n")
+		pb := nlp.NewLinedBlock(f.Content, f.Content[start:end], block.Scope, line)
+		pb.Offset = start
+		for _, in := range block.Inline {
+			if in.Begin >= start && in.End <= end {
+				pb.Inline = append(pb.Inline, nlp.Inline{Scope: in.Scope, Begin: in.Begin - start, End: in.End - start})
+			}
+		}
+		if err := l.lintProse(f, pb, len(f.Lines), true); err != nil {
+			return err
+		}
 	}
 
 	for _, in := range block.Inline {

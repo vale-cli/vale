@@ -2709,6 +2709,39 @@ cases:
       story.txt:9:29:M.Very:'very' outside speech.
       story.txt:11:1:M.Chapter:A chapter of 4.00 words.
 
+  - name: text-paragraphs
+    about: "plain text is linted a paragraph at a time, as markup is, so a
+      pattern joining two words with \\s+ matches across a wrapped line but
+      not across the blank line between two paragraphs."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.txt]
+        BasedOnStyles = M
+      styles/M/Helps.yml: |
+        extends: existence
+        message: "'%s' is filler."
+        level: warning
+        ignorecase: true
+        tokens:
+          - 'i\s+hope\s+this\s+helps'
+      test.txt: |
+        Everything is fine. I hope
+
+        this helps the team.
+
+        Here is the plan. I hope
+        this helps.
+
+        I hope this helps, too.
+    args: test.txt
+    exit: 0
+    want: |
+      test.txt:5:19:M.Helps:'I hope this helps' is filler.
+      test.txt:8:1:M.Helps:'I hope this helps' is filler.
+
   - name: org-keywords
     about: |
       The title and author keywords are prose and a headline's tags are not,
