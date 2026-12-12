@@ -22,6 +22,11 @@ func TestHabitCounts(t *testing.T) {
 		{"You know your own style.", "second_person", 2},
 		{"It doesn't, and it's fine; we'll see.", "contractions", 3},
 		{"The page's headings are checked.", "contractions", 0},
+		{"I'm sure we're close, and you're right.", "first_person", 1},
+		{"I'm sure we're close, and you're right.", "first_person_plural", 1},
+		{"I'm sure we're close, and you're right.", "second_person", 1},
+		{"I'm sure we're close, and you're right.", "contractions", 3},
+		{"Your page's title is yours.", "second_person", 2},
 	} {
 		if got := HabitCounts(tt.text)[tt.name]; got != tt.want {
 			t.Errorf("HabitCounts(%q)[%q] = %d, want %d", tt.text, tt.name, got, tt.want)

@@ -133,16 +133,24 @@ func wordEnd(s string, i int) int {
 }
 
 func countWord(c *[habitCount]int, word string) {
-	if word == "I" {
+	// "I'm" and "you're" are pronouns as well as contractions.
+	stem := word
+	if at := strings.IndexAny(word, "'’"); at > 0 {
+		stem = word[:at]
+		if contraction(strings.ToLower(word)) {
+			c[contractions]++
+		}
+	}
+	if stem == "I" {
 		c[firstPerson]++
 		return
 	}
 	// The longest pronoun counted is "yourselves".
-	if len(word) <= 10 {
+	if len(stem) <= 10 {
 		var buf [10]byte
 		lower := buf[:0]
-		for j := 0; j < len(word); j++ {
-			b := word[j]
+		for j := 0; j < len(stem); j++ {
+			b := stem[j]
 			if b >= 'A' && b <= 'Z' {
 				b += 'a' - 'A'
 			}
@@ -150,11 +158,7 @@ func countWord(c *[habitCount]int, word string) {
 		}
 		if k, ok := pronouns[string(lower)]; ok {
 			c[k]++
-			return
 		}
-	}
-	if strings.ContainsAny(word, "'’") && contraction(strings.ToLower(word)) {
-		c[contractions]++
 	}
 }
 
