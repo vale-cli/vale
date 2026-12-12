@@ -67,6 +67,7 @@ func (l *Linter) lintFragments(f *core.File) error {
 
 	wholeFile := f.Content
 	converted := l.rstBatch(f, comments, strings.TrimPrefix(f.NormedExt, "."))
+	starts := lineStarts(wholeFile)
 
 	last := 0
 	for i, comment := range comments {
@@ -86,10 +87,12 @@ func (l *Linter) lintFragments(f *core.File) error {
 		if format == "" {
 			format = strings.TrimPrefix(f.NormedExt, ".")
 		}
+		from := len(f.SummaryRuns)
 		err = l.lintComment(f, comment, format, converted[i])
 		if err != nil {
 			return err
 		}
+		placeSummary(f, starts, comment, from)
 		f.Alerts = dropMasked(f.Alerts, last, comment)
 
 		size := len(f.Alerts)

@@ -56,6 +56,64 @@ cases:
     want: |
       page.tsx:6:46:Vale.Spelling:Did you really mean 'evvents'?
 
+  - name: summary
+    about: "A View's values add up to the file's summary, read where they sit:
+      a plain value added nothing, so `summary` rules never ran on it, and a
+      value read as markup reported its summary alerts against its own text."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{ts,tsx}]
+        BasedOnStyles = T
+
+        [*.ts]
+        View = Plain
+
+        [*.tsx]
+        View = Markup
+      styles/config/views/Plain.yml: |
+        engine: tree-sitter
+        scopes:
+          - expr: (string (string_fragment) @text)
+      styles/config/views/Markup.yml: |
+        engine: tree-sitter
+        scopes:
+          - expr: (jsx_text) @text
+            type: md
+      styles/T/Summary.yml: |
+        extends: existence
+        message: summary
+        scope: summary
+        tokens:
+          - actor
+      styles/T/Sentence.yml: |
+        extends: existence
+        message: sentence
+        scope: sentence
+        tokens:
+          - actor
+      m.ts: |
+        import x from "y";
+
+        export const messages = {
+          run: "Run the actor now.",
+        };
+      c.tsx: |
+        export const A = () => (
+          <div>
+            <p>Some text.</p>
+            <p>Run the actor now.</p>
+          </div>
+        );
+    args: m.ts c.tsx
+    want: |
+      c.tsx:4:16:T.Sentence:sentence
+      c.tsx:4:16:T.Summary:summary
+      m.ts:4:17:T.Sentence:sentence
+      m.ts:4:17:T.Summary:summary
+
   - name: yaml
     args: .
     exit: 1

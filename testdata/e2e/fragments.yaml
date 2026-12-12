@@ -229,3 +229,35 @@ cases:
       test.ts:2:23:Vale.Spelling:Did you really mean 'Recrod'?
       test.ts:8:33:Vale.Spelling:Did you really mean 'Recrod'?
       test.ts:15:38:Vale.Spelling:Did you really mean 'Recrod'?
+
+  - name: summary
+    about: "A `summary` rule reports where a comment's text sits in the file,
+      not at the same place in the comment."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [formats]
+        py = md
+
+        [*.py]
+        BasedOnStyles = T
+      styles/T/Summary.yml: |
+        extends: existence
+        message: summary
+        scope: summary
+        tokens:
+          - actor
+      test.py: |
+        import os
+
+
+        # Some text here.
+        #
+        # Run the actor now.
+        def f():
+            pass
+    args: test.py
+    want: |
+      test.py:6:11:T.Summary:summary

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -97,6 +98,7 @@ func (l *Linter) lintCode(f *core.File) error {
 	wholeFile := f.Content
 
 	converted := l.rstBatch(f, comments, "")
+	starts := lineStarts(wholeFile)
 
 	last := len(f.Alerts) // the file may hold alerts from cells before this one
 	for i, comment := range comments {
@@ -104,10 +106,18 @@ func (l *Linter) lintCode(f *core.File) error {
 		if l.skipsComment(comment.Scope) {
 			continue
 		}
+		from := len(f.SummaryRuns)
 		err = l.lintComment(f, comment, comment.Format, converted[i])
 		if err != nil {
 			return err
 		}
+		if comment.Format == "" && l.runsScoped(f, "summary") {
+			// Plain text writes no summary of its own; it is its own.
+			f.SummaryRuns = append(f.SummaryRuns,
+				nlp.Run{At: f.Summary.Len(), Src: 0, N: len(comment.Text)})
+			f.Summary.WriteString(comment.Text + "\n\n")
+		}
+		placeSummary(f, starts, comment, from)
 		f.Alerts = dropMasked(f.Alerts, last, comment)
 
 		size := len(f.Alerts)
@@ -254,4 +264,50 @@ func (l *Linter) lintDataComments(f *core.File) error {
 		return l.lintCode(f)
 	}
 	return nil
+}
+
+// lineStarts returns the byte offset at which each line of s begins.
+func lineStarts(s string) []int {
+	starts := []int{0}
+	for i := range len(s) {
+		if s[i] == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	return starts
+}
+
+// placeSummary moves the summary runs a comment added, from index from on,
+// out of the comment's text and onto where that text sits in the file.
+func placeSummary(f *core.File, starts []int, c code.Comment, from int) {
+	if from >= len(f.SummaryRuns) {
+		return
+	}
+
+	block := strings.HasSuffix(c.Scope, ".block")
+	var lines []nlp.Run
+	at := 0
+	for i, text := range strings.SplitAfter(c.Text, "\n") {
+		row := c.Line - 1 + i
+		strip, _ := c.StripAt(i + 1)
+		if i == 0 || !block {
+			strip += c.Offset
+		}
+		if row < len(starts) {
+			lines = append(lines, nlp.Run{At: at, Src: starts[row] + strip, N: len(text)})
+		}
+		at += len(text)
+	}
+
+	placed := append([]nlp.Run(nil), f.SummaryRuns[:from]...)
+	for _, r := range f.SummaryRuns[from:] {
+		for _, ln := range lines {
+			lo, hi := max(r.Src, ln.At), min(r.Src+r.N, ln.At+ln.N)
+			if lo < hi {
+				placed = append(placed, nlp.Run{
+					At: r.At + (lo - r.Src), Src: ln.Src + (lo - ln.At), N: hi - lo})
+			}
+		}
+	}
+	f.SummaryRuns = placed
 }

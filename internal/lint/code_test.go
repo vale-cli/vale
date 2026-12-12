@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/lint/code"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
@@ -120,5 +121,30 @@ func TestCommentIsSegmented(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A comment's summary runs index its own text; placed, they index the file.
+func TestPlaceSummary(t *testing.T) {
+	src := "x = 1\n# One.\n#\n# Two.\n"
+	c := code.Comment{
+		Text:  "One.\n\nTwo.\n",
+		Line:  2,
+		Scope: "text.comment.line",
+		Strip: []int{2, 1, 2},
+	}
+
+	f := &core.File{SummaryRuns: []nlp.Run{{At: 0, Src: 0, N: 10}}}
+	f.Summary.WriteString(c.Text)
+	placeSummary(f, lineStarts(src), c, 0)
+
+	for _, r := range f.SummaryRuns {
+		got := src[r.Src : r.Src+r.N]
+		if want := c.Text[r.At : r.At+r.N]; got != want {
+			t.Errorf("run %+v reads %q from the file; want %q", r, got, want)
+		}
+	}
+	if b := (nlp.Block{Runs: f.SummaryRuns, Offset: -1}); b.SourceOffset(6) != strings.Index(src, "Two") {
+		t.Errorf("'Two' maps to %d; want %d", b.SourceOffset(6), strings.Index(src, "Two"))
 	}
 }
