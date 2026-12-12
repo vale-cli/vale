@@ -368,6 +368,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// element: inline code never reaches the block, so a capture of
 				// it has nothing else to read.
 				raw := txt
+				address := attr == raw && strings.ContainsAny(raw, ":/.@#")
 				// A run of spaces before the markup pads it as written.
 				pad := " "
 				if len(trailing) > 1 {
@@ -413,6 +414,11 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// except where the block holds nothing, and the text as it was
 				// read is all there is.
 				for j := range open {
+					// A link whose text is its address is masked in the block,
+					// so its capture reads the address as written, like code.
+					if address && open[j].text == "" {
+						open[j].masked = true
+					}
 					if open[j].masked {
 						// As the page has it: the walker trims what it reads.
 						open[j].text += html.UnescapeString(tok.Data)

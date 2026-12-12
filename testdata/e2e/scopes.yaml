@@ -391,6 +391,47 @@ cases:
       test.md:1:22:T.Text:text: after
       test.md:3:27:T.Text:text: after
 
+  - name: link-address-text
+    about: "A link whose text is its address, `<https://...>`, is masked in the
+      block. The link scope reads the address as written, at its place in the
+      source; it was reported at 1:1 with its text masked. The paragraph still
+      does not see the address, though it reads link text that only looks like
+      one."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Link.yml: |
+        extends: existence
+        message: "link: %s"
+        level: error
+        nonword: true
+        scope: link
+        tokens:
+          - '^(?:https?|mailto):\S+$'
+      styles/T/Text.yml: |
+        extends: existence
+        message: "text: %s"
+        level: error
+        tokens:
+          - example
+      test.md: |
+        # Title
+
+        See <https://example.com> and [docs](https://docs.example.com).
+
+        Mail <mailto:me@example.com> or [https://a.example.com](https://b.example.com).
+    args: test.md
+    exit: 1
+    want: |
+      test.md:3:6:T.Link:link: https://example.com
+      test.md:5:7:T.Link:link: mailto:me@example.com
+      test.md:5:34:T.Link:link: https://a.example.com
+      test.md:5:44:T.Text:text: example
+
   - name: list-item-with-hard-break
     about: "#1225 -- a hard line break, `<br>`, has no end tag. It stayed in the
       tag history and joined the nested list to the item above, also inside
