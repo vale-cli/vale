@@ -167,3 +167,61 @@ func contains(haystack []string, needle string) bool {
 	}
 	return false
 }
+
+// The floor weighs a block by its rules as well as its size: a table cell is
+// shared out under a few hundred rules, and a paragraph is not under a few.
+func TestWorthSharing(t *testing.T) {
+	rules := func(shared, other int) []scopedRule {
+		var out []scopedRule
+		for range shared {
+			out = append(out, scopedRule{shared: true})
+		}
+		for range other {
+			out = append(out, scopedRule{})
+		}
+		return out
+	}
+
+	cases := []struct {
+		size          int
+		shared, other int
+		want          bool
+	}{
+		{300, 800, 0, true},
+		{6, 778, 0, true},
+		{300, 10, 0, false},
+		{300, 10, 800, false},
+		{8192, 10, 0, true},
+		{1 << 20, 1, 0, false},
+	}
+	for _, c := range cases {
+		if got := worthSharing(c.size, rules(c.shared, c.other)); got != c.want {
+			t.Errorf("%d bytes, %d shared, %d other: got %v", c.size, c.shared, c.other, got)
+		}
+	}
+}
+
+// With every worker taken, by other files in the run, the block is linted on
+// the caller's goroutine alone, and comes out the same.
+func TestConcurrentWithNoFreeWorkers(t *testing.T) {
+	serial := lintSample(t, 1<<30)
+
+	for range cap(blockWorkers) {
+		blockWorkers <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for range cap(blockWorkers) {
+			<-blockWorkers
+		}
+	})
+
+	busy := lintSample(t, 0)
+	if len(serial) == 0 || len(busy) != len(serial) {
+		t.Fatalf("serial found %d alerts, busy %d", len(serial), len(busy))
+	}
+	for i := range serial {
+		if serial[i] != busy[i] {
+			t.Fatalf("alert %d differs:\n serial %s\n busy   %s", i, serial[i], busy[i])
+		}
+	}
+}

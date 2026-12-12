@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/remeh/sizedwaitgroup"
@@ -100,6 +101,8 @@ func (l *Linter) Memoize() {
 type scopedRule struct {
 	name string
 	rule check.Rule
+	// shared is a rule that reads only its block: see concurrentKinds.
+	shared bool
 }
 
 type lintResult struct {
@@ -345,8 +348,11 @@ func (l *Linter) lintFiles(done <-chan core.File, root string) (<-chan lintResul
 
 			wg.Add()
 			go func(fp string) {
+				linting.Add(1)
+				res := l.lintFile(fp)
+				linting.Add(-1)
 				select {
-				case filesChan <- l.lintFile(fp):
+				case filesChan <- res:
 				case <-done:
 				}
 				wg.Done()
@@ -672,10 +678,69 @@ var memoKinds = func() map[string]bool {
 // however many are in flight.
 var blockWorkers = make(chan struct{}, runtime.GOMAXPROCS(0))
 
-// parallelFloor is the block size below which running rules concurrently costs
-// more than it saves. A variable so a test can force either path over the same
-// input.
-var parallelFloor = 4096
+// linting counts the files being linted at once.
+var linting atomic.Int32
+
+// parallelFloor is the work below which running rules concurrently costs
+// more than it saves: each rule that can share a block costs its bytes plus
+// ruleCost, what a rule costs to run at all. A variable so a test can force
+// either path over the same input.
+var parallelFloor = 1 << 15
+
+const ruleCost = 256
+
+// worthSharing reports whether a block of size bytes is worth linting with
+// its shared rules spread over workers. Below the floor the bookkeeping costs
+// more than the rules do: a heading under a few rules, but not under a few
+// hundred.
+func worthSharing(size int, rules []scopedRule) bool {
+	shared := 0
+	for _, r := range rules {
+		if r.shared {
+			shared++
+		}
+	}
+	return shared > 1 && (size+ruleCost)*shared >= parallelFloor
+}
+
+// workers is how many goroutines share n rules over a block of size bytes:
+// one for each two floors of work, since waking one costs about what a rule
+// over a short block does. Files linted side by side have the cores already.
+func workers(size, n int) int {
+	if linting.Load() > 1 {
+		return 1
+	}
+	w := cap(blockWorkers)
+	if parallelFloor > 0 {
+		w = min(w, max(2, (size+ruleCost)*n/(2*parallelFloor)))
+	}
+	return min(w, n)
+}
+
+// blockWork is a shared block's bookkeeping, kept for the next one: a slice
+// the length of the rule set each block was most of what a block allocated.
+type blockWork struct {
+	found  [][]core.Alert
+	wanted []bool
+	todo   []int
+}
+
+var blockWorks = sync.Pool{New: func() any { return &blockWork{} }}
+
+// size returns the found and wanted slices for n rules, and an empty todo.
+func (w *blockWork) size(n int) ([][]core.Alert, []bool, []int) {
+	if cap(w.found) < n {
+		w.found, w.wanted = make([][]core.Alert, n), make([]bool, n)
+	}
+	return w.found[:n], w.wanted[:n], w.todo[:0]
+}
+
+// done clears what the block found and returns the bookkeeping.
+func (w *blockWork) done() {
+	clear(w.found)
+	clear(w.wanted)
+	blockWorks.Put(w)
+}
 
 // lintBlock runs every applicable rule over blk.
 //
@@ -692,27 +757,24 @@ func (l *Linter) lintBlock(f *core.File, blk nlp.Block, lines, pad int, lookup b
 
 	rules := l.inScopeFor(blk)
 
-	// Below the floor the bookkeeping concurrency needs -- two slices the
-	// length of the rule set, per block -- costs more than the rules do. Most
-	// blocks are a paragraph.
-	if len(blk.Text) < parallelFloor || l.RuleHook != nil || l.memo != nil {
+	if !worthSharing(len(blk.Text), rules) || l.RuleHook != nil || l.memo != nil {
 		return l.lintBlockSerial(f, blk, rules, lines, pad, lookup)
 	}
 
-	found := make([][]core.Alert, len(rules))
-	wanted := make([]bool, len(rules))
-
-	var todo []int
+	work := blockWorks.Get().(*blockWork) //nolint:errcheck,forcetypeassert // only *blockWork is stored
+	defer work.done()
+	found, wanted, todo := work.size(len(rules))
 	for i, r := range rules {
 		if !l.shouldRun(r.name, f, r.rule) {
 			continue
 		}
 		wanted[i] = true
-		if concurrentKinds[r.rule.Fields().Extends] {
+		if r.shared {
 			todo = append(todo, i)
 		}
 	}
 
+	work.todo = todo
 	if err := l.runConcurrently(f, blk, rules, todo, found); err != nil {
 		return err
 	}
@@ -835,6 +897,8 @@ func (l *Linter) run(r scopedRule, blk nlp.Block, f *core.File) (alerts []core.A
 
 // runConcurrently fills found[i] for each rule named in todo.
 //
+// The caller works through the list, joined by as many helpers as there are
+// free workers; none waits for a worker, so a busy run lints on one goroutine.
 // An empty result is stored as a non-nil slice so the serial pass can tell a
 // rule that ran and found nothing from one it has yet to run.
 func (l *Linter) runConcurrently(f *core.File, blk nlp.Block, rules []scopedRule, todo []int, found [][]core.Alert) error {
@@ -845,30 +909,48 @@ func (l *Linter) runConcurrently(f *core.File, blk nlp.Block, rules []scopedRule
 	var (
 		wg     sync.WaitGroup
 		mu     sync.Mutex
+		next   atomic.Int64
 		failed error
 	)
 
-	for _, i := range todo {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			blockWorkers <- struct{}{}
-			defer func() { <-blockWorkers }()
-
+	work := func() {
+		for {
+			k := int(next.Add(1)) - 1
+			if k >= len(todo) {
+				return
+			}
+			i := todo[k]
 			alerts, err := l.run(rules[i], blk, f)
 			if alerts == nil {
 				alerts = []core.Alert{}
 			}
-
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil && failed == nil {
-				failed = err
-			}
 			found[i] = alerts
-		}(i)
+			if err != nil {
+				mu.Lock()
+				if failed == nil {
+					failed = err
+				}
+				mu.Unlock()
+			}
+		}
 	}
 
+spawn:
+	for range workers(len(blk.Text), len(todo)) - 1 {
+		select {
+		case blockWorkers <- struct{}{}:
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer func() { <-blockWorkers }()
+				work()
+			}()
+		default:
+			break spawn
+		}
+	}
+
+	work()
 	wg.Wait()
 
 	return failed
@@ -929,7 +1011,9 @@ func (l *Linter) inScopeFor(blk nlp.Block) []scopedRule {
 	found := make([]scopedRule, 0, len(rules))
 	for name, chk := range rules {
 		if check.NewScope(chk.Fields().Scope).Matches(blk) {
-			found = append(found, scopedRule{name: name, rule: chk})
+			found = append(found, scopedRule{
+				name: name, rule: chk, shared: concurrentKinds[chk.Fields().Extends],
+			})
 		}
 	}
 
