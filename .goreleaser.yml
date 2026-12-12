@@ -5,6 +5,8 @@ before:
   hooks:
     # The wasm archive carries the loader from the toolchain that built it.
     - sh -c 'mkdir -p bin && install -m 0644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" bin/wasm_exec.js'
+    # The browser builds read their modules from bin/wasm.mod.
+    - sh cmd/valew/mod.sh
 
 builds:
   - id: vale-darwin-amd64
@@ -110,6 +112,7 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
+      - -modfile=bin/wasm.mod
     ldflags:
       - -s -w
 
@@ -126,6 +129,7 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
+      - -modfile=bin/wasm.mod
     tags:
       - vale_nocode
       - vale_noconvert

@@ -34,11 +34,17 @@ release:
 build:
 	GOOS=$(os) GOARCH=$(arch) go build ${LDFLAGS} -o bin/$(exe) ./cmd/vale
 
+# The browser builds read their modules from bin/wasm.mod; see cmd/valew/mod.sh.
+WASM_MOD := -modfile=bin/wasm.mod
+
+wasm-mod:
+	sh cmd/valew/mod.sh
+
 # The browser build: no external converters, and grammars run on wazero's
 # interpreter.
 # `wasm_exec.js` is the loader that ships with the Go toolchain that built it.
-wasm:
-	GOOS=js GOARCH=wasm go build ${LDFLAGS} -o bin/vale.wasm ./cmd/valew
+wasm: wasm-mod
+	GOOS=js GOARCH=wasm go build $(WASM_MOD) ${LDFLAGS} -o bin/vale.wasm ./cmd/valew
 	install -m 0644 "$$(go env GOROOT)/lib/wasm/wasm_exec.js" bin/wasm_exec.js
 
 test-wasm: wasm
@@ -46,8 +52,8 @@ test-wasm: wasm
 
 # The slim browser build: no grammar runtime, so code is read by its comment
 # delimiters. See the vale_nocode tag.
-wasm-slim:
-	GOOS=js GOARCH=wasm go build ${LDFLAGS} -tags vale_nocode -o bin/vale-slim.wasm ./cmd/valew
+wasm-slim: wasm-mod
+	GOOS=js GOARCH=wasm go build $(WASM_MOD) ${LDFLAGS} -tags vale_nocode -o bin/vale-slim.wasm ./cmd/valew
 
 # The minimal browser build, for a host that lints Markdown, HTML, and text
 # under a fixed configuration: no grammar runtime (vale_nocode), no
@@ -55,8 +61,8 @@ wasm-slim:
 # views (vale_noviews), and no conditional sections or filters (vale_noexpr).
 MIN_TAGS := vale_nocode vale_noconvert vale_noviews vale_noexpr
 
-wasm-min:
-	GOOS=js GOARCH=wasm go build ${LDFLAGS} -tags "$(MIN_TAGS)" -o bin/vale-min.wasm ./cmd/valew
+wasm-min: wasm-mod
+	GOOS=js GOARCH=wasm go build $(WASM_MOD) ${LDFLAGS} -tags "$(MIN_TAGS)" -o bin/vale-min.wasm ./cmd/valew
 	install -m 0644 "$$(go env GOROOT)/lib/wasm/wasm_exec.js" bin/wasm_exec.js
 
 print-min-tags:
