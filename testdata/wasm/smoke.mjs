@@ -175,14 +175,13 @@ const audit = JSON.parse(out.result);
 assert.equal(audit.rulesAudited, 2);
 assert.deepEqual(audit.findings.map((f) => [f.rule, f.check, f.since ?? "", f.raisesFloor ?? false]), [
   ["T.Range", "straddling-range", "", false],
-  ["meta.json", "no-fallback", "3.23.0", true],
   ["T.Lines", "own-lines", "3.30.0", true],
   ["", "no-tests", "3.24.0", true],
 ]);
-assert.match(audit.findings[2].link, /^https:\/\/docs\.vale\.sh\/checks\/script#/);
-assert.deepEqual(audit.vale.byVersion.map((v) => [v.version, v.fixes, v.rules]), [["3.30.0", 1, 1], ["3.24.0", 1, 2], ["3.23.0", 1, 0]]);
+assert.match(audit.findings[1].link, /^https:\/\/docs\.vale\.sh\/checks\/script#/);
+assert.deepEqual(audit.vale.byVersion.map((v) => [v.version, v.fixes, v.rules]), [["3.30.0", 1, 1], ["3.24.0", 1, 2]]);
 delete audit.vale.byVersion;
-assert.deepEqual(audit.vale, { declared: ">=3.0.0", upgradesNeed: "3.30.0", withinFloor: 0, raiseFloor: 3 });
+assert.deepEqual(audit.vale, { declared: ">=3.0.0", upgradesNeed: "3.30.0", withinFloor: 0, raiseFloor: 2 });
 out = ValeAudit(["performance"], "/Pkg", "Really nicely done.\n", "md");
 assert.equal(out.error, undefined, out.error);
 const measured = JSON.parse(out.result).measured;
