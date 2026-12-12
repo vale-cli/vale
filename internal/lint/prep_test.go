@@ -15,6 +15,12 @@ func TestPrepMarkdownKeepsLength(t *testing.T) {
 			t.Errorf("prepMarkdown(%q) is %d bytes, was %d:\n%q", src, len(got), len(src), got)
 		}
 	}
+	// Only a definition's label is masked, wherever its line is indented.
+	src := "See [a]: here.\n\n[a]: https://x.y\n> [b]: https://x.y\n"
+	masked := "See [a]: here.\n\n[*]: https://x.y\n> [*]: https://x.y\n"
+	if got := prepMarkdown(src); got != masked {
+		t.Errorf("prepMarkdown(%q) = %q, want %q", src, got, masked)
+	}
 	if got, want := maskListNumbers("1. one\n22. two\n3 no\n"), "** one\n*** two\n3 no\n"; got != want {
 		t.Errorf("maskListNumbers = %q, want %q", got, want)
 	}

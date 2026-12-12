@@ -39,7 +39,9 @@ var goldMd = goldmark.New(
 var reExInfo = regexp.MustCompile("`{3,}" + `.+`)
 
 var reLinkRef = regexp.MustCompile(`\]\[(?:[^]\n]+)\]`)
-var reLinkDef = regexp.MustCompile(`\[(?:[^]\n]+)\]:`)
+
+// A definition opens its line; `[text]:` further in is a link and a colon.
+var reLinkDef = regexp.MustCompile(`(?m)^[ \t>]*\[(?:[^]\n]+)\]:`)
 
 func (l *Linter) lintMarkdown(f *core.File) error {
 	return l.lintMarkdownWith(f, goldMd)
@@ -144,7 +146,8 @@ func prepMarkdown(content string) string {
 	}
 	if strings.Contains(body, "]:") {
 		body = reLinkDef.ReplaceAllStringFunc(body, func(m string) string {
-			return "[" + strings.Repeat("*", nlp.StrLen(m)-3) + "]:"
+			open := strings.IndexByte(m, '[')
+			return m[:open+1] + strings.Repeat("*", nlp.StrLen(m[open:])-3) + "]:"
 		})
 	}
 

@@ -404,7 +404,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				if body == raw && authored && !lean {
 					walker.mapRun(buf.Len()+(len(txt)-len(body)), raw)
 				}
-				if gap := len(txt) - len(body); gap > 1 && authored && !lean && txt[:gap] == strings.Repeat(" ", gap) {
+				if gap := len(txt) - len(body); gap > 0 && authored && !lean && txt[:gap] == strings.Repeat(" ", gap) {
 					walker.mapGap(buf.Len(), gap)
 				}
 				buf.WriteString(txt)

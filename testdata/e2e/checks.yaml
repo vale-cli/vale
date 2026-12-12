@@ -601,6 +601,70 @@ cases:
       test.md:9:2:T.Spaces:Use one space.
       test.md:9:26:T.Spaces:Use one space.
 
+  - name: existence-inline-single-space
+    about: "A single space between a word and a link is placed where it is,
+      before the link and after it; it used to be searched for, and landed
+      on another space"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Gap.yml: |
+        extends: existence
+        message: "Add a word."
+        level: error
+        nonword: true
+        tokens:
+          - '(?<=see) (?=Test)'
+          - '(?<=push) (?=now)'
+      test.md: |
+        Short, see Test here.
+
+        For details, see [Test before push](http://x.y) now.
+    args: test.md
+    exit: 1
+    want: |
+      test.md:1:11:T.Gap:Add a word.
+      test.md:3:17:T.Gap:Add a word.
+      test.md:3:48:T.Gap:Add a word.
+
+  - name: existence-link-before-colon
+    about: "A link followed by a colon is a link, not a definition: its
+      text is found where it is, and what follows is placed after it. The
+      alert used to land on the first run of spaces in the file"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Spaces.yml: |
+        extends: existence
+        message: "Use one space."
+        level: error
+        nonword: true
+        tokens:
+          - ' {2,}'
+      test.md: |
+        - First item wraps,
+          onto a second line.
+
+        Do not confuse these with [notes]:
+
+        - `one`:  first item.
+
+        Later, notes are plain.
+
+        [notes]: https://x.y
+    args: test.md
+    exit: 1
+    want: |
+      test.md:6:9:T.Spaces:Use one space.
+
   - name: existence-linked-repeat
     about: "A paragraph holding a link is placed on its own line when the
       same words appear further down without the link; its alerts used to
