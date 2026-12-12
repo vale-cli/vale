@@ -17,7 +17,12 @@ cases:
           "characters": 128,
           "coleman_liau": -1.07,
           "complex_words": 4,
+          "contractions": 0,
           "dale_chall": 9.93,
+          "em_dashes": 0,
+          "exclamations": 0,
+          "first_person": 0,
+          "first_person_plural": 0,
           "flesch_kincaid": 3.75,
           "flesch_reading_ease": 72.88,
           "gunning_fog": 6.57,
@@ -28,8 +33,12 @@ cases:
           "lix": 23.33,
           "long_words": 6,
           "paragraphs": 3,
+          "parentheses": 0,
           "polysyllabic_words": 5,
+          "questions": 0,
           "quote_words": 0,
+          "second_person": 0,
+          "semicolons": 0,
           "sentence_length_sd": 2.06,
           "sentences": 11,
           "smog": 6.98,
@@ -49,15 +58,24 @@ cases:
           "characters": 89,
           "coleman_liau": 5.51,
           "complex_words": 3,
+          "contractions": 0,
           "dale_chall": 7.72,
+          "em_dashes": 0,
+          "exclamations": 0,
+          "first_person": 0,
+          "first_person_plural": 0,
           "flesch_kincaid": 4.89,
           "flesch_reading_ease": 68.43,
           "gunning_fog": 8.22,
           "lix": 31.07,
           "long_words": 5,
           "paragraphs": 3,
+          "parentheses": 0,
           "polysyllabic_words": 4,
+          "questions": 0,
           "quote_words": 0,
+          "second_person": 0,
+          "semicolons": 0,
           "sentence_length_sd": 2.05,
           "sentences": 4,
           "smog": 8.84,
@@ -95,6 +113,81 @@ cases:
       test.md:1:1:T.Words:This text has 16.00 words.
       test.txt:1:1:T.Words:This text has 16.00 words.
 
+  - name: habits
+    about: the habit counts read prose alone -- a semicolon in code is not
+      one, and a possessive is not a contraction -- and a `metric` rule
+      can hold a draft to a rate of one
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Semicolons.yml: |
+        extends: metric
+        message: "Semicolons run %s per 1,000 words."
+        level: suggestion
+        formula: round(1000 * semicolons / words)
+        condition: "> 50"
+      test.md: |
+        Run `a; b` before (or after) the build.
+
+        ```
+        x; y; z
+        ```
+
+        I said it; we know — you don't! Is it? The page's fine.
+    args: --output=line test.md
+    exit: 0
+    want: |
+      test.md:1:1:T.Semicolons:Semicolons run 56.00 per 1,000 words.
+
+  - name: habit-counts
+    about: the same file's counts, as `ls-metrics` prints them
+    files:
+      test.md: |
+        Run `a; b` before (or after) the build.
+
+        ```
+        x; y; z
+        ```
+
+        I said it; we know — you don't! Is it? The page's fine.
+    args: ls-metrics test.md
+    exit: 0
+    want: |
+      {
+          "automated_readability": -3.48,
+          "characters": 60,
+          "coleman_liau": -2.78,
+          "complex_words": 0,
+          "contractions": 1,
+          "dale_chall": 4.61,
+          "em_dashes": 1,
+          "exclamations": 1,
+          "first_person": 1,
+          "first_person_plural": 1,
+          "flesch_kincaid": -0.07,
+          "flesch_reading_ease": 103.57,
+          "gunning_fog": 1.8,
+          "lix": 4.5,
+          "long_words": 0,
+          "paragraphs": 2,
+          "parentheses": 1,
+          "polysyllabic_words": 0,
+          "pre": 1,
+          "questions": 1,
+          "quote_words": 0,
+          "second_person": 1,
+          "semicolons": 1,
+          "sentence_length_sd": 2.06,
+          "sentences": 4,
+          "smog": 3.13,
+          "syllables": 21,
+          "words": 18
+      }
+
   - name: several
     about: "#1223 -- several paths, or a directory, print an object keyed by
       file, the way `--output=JSON` keys alerts; `--glob` chooses a
@@ -119,7 +212,12 @@ cases:
               "characters": 20,
               "coleman_liau": 6.2,
               "complex_words": 0,
+              "contractions": 0,
               "dale_chall": 4.15,
+              "em_dashes": 0,
+              "exclamations": 0,
+              "first_person": 0,
+              "first_person_plural": 0,
               "flesch_kincaid": 0.72,
               "flesch_reading_ease": 97.03,
               "gunning_fog": 1.6,
@@ -127,8 +225,12 @@ cases:
               "lix": 29,
               "long_words": 1,
               "paragraphs": 1,
+              "parentheses": 0,
               "polysyllabic_words": 0,
+              "questions": 0,
               "quote_words": 0,
+              "second_person": 0,
+              "semicolons": 0,
               "sentence_length_sd": 0,
               "sentences": 1,
               "smog": 3.13,
@@ -140,7 +242,12 @@ cases:
               "characters": 10,
               "coleman_liau": -1.2,
               "complex_words": 1,
+              "contractions": 0,
               "dale_chall": 7.99,
+              "em_dashes": 0,
+              "exclamations": 0,
+              "first_person": 0,
+              "first_person_plural": 0,
               "flesch_kincaid": 8.79,
               "flesch_reading_ease": 35.61,
               "gunning_fog": 20.8,
@@ -148,8 +255,12 @@ cases:
               "lix": 52,
               "long_words": 1,
               "paragraphs": 1,
+              "parentheses": 0,
               "polysyllabic_words": 1,
+              "questions": 0,
               "quote_words": 0,
+              "second_person": 0,
+              "semicolons": 0,
               "sentence_length_sd": 0,
               "sentences": 1,
               "smog": 8.84,

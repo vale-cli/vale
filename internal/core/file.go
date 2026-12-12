@@ -449,6 +449,9 @@ func addTextMetrics(params map[string]interface{}, doc *summarize.Document) {
 	params["polysyllabic_words"] = doc.NumPolysylWords
 	params["syllables"] = doc.NumSyllables
 	params["quote_words"] = float64(nlp.QuotedWords(doc.Content))
+	for name, n := range nlp.HabitCounts(doc.Content) {
+		params[name] = float64(n)
+	}
 	params["sentence_length_sd"] = sentenceLengthSD(doc)
 
 	// Every score divides by the sentence count, and a block with words but
