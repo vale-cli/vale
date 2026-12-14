@@ -817,6 +817,35 @@ cases:
       docs/page.md:1:30:Vale.Spelling:Did you really mean 'Quxelate'?
       docs/page.md:1:44:Vale.Spelling:Did you really mean 'quxelate'?
 
+  - name: vocab-per-section-conditional
+    about: a section's Vocab is an exception to a conditional rule, as it is
+      to an existence rule; only a top-level Vocab used to count
+    files:
+      _vale: |
+        StylesPath = styles
+
+        [*]
+        BasedOnStyles = T
+
+        [api/*.md]
+        Vocab = API
+      styles/config/vocabularies/API/accept.txt: |
+        SLA
+      styles/T/Acronyms.yml: |
+        extends: conditional
+        message: "'%s' has no definition."
+        level: warning
+        first: '\b([A-Z]{2,5})\b'
+        second: '\(([A-Z]{2,5})\)'
+      api/page.md: |
+        The SLA held.
+      docs/page.md: |
+        The SLA held.
+    args: api/page.md docs/page.md
+    exit: 0
+    want: |
+      docs/page.md:1:5:T.Acronyms:'SLA' has no definition.
+
   - name: unreadable-document-continues
     about: a document that can't be parsed is reported, the rest are still
       linted, and the run exits as an error; it used to stop the run at the
