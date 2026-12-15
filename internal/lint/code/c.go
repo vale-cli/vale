@@ -8,13 +8,14 @@ import (
 
 func C() *Language {
 	return &Language{
-		Delims:  regexp.MustCompile(`//|/\*|\*/`),
+		Delims:  regexp.MustCompile(`//[/!]?|/\*[*!]?|\*/`),
 		Prefix:  cStylePrefix,
 		Grammar: "c",
+		DocMark: doxygenMark,
 		Queries: []core.Scope{
 			{Name: "", Expr: "(comment) @comment", Type: ""},
 		},
-		Padding:   cStyle,
+		Padding:   doxygenStyle,
 		Directive: cDirective,
 	}
 }

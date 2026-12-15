@@ -82,7 +82,7 @@ func (l *Linter) lintFragments(f *core.File) error {
 			continue
 		}
 
-		f.SetMetaScope(comment.Scope)
+		f.SetMetaScope(comment.ScopeName())
 		if l.skipsComment(comment.Scope) {
 			continue
 		}

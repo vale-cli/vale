@@ -10,6 +10,16 @@ func cStyle(s string) int {
 	return computePadding(s, []string{"/*", "//"})
 }
 
+// javadocStyle is cStyle with Javadoc's and JSDoc's `/**`.
+func javadocStyle(s string) int {
+	return computePadding(s, []string{"/*", "/**", "//"})
+}
+
+// doxygenStyle is cStyle with Doxygen's `///`, `//!`, `/**` and `/*!`.
+func doxygenStyle(s string) int {
+	return computePadding(s, []string{"/*", "/**", "/*!", "//", "///", "//!"})
+}
+
 // cStylePrefix matches the ` *` that decorates each line of a JSDoc, Javadoc
 // or Doxygen block.
 //

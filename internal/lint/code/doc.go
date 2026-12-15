@@ -141,6 +141,19 @@ func PyDoc(s string) []Mask {
 	return append(out, ranges(pydocBareField, s)...)
 }
 
+// The openers that mark a comment as documentation. `////` and `/***` are
+// rules drawn across the page, and `/**/` is empty.
+var (
+	// javadocMark is `/**`: Javadoc, KDoc, JSDoc, PHPDoc.
+	javadocMark = regexp.MustCompile(`^/\*\*(?:[^*/]|$)`)
+	// doxygenMark adds `///`, `//!` and `/*!`: rustdoc and Doxygen.
+	doxygenMark = regexp.MustCompile(`^(?:///(?:[^/]|$)|//!|/\*\*(?:[^*/]|$)|/\*!)`)
+	// xmlDocMark is C#'s `///` and `/**`.
+	xmlDocMark = regexp.MustCompile(`^(?:///(?:[^/]|$)|/\*\*(?:[^*/]|$))`)
+	// ldocMark is Lua's `---`, not its `---[[` toggle.
+	ldocMark = regexp.MustCompile(`^---(?:[^-\[]|$)`)
+)
+
 // leadingMask masks name at the start of text, where a Go doc comment puts
 // the name of what it documents, and reports whether it was there.
 func leadingMask(text, name string) (Mask, bool) {

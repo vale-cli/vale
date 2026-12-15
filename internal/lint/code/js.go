@@ -11,12 +11,13 @@ func JavaScript() *Language {
 		Delims:  regexp.MustCompile(`//|/\*\*?|\*/`),
 		Prefix:  cStylePrefix,
 		Grammar: "javascript",
+		DocMark: javadocMark,
 		// NOTE: a Cutset of " *" was tried here and cannot work: it makes the
 		// dedent read `*` as indentation, which eats a Markdown list, and the
 		// alert adjustment has no way to know a non-whitespace character was
 		// removed. Prefix above handles the decoration instead.
 		Queries:   []core.Scope{{Name: "", Expr: "(comment) @comment", Type: ""}},
-		Padding:   cStyle,
+		Padding:   javadocStyle,
 		Directive: jsDirective,
 		Doc:       JSDoc,
 	}

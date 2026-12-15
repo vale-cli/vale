@@ -469,6 +469,9 @@ var features = []feature{
 	{"a module under `config/scripts`", "3.32.0", regexp.MustCompile(`import\("config/scripts/`), false},
 	{"a template's `.Errors`, `.Warnings`, or `.Suggestions`", "3.32.0",
 		regexp.MustCompile(`\{\{[^}]*\.(?:Errors|Warnings|Suggestions)\b`), false},
+	// An older Vale reads `comment.doc` as a scope no comment has: the rule
+	// loads and never reports, so it sets the floor.
+	{"the `comment.doc` scope", "3.32.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\bcomment\.doc\b`), false},
 	{"the `vale` module", "3.31.0", regexp.MustCompile(`import\("vale"\)`), false},
 	{"a script's `setup`", "3.31.0", regexp.MustCompile(`(?m)^extends:\s*script\b[\s\S]*^setup:|^setup:[\s\S]*^extends:\s*script\b`), false},
 	{"a `raw` scope narrowed by `doc(...)`", "3.30.0", regexp.MustCompile(`(?m)^(?:scope:|\s+-\s).*\braw\s*&\s*~?doc\(`), true},

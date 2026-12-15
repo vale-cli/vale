@@ -81,6 +81,21 @@ func TestDocFeatureVersions(t *testing.T) {
 	}
 }
 
+// Before 3.32.0 no comment had `doc` in its scope, so a rule scoped to it
+// loaded and never reported.
+func TestCommentDocFeatureVersion(t *testing.T) {
+	for scope, want := range map[string]string{
+		"comment.doc":    "3.32.0",
+		"comment.doc.go": "3.32.0",
+		"comment.go":     "",
+	} {
+		files := map[string]string{"styles/Acme/R.yml": "extends: existence\nmessage: x\nscope: " + scope + "\ntokens:\n  - a\n"}
+		if top, _ := needed(files); top.since != want {
+			t.Errorf("%s: got %s, want %s", scope, top.since, want)
+		}
+	}
+}
+
 // `summary` is every paragraph in one block, in every version.
 func TestSummaryGapIsADefect(t *testing.T) {
 	files := map[string]string{

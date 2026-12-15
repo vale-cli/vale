@@ -47,6 +47,10 @@ type Language struct {
 	// read from the node it precedes; nil for a language with no such
 	// convention.
 	DocName func(*tsw.Node, []byte) string
+	// DocMark matches the opener that makes a comment documentation in the
+	// language's own convention, such as Javadoc's `/**` or rustdoc's `///`.
+	// It is matched against the comment as written.
+	DocMark *regexp.Regexp
 }
 
 // GetLanguageFromExt returns a Language based on the given file extension.

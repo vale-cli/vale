@@ -10,16 +10,17 @@ import (
 // `/* */` block comments, all of which the grammar parses as `comment`.
 func CSharp() *Language {
 	return &Language{
-		Delims:  regexp.MustCompile(`///?|/\*|\*/`),
+		Delims:  regexp.MustCompile(`///?|/\*\*?|\*/`),
 		Prefix:  cStylePrefix,
 		Grammar: "csharp",
+		DocMark: xmlDocMark,
 		Queries: []core.Scope{
 			{Name: "", Expr: "(comment) @comment", Type: ""},
 		},
 		// `///` is listed so that a documentation comment's padding matches
 		// what Delims takes off; cStyle alone stops at `//`.
 		Padding: func(s string) int {
-			return computePadding(s, []string{"//", "///", "/*"})
+			return computePadding(s, []string{"//", "///", "/*", "/**"})
 		},
 		Directive: csharpDirective,
 	}

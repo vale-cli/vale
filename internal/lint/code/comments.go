@@ -32,6 +32,18 @@ type Comment struct {
 	Masks []Mask `json:"-"`
 	// Trailing is a comment that follows code on its line.
 	Trailing bool `json:"-"`
+	// IsDoc is a comment its language marks as documentation: by its
+	// opener (see Language.DocMark), or as a docstring.
+	IsDoc bool `json:"-"`
+}
+
+// ScopeName is the comment's scope as rules see it: documentation adds
+// `doc`, so `comment.doc` reaches doc comments alone.
+func (c Comment) ScopeName() string {
+	if c.Doc != "" || c.IsDoc {
+		return c.Scope + ".doc"
+	}
+	return c.Scope
 }
 
 // StripAt returns what came off the front of a line, 1-based as alerts are.
@@ -54,6 +66,10 @@ func doneMerging(curr, prev Comment) bool {
 		return true
 	case prev.Format != curr.Format:
 		// Two queries with different markup: each is read on its own.
+		return true
+	case prev.IsDoc != curr.IsDoc:
+		// Documentation and a remark beside it are read apart: a
+		// docstring and the `#` line under it, `///` above `//`.
 		return true
 	case curr.Trailing:
 		// A comment after code annotates its own line: aligned field

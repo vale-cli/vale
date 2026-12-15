@@ -13,6 +13,7 @@ func Kotlin() *Language {
 		Delims:  regexp.MustCompile(`//|/\*\*?|\*/`),
 		Prefix:  cStylePrefix,
 		Grammar: "kotlin",
+		DocMark: javadocMark,
 		Queries: []core.Scope{
 			{Name: "", Expr: "(line_comment)+ @comment", Type: ""},
 			{Name: "", Expr: "(multiline_comment) @comment", Type: ""},

@@ -11,6 +11,7 @@ func PHP() *Language {
 		Delims:  regexp.MustCompile(`//|/\*\*?|\*/|#`),
 		Prefix:  cStylePrefix,
 		Grammar: "php",
+		DocMark: javadocMark,
 		Queries: []core.Scope{{Name: "", Expr: "(comment) @comment", Type: ""}},
 		Padding: func(s string) int {
 			return computePadding(s, []string{"//", "/*", "#"})

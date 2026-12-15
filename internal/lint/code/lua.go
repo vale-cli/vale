@@ -8,8 +8,9 @@ import (
 
 func Lua() *Language {
 	return &Language{
-		Delims:  regexp.MustCompile(`--\[=*\[|\]=*\]|--`),
+		Delims:  regexp.MustCompile(`--\[=*\[|\]=*\]|---?`),
 		Grammar: "lua",
+		DocMark: ldocMark,
 		Queries: []core.Scope{
 			{Name: "", Expr: "(comment) @comment", Type: ""},
 			// `---` doc comments (including the `---[[` toggle idiom, which
@@ -17,7 +18,7 @@ func Lua() *Language {
 			{Name: "", Expr: "(emmy_documentation) @comment", Type: ""},
 		},
 		Padding: func(s string) int {
-			return computePadding(s, []string{"--", "--[["})
+			return computePadding(s, []string{"--", "---", "--[["})
 		},
 	}
 }

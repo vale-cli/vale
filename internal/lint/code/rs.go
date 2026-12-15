@@ -11,6 +11,7 @@ func Rust() *Language {
 		Delims:  regexp.MustCompile(`/{2,3}!?|/\*[*!]?|\*/`),
 		Prefix:  cStylePrefix,
 		Grammar: "rust",
+		DocMark: doxygenMark,
 		Queries: []core.Scope{
 			{Name: "", Expr: `(line_comment)+ @comment`, Type: ""},
 			// A block comment nests in Rust; the node is the outermost one.

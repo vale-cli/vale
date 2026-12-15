@@ -102,7 +102,7 @@ func (l *Linter) lintCode(f *core.File) error {
 
 	last := len(f.Alerts) // the file may hold alerts from cells before this one
 	for i, comment := range comments {
-		f.SetMetaScope(comment.Scope)
+		f.SetMetaScope(comment.ScopeName())
 		if l.skipsComment(comment.Scope) {
 			continue
 		}

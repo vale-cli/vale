@@ -123,6 +123,150 @@ cases:
     want: |
       ids.go:3:9:Vale.Spelling:'installPkg' looks like code; format it as code.
 
+  - name: doc-comment-scope
+    about: "`comment.doc` reaches a comment that documents a declaration: not
+      one after code on its line, though a field follows it, and not one in
+      a function's body"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.go]
+        BasedOnStyles = D
+      styles/D/Sentence.yml: |
+        extends: existence
+        message: "End '%s' with a period."
+        level: warning
+        scope: comment.doc
+        nonword: true
+        raw:
+          - '\w+\s*$'
+      doc.go: |
+        package main
+
+        // Alert is what a rule reports
+        type Alert struct {
+        	// Hide says the alert is hidden
+        	Hide bool
+        	Span []int // the span of the match
+        	Line int
+        }
+
+        // Run starts the check
+        func Run() {
+        	// look at the alert first
+        }
+    args: --output=line doc.go
+    exit: 0
+    want: |
+      doc.go:3:25:D.Sentence:End 'reports' with a period.
+      doc.go:5:28:D.Sentence:End 'hidden' with a period.
+      doc.go:11:19:D.Sentence:End 'check' with a period.
+
+  - name: doc-comment-scope-by-language
+    about: "each language's own documentation is `comment.doc`: `///`, `//!`,
+      `/**`, a docstring, `---`; a plain comment, `////`, and `/***` are not"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*]
+        BasedOnStyles = D
+      styles/D/Doc.yml: |
+        extends: existence
+        message: "Doc: '%s'."
+        level: warning
+        scope: comment.doc
+        tokens:
+          - zzz
+      a.rs: |
+        //! zzz crate
+        /// zzz item
+        fn a() {}
+        // zzz plain
+        //// zzz rule
+        fn b() {}
+      A.java: |
+        /** zzz class */
+        class A {
+            /* zzz plain */
+            /*** zzz banner */
+            // zzz line
+        }
+      a.ts: |
+        /** zzz doc */
+        function a() {}
+        // zzz plain
+      a.py: |
+        def f():
+            """zzz doc"""
+            # zzz plain
+            return 1
+      A.cs: |
+        /// zzz doc
+        class A {}
+        // zzz plain
+      a.lua: |
+        --- zzz doc
+        local function a() end
+        -- zzz plain
+    args: --output=line a.rs A.java a.ts a.py A.cs a.lua
+    exit: 0
+    want: |
+      A.cs:1:5:D.Doc:Doc: 'zzz'.
+      A.java:1:5:D.Doc:Doc: 'zzz'.
+      a.lua:1:5:D.Doc:Doc: 'zzz'.
+      a.py:2:8:D.Doc:Doc: 'zzz'.
+      a.rs:1:5:D.Doc:Doc: 'zzz'.
+      a.rs:2:5:D.Doc:Doc: 'zzz'.
+      a.ts:1:5:D.Doc:Doc: 'zzz'.
+
+  - name: doc-openers-stripped
+    about: "a one-line doc comment loses its whole opener: no `*` of `/**`,
+      `/` of `///`, `!` of `//!`, or `-` of `---` is left to start its text"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*]
+        BasedOnStyles = D
+      styles/D/Stray.yml: |
+        extends: existence
+        message: "Stray '%s'."
+        level: warning
+        scope: comment.doc
+        nonword: true
+        raw:
+          - '^[^A-Za-z\s]'
+      A.java: |
+        /** Runs. */
+        class A {}
+      a.ts: |
+        /** Runs. */
+        function a() {}
+      a.c: |
+        /// Runs.
+        int a;
+        //! Runs.
+        /** Runs. */
+        int b;
+        /*! Runs. */
+        int c;
+      a.cpp: |
+        /// Runs.
+        int a;
+        /** Runs. */
+        int b;
+      A.cs: |
+        /** Runs. */
+        class A {}
+      a.lua: |
+        --- Runs.
+        local function a() end
+    args: --output=line A.java a.ts a.c a.cpp A.cs a.lua
+    exit: 0
+    want: ""
+
   - name: not-installed
     about: "without the grammar, a code file's comments are read by their
       delimiters instead, and the run says what to add to install it"

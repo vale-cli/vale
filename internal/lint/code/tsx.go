@@ -8,11 +8,12 @@ import (
 
 func Tsx() *Language {
 	return &Language{
-		Delims:    regexp.MustCompile(`//|/\*|\*/`),
+		Delims:    regexp.MustCompile(`//|/\*\*?|\*/`),
 		Prefix:    cStylePrefix,
 		Grammar:   "tsx",
+		DocMark:   javadocMark,
 		Queries:   []core.Scope{{Name: "", Expr: "(comment) @comment", Type: ""}},
-		Padding:   cStyle,
+		Padding:   javadocStyle,
 		Directive: jsDirective,
 		Doc:       JSDoc,
 	}

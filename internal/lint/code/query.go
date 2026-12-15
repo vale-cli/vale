@@ -73,8 +73,11 @@ func (qe *QueryEngine) run(meta, format string, q *tsw.Query, source []byte) []C
 				doc = qe.lang.DocName(c.Node, source)
 			}
 			point := c.Node.StartPoint()
-			comments = append(comments, qe.comment(source, c.Node.Content(source),
-				int(c.Node.StartByte()), int(point.Row), int(point.Column), meta, format, doc, prose))
+			cm := qe.comment(source, c.Node.Content(source),
+				int(c.Node.StartByte()), int(point.Row), int(point.Column), meta, format, doc, prose)
+			// A docstring is documentation wherever its query finds it.
+			cm.IsDoc = cm.IsDoc || name == "docstring" && !cm.Trailing
+			comments = append(comments, cm)
 		}
 	}
 
@@ -167,8 +170,16 @@ func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset i
 	// Code before the comment on its line makes it trailing.
 	lineStart := bytes.LastIndexByte(source[:start], '\n') + 1
 	trailing := strings.TrimSpace(string(source[lineStart:start])) != ""
+	if trailing {
+		// A comment after code annotates its own line; it documents no
+		// declaration, even one that follows it.
+		doc = ""
+	}
+
+	marked := !trailing && qe.lang.DocMark != nil && qe.lang.DocMark.MatchString(rText)
 
 	return Comment{
+		IsDoc:    marked,
 		Trailing: trailing,
 		Line:     row + 1,
 		Offset:   offset,

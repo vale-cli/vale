@@ -8,14 +8,15 @@ import (
 
 func Java() *Language {
 	return &Language{
-		Delims:  regexp.MustCompile(`//|/\*|\*/`),
+		Delims:  regexp.MustCompile(`//|/\*\*?|\*/`),
 		Prefix:  cStylePrefix,
 		Grammar: "java",
+		DocMark: javadocMark,
 		Queries: []core.Scope{
 			{Name: "", Expr: "(line_comment)+ @comment", Type: ""},
 			{Name: "", Expr: "(block_comment)+ @comment", Type: ""},
 		},
-		Padding:   cStyle,
+		Padding:   javadocStyle,
 		Directive: javaDirective,
 		Doc:       Javadoc,
 	}
