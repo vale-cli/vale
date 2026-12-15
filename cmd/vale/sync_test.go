@@ -362,3 +362,37 @@ func TestSyncLeavesNoTempDirs(t *testing.T) {
 		t.Fatalf("expected sync to remove its temp directories, found %v", left)
 	}
 }
+
+func TestSyncStepsCountPackageGrammars(t *testing.T) {
+	// A package's `[*.go]` section implies the Go grammar, so the count read
+	// after it installs is a step longer than the one read before.
+	root := t.TempDir()
+	pipe := filepath.Join(root, "styles", core.PipeDir)
+	if err := os.MkdirAll(pipe, os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(root, ".vale.ini")
+	if err := os.WriteFile(cfgPath,
+		[]byte("StylesPath = styles\nPackages = Pkg\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	read := func() *core.Config {
+		cfg, err := core.ReadPipeline(&core.CLIFlags{Path: cfgPath, IgnoreGlobal: true}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	if n := syncSteps(read(), 1); n != 1 {
+		t.Fatalf("before the package: got %d steps, want 1", n)
+	}
+
+	if err := os.WriteFile(filepath.Join(pipe, "0-Pkg.ini"),
+		[]byte("[*.go]\nBasedOnStyles = Vale\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := syncSteps(read(), 1); n != 2 {
+		t.Fatalf("after the package: got %d steps, want 2", n)
+	}
+}

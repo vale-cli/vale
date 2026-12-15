@@ -120,6 +120,13 @@ const grammarReleases = "https://github.com/vale-cli/vale/releases/download/%s/%
 // for models.
 const grammarsURLVar = "VALE_GRAMMARS_URL"
 
+// syncSteps counts what a sync installs: its packages, then a model per
+// language and each grammar the configuration asks for.
+func syncSteps(cfg *core.Config, pkgs int) int {
+	grammars, _ := grammarsToSync(cfg)
+	return pkgs + len(cfg.Languages()) + len(grammars)
+}
+
 // grammarsToSync is the grammars a configuration asks for with its
 // `Grammars` key: the ones it names, or every one for `ALL`. Without the
 // key, the ones its sections imply: a `[*.go]` section is going to lint Go,

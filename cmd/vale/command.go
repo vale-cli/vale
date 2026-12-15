@@ -225,8 +225,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	// years should keep printing what it always printed.
 	var bar *pterm.ProgressbarPrinter
 	if !flags.PlainProgress {
-		grammars, _ := grammarsToSync(cfg)
-		bar, err = pterm.DefaultProgressbar.WithTotal(len(pkgs) + len(cfg.Languages()) + len(grammars)).Start()
+		bar, err = pterm.DefaultProgressbar.WithTotal(syncSteps(cfg, len(pkgs))).Start()
 		if err != nil {
 			return err
 		}
@@ -264,6 +263,9 @@ func sync(_ []string, flags *core.CLIFlags) error {
 		again := *flags
 		if cfg, err = core.ReadPipeline(&again, true); err != nil {
 			return err
+		}
+		if bar != nil {
+			bar.Total = syncSteps(cfg, len(pkgs))
 		}
 	}
 
