@@ -8,6 +8,7 @@ import (
 
 	"github.com/vale-cli/tengo/v2"
 
+	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 )
 
@@ -143,6 +144,37 @@ func scriptBlockNames() []string {
 // `comments`, each as [begin, end], `front_matter`, as [begin, end] where
 // the page has any, and `directives`, each as {kind, name, begin, end}.
 var scriptSkippedNames = []string{"comments", "front_matter", "directives"}
+
+// scriptVocabName is the accepted terms of the vocabularies a file reads:
+// the project's, and those its sections add, as written in accept.txt.
+const scriptVocabName = "vocab"
+
+// scriptVocab is scriptVocabName for f, built once per set of vocabularies.
+func scriptVocab(cfg *core.Config, f *core.File) tengo.Object {
+	if cfg == nil {
+		return &tengo.ImmutableArray{}
+	}
+	var sections []string
+	if f != nil {
+		sections = f.Vocab
+	}
+	v := cfg.Cached("scriptvocab\x00"+strings.Join(sections, "\x00"), func() any {
+		terms := slices.Clone(cfg.AcceptedTokens)
+		if f != nil {
+			for _, term := range sectionTerms(cfg, f) {
+				if !slices.Contains(terms, term) {
+					terms = append(terms, term)
+				}
+			}
+		}
+		out := make([]tengo.Object, len(terms))
+		for i, term := range terms {
+			out[i] = &tengo.String{Value: term}
+		}
+		return &tengo.ImmutableArray{Value: out}
+	})
+	return v.(*tengo.ImmutableArray) //nolint:errcheck // only *tengo.ImmutableArray is stored
+}
 
 // scriptLinkNames are the names read off the page's links.
 var scriptLinkNames = []string{"links", "anchors", "definitions"}

@@ -165,7 +165,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 	// `scope` is declared now so the compiled program has a slot for it; the
 	// value is replaced per block.
 	modules := newStyleModules(cfg, path)
-	compiled, err := compileProgramOnce([]byte(rule.Setup), []byte(rule.Script), modules, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName)...)
+	compiled, err := compileProgramOnce([]byte(rule.Setup), []byte(rule.Script), modules, variables, append(append(scriptBlockNames(), scriptLineNames...), scriptRowsName, scriptVocabName)...)
 	if err != nil && modules.err != nil {
 		// Why the import was refused, and not only that it was.
 		err = modules.err
@@ -200,6 +200,9 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 	scriptLines(s.compiled, blk.Text, set)
 	scriptRows(s.compiled, blk.Text, set)
 	scriptBlock(s.compiled, blk, set)
+	if slices.Contains(s.compiled.given, scriptVocabName) {
+		set[scriptVocabName] = scriptVocab(cfg, f)
+	}
 	limit := tengoTimeout
 	if s.Timeout > 0 {
 		limit = time.Duration(s.Timeout * float64(time.Second))

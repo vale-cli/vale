@@ -899,6 +899,77 @@ cases:
     want: |
       page.md:1:18:Vale.Spelling:Did you really mean 'Badterm'?
 
+  - name: vocab-in-a-script
+    about: "a script reads the file's accepted terms as `vocab`: the
+      project's and those its sections add, so it can hand them to
+      `vale.cased` as exceptions"
+    files:
+      _vale: |
+        StylesPath = styles
+        Vocab = Base
+
+        [*.md]
+        BasedOnStyles = T
+
+        [api/*.md]
+        Vocab = API
+      styles/config/vocabularies/Base/accept.txt: |
+        kubectl
+      styles/config/vocabularies/API/accept.txt: |
+        kubeadm
+      styles/T/Title.yml: |
+        extends: script
+        message: "Write '%s'."
+        level: warning
+        scope: heading.h2
+        script: |
+          vale := import("vale")
+          matches := []
+          c := vale.cased(scope, "$title", {exceptions: vocab})
+          if !c.ok { matches = [{begin: 0, end: len(scope), args: [c.want]}] }
+      api/page.md: &page |
+        ## Use kubectl and kubeadm
+      docs/page.md: *page
+    args: --output=line api/page.md docs/page.md
+    exit: 0
+    want: |
+      docs/page.md:1:4:T.Title:Write 'Use kubectl and Kubeadm'.
+
+  - name: vocab-in-a-script-own-name
+    about: "a script's own `vocab`, declared or passed as a parameter, is
+      read as before: the name Vale fills in never replaces it"
+    files:
+      _vale: |
+        StylesPath = styles
+        Vocab = Base
+
+        [*.md]
+        BasedOnStyles = T
+      styles/config/vocabularies/Base/accept.txt: |
+        Zorblax
+      styles/T/Declared.yml: |
+        extends: script
+        message: "declared %s"
+        level: warning
+        script: |
+          vocab := ["mine"]
+          matches := [{begin: 0, end: 1, args: [vocab[0]]}]
+      styles/T/Param.yml: |
+        extends: script
+        message: "param %s"
+        level: warning
+        params:
+          vocab: [given]
+        script: |
+          matches := [{begin: 0, end: 1, args: [vocab[0]]}]
+      page.md: |
+        Text.
+    args: --output=line page.md
+    exit: 0
+    want: |
+      page.md:1:1:T.Declared:declared mine
+      page.md:1:1:T.Param:param given
+
   - name: vocab-per-section-conditional
     about: a section's Vocab is an exception to a conditional rule, as it is
       to an existence rule; only a top-level Vocab used to count
