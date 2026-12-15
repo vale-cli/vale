@@ -82,6 +82,47 @@ cases:
       main.go:3:4:Vale.Spelling:Did you really mean 'Thsi'?
       main.go:3:23:Vale.Spelling:Did you really mean 'mispelling'?
 
+  - name: comment-names-identifiers
+    about: "a code comment names identifiers, so a snake_case or lowerCamel
+      word, possessive or not, is not spelled; a misspelling beside them is"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.go]
+        BasedOnStyles = Vale
+      ids.go: |
+        package main
+
+        // installPkg reads audit_style and maskMatch's result; thngs.
+        func installPkg() {}
+    args: --output=line ids.go
+    exit: 1
+    want: |
+      ids.go:3:57:Vale.Spelling:Did you really mean 'thngs'?
+
+  - name: comment-as-markup-names-identifiers
+    about: "a comment read as Markdown has inline code, so an identifier in
+      it is asked to be formatted as code, as in a Markdown file"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [formats]
+        go = md
+
+        [*.go]
+        BasedOnStyles = Vale
+      ids.go: |
+        package main
+
+        // Call installPkg first.
+        func installPkg() {}
+    args: --output=line ids.go
+    exit: 1
+    want: |
+      ids.go:3:9:Vale.Spelling:'installPkg' looks like code; format it as code.
+
   - name: not-installed
     about: "without the grammar, a code file's comments are read by their
       delimiters instead, and the run says what to add to install it"

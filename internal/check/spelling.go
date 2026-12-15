@@ -259,6 +259,10 @@ OUTER:
 			continue
 		}
 
+		if s.namesIdentifier(found, f) {
+			continue
+		}
+
 		// The extent is the word as it appears, not as it converts: the
 		// offset is a position in the block's own text, so the length that
 		// goes with it has to be measured there too.
@@ -347,6 +351,20 @@ var inlineCode = map[string]string{
 // leading lower-case letters: `apiVersion`, but not `vSphere` or `iPhone`,
 // which are names.
 var identifierShape = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[a-z]{2,}[A-Z][A-Za-z0-9]*)$`)
+
+// namesIdentifier reports whether a word in a code comment is shaped like
+// an identifier, which the comment names rather than spells. Where the
+// comment is read as markup with inline code, explain asks for that instead;
+// with `split`, the identifier's parts are checked.
+func (s Spelling) namesIdentifier(word string, f *core.File) bool {
+	// A possessive names the identifier too: `installPkg's`.
+	word = strings.TrimSuffix(strings.TrimSuffix(word, "'s"), "’s")
+	if s.Split || f == nil || f.Format != "code" || !identifierShape.MatchString(word) {
+		return false
+	}
+	_, markup := inlineCode[f.NormedExt]
+	return !markup
+}
 
 // explain rewrites a misspelling alert when more is known about the word,
 // with a fix that is certain: the dictionary spells it in another case, or
