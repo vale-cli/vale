@@ -609,3 +609,57 @@ cases:
       site.yml:1:7:Vale.Spelling:Did you really mean 'defalt'?
       site.yml:2:23:Vale.Spelling:Did you really mean 'storag'?
       site.yml:3:29:Vale.Spelling:Did you really mean 'trailng'?
+
+  - name: page-as-written
+    about: "#1252 -- a Markdown value's links and blocks are placed where the
+      value sits in the file, as its other alerts are"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.yml]
+        BasedOnStyles = Page
+        View = Doc
+      styles/config/views/Doc.yml: |
+        engine: dasel
+        scopes:
+          - name: body
+            expr: body
+            type: md
+      styles/Page/Anchors.yml: |
+        extends: script
+        message: "No id '%s' on this page."
+        level: error
+        scope: raw
+        script: |
+          text := import("text")
+          ids := {}
+          for a in anchors { ids[a.id] = true }
+          matches := []
+          for l in links {
+            id := text.trim_prefix(l.target, "#")
+            if l.kind == "link" && text.has_prefix(l.target, "#") && !ids[id] {
+              matches = append(matches, {begin: l.begin, end: l.end, args: [id]})
+            }
+          }
+      styles/Page/Blk.yml: |
+        extends: script
+        message: "block %s"
+        level: error
+        scope: raw
+        script: |
+          matches := []
+          for b in blocks {
+            if b.kind == "h2" { matches = append(matches, {begin: b.begin, end: b.end, args: [b.kind]}) }
+          }
+      v.yml: |
+        title: x
+        body: |
+          ## Setup
+
+          See [setup](#setup) and [gone](#gone).
+    args: --output=line v.yml
+    exit: 1
+    want: |
+      v.yml:3:3:Page.Blk:block h2
+      v.yml:5:34:Page.Anchors:No id 'gone' on this page.

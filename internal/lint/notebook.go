@@ -18,6 +18,7 @@ func (l *Linter) lintNotebook(f *core.File) error {
 
 	wholeFile, realExt, normedExt := f.Content, f.RealExt, f.NormedExt
 	last := 0
+	var page pageData
 
 	for _, cell := range cells {
 		switch {
@@ -39,9 +40,13 @@ func (l *Linter) lintNotebook(f *core.File) error {
 			f.Alerts = placeAlerts(f.Alerts, last, cell.Value, f.Content)
 			last = size
 		}
+		page.take(f, f.Content, wholeFile, func(a []core.Alert) []core.Alert {
+			return placeAlerts(a, 0, cell.Value, cell.Value.Text)
+		})
 	}
 
 	f.SetText(wholeFile)
+	page.apply(f)
 	f.RealExt, f.NormedExt = realExt, normedExt
 	return err
 }

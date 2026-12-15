@@ -397,3 +397,73 @@ cases:
     exit: 1
     want: |
       demo.ipynb:3:63:Nb.Hedge:'worth noting' hedges
+
+  - name: page-as-written
+    about: "#1252 -- what a script reads of the page as written is gathered
+      from every Markdown cell and placed in the file: a link's alert was
+      put on the cell's line in the JSON, and only the last cell was read,
+      so a link to a heading in another cell was reported"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*]
+        BasedOnStyles = Page
+      styles/Page/Anchors.yml: |
+        extends: script
+        message: "No id '%s' on this page."
+        level: error
+        scope: raw
+        script: |
+          text := import("text")
+          ids := {}
+          for a in anchors { ids[a.id] = true }
+          matches := []
+          for l in links {
+            id := text.trim_prefix(l.target, "#")
+            if l.kind == "link" && text.has_prefix(l.target, "#") && !ids[id] {
+              matches = append(matches, {begin: l.begin, end: l.end, args: [id]})
+            }
+          }
+      styles/Page/Blk.yml: |
+        extends: script
+        message: "block %s"
+        level: error
+        scope: raw
+        script: |
+          matches := []
+          for b in blocks {
+            if b.kind == "h2" { matches = append(matches, {begin: b.begin, end: b.end, args: [b.kind]}) }
+          }
+      two.ipynb: |
+        {
+         "cells": [
+          {
+           "cell_type": "markdown",
+           "metadata": {},
+           "source": [
+            "## Setup\n",
+            "\n",
+            "Install it."
+           ]
+          },
+          {
+           "cell_type": "markdown",
+           "metadata": {},
+           "source": [
+            "## Intro\n",
+            "\n",
+            "See [setup](#setup) and [gone](#gone)."
+           ]
+          }
+         ],
+         "metadata": {},
+         "nbformat": 4,
+         "nbformat_minor": 5
+        }
+    args: --output=line two.ipynb
+    exit: 1
+    want: |
+      two.ipynb:7:6:Page.Blk:block h2
+      two.ipynb:16:6:Page.Blk:block h2
+      two.ipynb:18:37:Page.Anchors:No id 'gone' on this page.
