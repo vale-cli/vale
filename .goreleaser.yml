@@ -176,6 +176,12 @@ archives:
       - src: bin/wasm_exec.js
         dst: wasm_exec.js
 
+# The grammars are attached as extra files, which the checksums leave out
+# unless they are named here too.
+checksum:
+  extra_files:
+    - glob: grammars/dist/pkg/*.zip
+
 # Create the GitHub release as a draft and upload assets to it *before* it's
 # published. A published release is immutable and rejects new assets ("422
 # Cannot upload assets to an immutable release"), so assets must be attached
