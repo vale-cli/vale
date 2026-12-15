@@ -30,6 +30,8 @@ type Comment struct {
 	// Masks are the ranges of Text that hold no prose; an alert whose match
 	// lies inside one is dropped. See doc.go.
 	Masks []Mask `json:"-"`
+	// Trailing is a comment that follows code on its line.
+	Trailing bool `json:"-"`
 }
 
 // StripAt returns what came off the front of a line, 1-based as alerts are.
@@ -52,6 +54,10 @@ func doneMerging(curr, prev Comment) bool {
 		return true
 	case prev.Format != curr.Format:
 		// Two queries with different markup: each is read on its own.
+		return true
+	case curr.Trailing:
+		// A comment after code annotates its own line: aligned field
+		// comments are not one sentence. See #1255.
 		return true
 	}
 	return false

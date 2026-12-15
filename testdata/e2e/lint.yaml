@@ -2934,3 +2934,59 @@ cases:
     exit: 1
     want: |
       wrapped.qdoc:5:24:Vale.Spelling:Did you really mean 'teh'?
+
+  - name: aligned-trailing-comments
+    about: "#1255 -- a comment after code starts a block of its own, so
+      gofmt-aligned field comments are not read as one sentence; a
+      comment-only line under one at the same column still continues it.
+      A View reads them the same way."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.go]
+        BasedOnStyles = T
+
+        [view.go]
+        View = C
+      styles/config/views/C.yml: |
+        engine: tree-sitter
+        scopes:
+          - name: c
+            expr: (comment) @comment
+      styles/T/Long.yml: |
+        extends: occurrence
+        message: "%s words"
+        scope: sentence
+        level: warning
+        max: 12
+        token: \b(\w+)\b
+      styles/T/Wrap.yml: |
+        extends: existence
+        message: "'%s' read as one sentence"
+        scope: sentence
+        level: warning
+        nonword: true
+        tokens:
+          - note that wraps
+      result.go: &result |
+        package p
+
+        // A result is what one invocation selected and found.
+        type result struct {
+        	checks   []string // the selected checks, in registry order
+        	findings []string // every finding, exempted ones included
+        	ran      bool     // the checks ran over packages to exit 0 or 1
+        	code     int      // the exit code
+        	err      error    // the reason, when code is 2
+        	elapsed  int64    // how long the checks took, in nanoseconds
+        	note     int      // the first half of a note
+        	                  // that wraps here.
+        }
+      view.go: *result
+    args: --output=line result.go view.go
+    exit: 0
+    want: |
+      result.go:11:43:T.Wrap:'note that wraps' read as one sentence
+      view.go:11:43:T.Wrap:'note that wraps' read as one sentence

@@ -156,15 +156,21 @@ func (qe *QueryEngine) run(meta, format string, q *tsw.Query, source []byte) []C
 				doc = qe.lang.DocName(c.Node, source)
 			}
 
+			// Code before the comment on its line makes it trailing.
+			start := int(c.Node.StartByte()) + len(c.Node.Content(source)) - len(rText)
+			lineStart := bytes.LastIndexByte(source[:start], '\n') + 1
+			trailing := strings.TrimSpace(string(source[lineStart:start])) != ""
+
 			comments = append(comments, Comment{
-				Line:   row + 1,
-				Offset: offset,
-				Scope:  scope,
-				Text:   cText,
-				Source: rText,
-				Strip:  strip,
-				Format: format,
-				Doc:    doc,
+				Trailing: trailing,
+				Line:     row + 1,
+				Offset:   offset,
+				Scope:    scope,
+				Text:     cText,
+				Source:   rText,
+				Strip:    strip,
+				Format:   format,
+				Doc:      doc,
 			})
 		}
 	}

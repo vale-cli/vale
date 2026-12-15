@@ -196,3 +196,17 @@ func toJSON(comments []Comment) string {
 	j, _ := json.MarshalIndent(comments, "", "    ")
 	return string(j)
 }
+
+// TestTrailingCommentStartsBlock checks #1255: a comment after code starts a
+// block of its own, and a comment-only line under it continues it.
+func TestTrailingCommentStartsBlock(t *testing.T) {
+	a := Comment{Line: 5, Offset: 22, Trailing: true}
+	b := Comment{Line: 6, Offset: 22, Trailing: true}
+	c := Comment{Line: 7, Offset: 22}
+	if !doneMerging(b, a) {
+		t.Error("aligned trailing comments were merged")
+	}
+	if doneMerging(c, b) {
+		t.Error("a comment-only line under a trailing comment was not merged")
+	}
+}
