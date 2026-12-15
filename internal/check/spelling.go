@@ -420,14 +420,18 @@ func (s Spelling) SuggestFor(word string, cfg *core.Config) []string {
 	}
 
 	terms := append([]string(nil), cfg.AcceptedTokens...)
+	hidden := map[string]bool{}
 	for _, v := range cfg.Vocabularies {
 		if v != nil {
 			terms = append(terms, v.Accepted...)
+			for _, t := range v.NoSuggest {
+				hidden[t] = true
+			}
 		}
 	}
 	merged := make([]spell.Suggestion, 0, len(terms)+len(ranked))
 	for _, term := range terms {
-		if strings.EqualFold(term, word) {
+		if hidden[term] || strings.EqualFold(term, word) {
 			continue
 		}
 		if score := spell.Similarity(strings.ToLower(term), lower); score >= floor && score > 0 {

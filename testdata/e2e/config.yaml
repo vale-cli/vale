@@ -1163,7 +1163,7 @@ cases:
 
   - name: vocab-yaml
     about: "#1089 -- a vocab.yml beside accept.txt: a term is literal and
-      enforces its case; `flags` expands Hunspell affix flags; `ignorecase`
+      enforces its case; `word/FLAGS` expands Hunspell affix flags; `ignorecase`
       accepts any case without a Terms alert; and `regex` makes the term a
       pattern"
     files:
@@ -1177,9 +1177,10 @@ cases:
       styles/config/vocabularies/Proj/accept.txt: |
         Zorbblat
       styles/config/vocabularies/Proj/vocab.yml: |
+        affix: en_US-web
         accept:
           - Grix.io            # literal: the period is not a wildcard
-          - quxelate: {flags: S}
+          - quxelate/S
           - flimbo:
               ignorecase: true
           - '[Bb]rizzle': {regex: true}
@@ -1654,7 +1655,7 @@ cases:
 
   - name: vocab-yaml-affix-file
     about: "#1089 -- `affix` names a project's own .aff, found in
-      config/dictionaries, whose flags `flags` then expands"
+      config/dictionaries, whose flags a `word/FLAGS` entry then expands"
     files:
       _vale: |
         StylesPath = styles
@@ -1670,7 +1671,7 @@ cases:
       styles/config/vocabularies/Proj/vocab.yml: |
         affix: proj
         accept:
-          - Zorbblate: {flags: N}
+          - Zorbblate/N
       page.md: |
         One Zorbblate, two Zorbblaten, and no Zorbblates.
     args: page.md
@@ -1700,9 +1701,30 @@ cases:
     want: |
       styles/config/vocabularies/Proj/vocab.yml:4:E201:'whitelist' maps to 'allowlist', but a vocabulary entry maps to options; for a replacement, use a substitution rule
 
+  - name: vocab-yaml-slash-without-affix
+    about: in a vocab.yml without `affix`, a slash is text, so a term like
+      CI/CD is accepted as written
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Vocab = Proj
+
+        [*]
+        BasedOnStyles = Vale
+      styles/config/vocabularies/Proj/vocab.yml: |
+        accept:
+          - Zorb/Quux
+      page.md: |
+        Zorb/Quux and Zorb.
+    args: page.md
+    exit: 1
+    want: |
+      page.md:1:15:Vale.Spelling:Did you really mean 'Zorb'?
+
   - name: vocab-yaml-unknown-flag
-    about: a `flags` option the default affix file doesn't define stops the
-      run at that line
+    about: a flag the default affix file doesn't define stops the run at
+      that line
     files:
       _vale: |
         StylesPath = styles
@@ -1711,14 +1733,15 @@ cases:
         [*]
         BasedOnStyles = Vale
       styles/config/vocabularies/Proj/vocab.yml: |
+        affix: en_US-web
         accept:
-          - quxelate: {flags: S9}
+          - quxelate/S9
       page.md: |
         Quxelate.
     args: --no-color page.md
     exit: 2
     want: |
-      styles/config/vocabularies/Proj/vocab.yml:2:E201:'9' isn't an affix flag in the default dictionary
+      styles/config/vocabularies/Proj/vocab.yml:3:E201:'quxelate/S9': '9' isn't an affix flag in the default dictionary; write a literal slash as '\/'
 
   - name: rule-affix-flags
     about: "#1091 -- a rule that sets `affix` reads each `word/FLAGS` word of

@@ -77,7 +77,7 @@ func swapForms(expand core.FormsFunc, key, value string, into map[string]string)
 	parts := strings.Split(key, " ")
 	at := -1
 	for i, part := range parts {
-		if unescapedSlash(part) < 0 {
+		if core.UnescapedSlash(part) < 0 {
 			continue
 		} else if at >= 0 {
 			return fmt.Errorf("'%s' has more than one word with affix flags, so its forms can't pair with '%s'", key, value)
@@ -132,7 +132,7 @@ func altForms(expand core.FormsFunc, alt, via string) ([]string, error) {
 	parts := strings.Split(alt, " ")
 	at := -1
 	for i, part := range parts {
-		if unescapedSlash(part) >= 0 {
+		if core.UnescapedSlash(part) >= 0 {
 			at = i
 		}
 	}
@@ -184,7 +184,7 @@ func altForms(expand core.FormsFunc, alt, via string) ([]string, error) {
 func flaggedParts(value string) (int, error) {
 	n := 0
 	for _, part := range strings.Split(value, " ") {
-		if unescapedSlash(part) >= 0 {
+		if core.UnescapedSlash(part) >= 0 {
 			n++
 		}
 	}
@@ -219,7 +219,7 @@ type flagged struct {
 // readFlagged splits a part with an unescaped slash.
 func readFlagged(part string) (flagged, error) {
 	var f flagged
-	cut := unescapedSlash(part)
+	cut := core.UnescapedSlash(part)
 
 	// A word boundary on either side stays outside the alternation.
 	if strings.HasPrefix(part, `\b`) {
@@ -252,7 +252,7 @@ func alternation(words []string) string {
 func affixToken(expand core.FormsFunc, token string) (string, error) {
 	parts := strings.Split(token, " ")
 	for i, part := range parts {
-		if unescapedSlash(part) < 0 {
+		if core.UnescapedSlash(part) < 0 {
 			continue
 		}
 		f, err := readFlagged(part)
@@ -275,15 +275,4 @@ func formWords(forms []spell.Form) []string {
 		words = appendNew(words, f.Word)
 	}
 	return words
-}
-
-// unescapedSlash returns the index of the last `/` in s not preceded by a
-// backslash, or -1.
-func unescapedSlash(s string) int {
-	for i := len(s) - 1; i >= 0; i-- {
-		if s[i] == '/' && (i == 0 || s[i-1] != '\\') {
-			return i
-		}
-	}
-	return -1
 }

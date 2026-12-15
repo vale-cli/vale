@@ -364,6 +364,8 @@ func (c *Config) SearchPaths() []string {
 type Vocabulary struct {
 	Accepted []string
 	Rejected []string
+	// NoSuggest holds the accepted terms never offered as a suggestion.
+	NoSuggest []string
 }
 
 // ViewFor returns the View that applies to a file and the section it came

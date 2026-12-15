@@ -213,6 +213,46 @@ cases:
           "error": ""
       }
 
+  - name: fix-spelling-nosuggest
+    about: "A vocab.yml term marked `nosuggest` is accepted but never offered
+      as a spelling suggestion."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Vocab = Proj
+
+        [*.md]
+        BasedOnStyles = Vale
+      styles/config/vocabularies/Proj/vocab.yml: |
+        accept:
+          - kubeadm: {nosuggest: true}
+      alert.json: |
+        {
+          "Action": {"Name": "suggest", "Params": ["spellings"]},
+          "Span": [5, 11],
+          "Check": "Vale.Spelling",
+          "Description": "",
+          "Link": "",
+          "Message": "Did you really mean 'kubadm'?",
+          "Severity": "error",
+          "Match": "kubadm",
+          "Line": 1
+        }
+    args: fix alert.json
+    exit: 0
+    want: |
+      {
+          "suggestions": [
+              "aubade",
+              "kurbash",
+              "subadar",
+              "Cuba",
+              "Cuba's"
+          ],
+          "error": ""
+      }
+
   - name: json-terms-suggestions
     about: "A Terms alert offers the vocabulary's spelling as a fix when it
       is plain text, so an editor can apply it. A term written as a pattern

@@ -398,3 +398,27 @@ func TestSuggestForPrefersVocabulary(t *testing.T) {
 		}
 	}
 }
+
+// A `nosuggest` term is accepted but never suggested.
+func TestSuggestForSkipsNoSuggest(t *testing.T) {
+	bare, sp := managerWithStyles(t, map[string]string{
+		"T/Spelling.yml": "extends: spelling\nmessage: \"'%s'?\"\nlevel: error\n",
+	})
+	mgr, err := NewManager(bare.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = mgr.AddRuleFromFile("T.Spelling", filepath.Join(sp, "T", "Spelling.yml")); err != nil {
+		t.Fatal(err)
+	}
+	rule := mgr.Rules()["T.Spelling"].(Spelling)
+
+	mgr.Config.AcceptedTokens = []string{"kubeadm"}
+	mgr.Config.Vocabularies["Proj"] = &core.Vocabulary{
+		Accepted: []string{"kubeadm"}, NoSuggest: []string{"kubeadm"}}
+	for _, w := range rule.SuggestFor("kubadm", mgr.Config) {
+		if w == "kubeadm" {
+			t.Errorf("SuggestFor offered a nosuggest term")
+		}
+	}
+}

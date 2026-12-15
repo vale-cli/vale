@@ -26,14 +26,14 @@ type vocabEntry struct {
 	line int
 }
 
-// vocabOptions change how an entry's term is matched.
+// vocabOptions change how an entry's term is matched and used.
 type vocabOptions struct {
-	Flags      string `yaml:"flags"`
-	Ignorecase bool   `yaml:"ignorecase"`
-	Regex      bool   `yaml:"regex"`
+	Ignorecase bool `yaml:"ignorecase"`
+	Regex      bool `yaml:"regex"`
+	NoSuggest  bool `yaml:"nosuggest"`
 }
 
-var vocabKeys = []string{"flags", "ignorecase", "regex"}
+var vocabKeys = []string{"ignorecase", "regex", "nosuggest"}
 
 func (e *vocabEntry) UnmarshalYAML(node *yaml.Node) error {
 	e.line = node.Line
@@ -139,9 +139,13 @@ func readVocabYAML(path string, vocab *Vocabulary, cfg *Config) error {
 		return NewE201FromPosition(err.Error(), path, yamlErrorLine(err))
 	}
 
-	expand, err := AffixExpander(cfg, file.Affix)
-	if err != nil {
-		return NewE201FromTarget(err.Error(), file.Affix, path)
+	// A slash names flags only in a file that sets `affix`.
+	var expand ExpandFunc
+	if file.Affix != "" {
+		expand, err = AffixExpander(cfg, file.Affix)
+		if err != nil {
+			return NewE201FromTarget(err.Error(), file.Affix, path)
+		}
 	}
 
 	for _, list := range []struct {
@@ -149,18 +153,26 @@ func readVocabYAML(path string, vocab *Vocabulary, cfg *Config) error {
 		into    *[]string
 	}{{file.Accept, &vocab.Accepted}, {file.Reject, &vocab.Rejected}} {
 		for _, e := range list.entries {
+			if e.opts.NoSuggest && list.into == &vocab.Rejected {
+				return NewE201FromPosition(fmt.Sprintf(
+					"'%s': 'nosuggest' is for accepted terms", e.term), path, e.line)
+			}
 			patterns, perr := e.patterns(expand)
 			if perr != nil {
 				return NewE201FromPosition(perr.Error(), path, e.line)
 			}
 			*list.into = append(*list.into, patterns...)
+			if e.opts.NoSuggest {
+				vocab.NoSuggest = append(vocab.NoSuggest, patterns...)
+			}
 		}
 	}
 	return nil
 }
 
 // patterns returns what an entry contributes, as the patterns a `.txt`
-// vocabulary line would.
+// vocabulary line would. With no expand, the file sets no `affix`, and a
+// slash is text.
 func (e *vocabEntry) patterns(expand ExpandFunc) ([]string, error) {
 	term := strings.TrimSpace(e.term)
 	if term == "" {
@@ -168,24 +180,24 @@ func (e *vocabEntry) patterns(expand ExpandFunc) ([]string, error) {
 	}
 
 	var out []string
-	switch {
-	case e.opts.Regex && e.opts.Flags != "":
-		return nil, fmt.Errorf("'%s' can't have both 'regex' and 'flags'", term)
-	case e.opts.Regex:
+	if e.opts.Regex {
 		if _, err := rx.Compile(term); err != nil {
 			return nil, fmt.Errorf("'%s' isn't a valid pattern: %w", term, err)
 		}
 		out = []string{term}
-	case e.opts.Flags != "":
-		words, err := expand(term, e.opts.Flags)
+	} else if expand == nil {
+		out = []string{literalPattern(term)}
+	} else if cut := UnescapedSlash(term); cut >= 0 {
+		// `word/FLAGS`, as in a `.dic` file; `\/` is a literal slash.
+		words, err := expand(strings.ReplaceAll(term[:cut], `\/`, "/"), term[cut+1:])
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("'%s': %w; write a literal slash as '\\/'", term, err)
 		}
 		for _, w := range words {
 			out = append(out, literalPattern(w))
 		}
-	default:
-		out = []string{literalPattern(term)}
+	} else {
+		out = []string{literalPattern(strings.ReplaceAll(term, `\/`, "/"))}
 	}
 
 	if e.opts.Ignorecase {
@@ -194,6 +206,17 @@ func (e *vocabEntry) patterns(expand ExpandFunc) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// UnescapedSlash returns the index of the last `/` in s not preceded by a
+// backslash, or -1.
+func UnescapedSlash(s string) int {
+	for i := len(s) - 1; i >= 0; i-- {
+		if s[i] == '/' && (i == 0 || s[i-1] != '\\') {
+			return i
+		}
+	}
+	return -1
 }
 
 // RelToWD returns path relative to the working directory when it's inside
