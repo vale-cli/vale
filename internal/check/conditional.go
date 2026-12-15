@@ -270,6 +270,7 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			if erra != nil {
 				return alerts, erra
 			}
+			anchor(&a, blk)
 			alerts = append(alerts, a)
 		}
 	}
@@ -296,6 +297,7 @@ func (c Conditional) flagAntecedents(blk nlp.Block, cfg *core.Config) ([]core.Al
 		if erra != nil {
 			return alerts, erra
 		}
+		anchor(&a, blk)
 		alerts = append(alerts, a)
 	}
 	return alerts, nil

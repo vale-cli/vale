@@ -1765,3 +1765,41 @@ cases:
     exit: 2
     contains: |
       styles/T/Twice.yml:5:E201:mapping key "very" already defined at line 4
+
+  - name: negated-scope-reads-prose
+    about: "a rule scoped only by what it leaves out, `~heading`, read no
+      prose to Vale, which then skipped a Markdown page's prose when the
+      only other rule read the page as written"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        T.Cond = YES
+        T.Raw = YES
+      styles/T/Cond.yml: |
+        extends: conditional
+        message: "cond '%s'"
+        level: suggestion
+        scope: ~heading
+        first: '\b([A-Z]{3,5})\b'
+        second: '\b[A-Z][a-z]+ \(([A-Z]{3,5})\)'
+      styles/T/Raw.yml: |
+        extends: script
+        message: "never"
+        level: suggestion
+        scope: raw
+        script: |
+          // blocks
+          matches := []
+      t.md: |
+        # T
+
+        | A | B |
+        |---|---|
+        | x | Use SMTP here. |
+    args: --output=line t.md
+    exit: 0
+    want: |
+      t.md:5:11:T.Cond:cond 'SMTP'

@@ -244,15 +244,25 @@ func (s Scope) Matches(blk nlp.Block) bool {
 	// `a.` as a whole heading (#1150).
 	fragment := strings.HasPrefix(blk.Scope, "sentence.")
 
-	// What a block as written holds is read only by a rule that asks for
-	// it beside `raw`: `code` alone is the code a reader sees, not this.
-	span := strings.HasPrefix(blk.Scope, RawSpan)
+	// A block of one kind, built because some rule asked for it, is read
+	// only by a rule that names that kind: what a page writes, beside `raw`,
+	// or an inline element such as `code` or `link`. `~heading` is every
+	// block of prose but a heading, not the code and links inside them.
+	kind, _, _ := strings.Cut(blk.Scope, ".")
+	switch {
+	case strings.HasPrefix(blk.Scope, RawSpan):
+		kind = RawSpan
+	case strings.HasPrefix(blk.Scope, RawBlock):
+		kind = RawBlock
+	case !inlineScopes[kind]:
+		kind = ""
+	}
 
 	for _, sel := range s.Selectors {
 		if fragment && !asksForSentence(sel) {
 			continue
 		}
-		if span && !slices.ContainsFunc(sel, func(part Selector) bool { return !part.Negated && part.Has(RawSpan) }) {
+		if kind != "" && !slices.ContainsFunc(sel, func(part Selector) bool { return !part.Negated && part.Has(kind) }) {
 			continue
 		}
 		if s.partMatches(candidate, parent, sel) {

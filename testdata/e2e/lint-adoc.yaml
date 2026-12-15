@@ -103,3 +103,44 @@ cases:
     exit: 0
     want: |
       test.adoc:1:2:Test.Caption:'Valid' in a caption.
+
+  - name: negated-scope-beside-page-blocks
+    about: "a script reading `blocks` has the page's blocks built as
+      written, and a `~heading` rule read each of those too: a table cell
+      was reported twice, once at line 0"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.adoc]
+        T.Cond = YES
+        T.Raw = YES
+      styles/T/Cond.yml: |
+        extends: conditional
+        message: "cond '%s'"
+        level: suggestion
+        scope: ~heading
+        first: '\b([A-Z]{3,5})\b'
+        second: '\b[A-Z][a-z]+ \(([A-Z]{3,5})\)'
+      styles/T/Raw.yml: |
+        extends: script
+        message: "never"
+        level: suggestion
+        scope: raw
+        script: |
+          // blocks
+          matches := []
+      t.adoc: |
+        = T
+
+        |===
+        | A | B
+
+        | x
+        | Use SMTP here.
+        |===
+    args: --output=line t.adoc
+    exit: 0
+    want: |
+      t.adoc:7:7:T.Cond:cond 'SMTP'

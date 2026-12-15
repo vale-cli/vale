@@ -191,11 +191,17 @@ func readsProse(s string) bool {
 	if narrowsRaw(s) {
 		return false
 	}
+	positive := false
 	for _, part := range splitOutside(s, '&') {
 		// A selection is of the converted page: `doc(h1)`, `~doc(pre)`.
 		if strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(part), "~"), "doc(") {
 			return true
 		}
+		positive = positive || !strings.HasPrefix(strings.TrimSpace(part), "~")
+	}
+	// `~heading` is every block of prose but a heading.
+	if !positive {
+		return true
 	}
 	for _, base := range scopeBases(s) {
 		if base != "raw" && base != "meta" {

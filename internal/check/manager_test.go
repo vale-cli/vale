@@ -118,14 +118,16 @@ func TestRuleForAlert(t *testing.T) {
 // prose; narrowed to `raw`, it reads the file as written.
 func TestReadsProse(t *testing.T) {
 	cases := map[string]bool{
-		"doc(h1)":            true,
-		"~doc(pre)":          true,
-		"text & doc(h2 + p)": true,
-		"heading":            true,
-		"raw":                false,
-		"raw & doc(h1)":      false,
-		"raw & ~doc(pre)":    false,
-		"meta":               false,
+		"doc(h1)":             true,
+		"~doc(pre)":           true,
+		"text & doc(h2 + p)":  true,
+		"heading":             true,
+		"~heading":            true,
+		"~blockquote & ~code": true,
+		"raw":                 false,
+		"raw & doc(h1)":       false,
+		"raw & ~doc(pre)":     false,
+		"meta":                false,
 	}
 	for scope, want := range cases {
 		if got := readsProse(scope); got != want {

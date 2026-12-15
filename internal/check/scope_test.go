@@ -101,6 +101,17 @@ func TestScopeMatches(t *testing.T) {
 		{[]string{"~blockquote & ~heading"}, "text.heading.h2.md", false},
 		{[]string{"~blockquote & ~heading"}, "text.blockquote.md", false},
 
+		// A block as the page writes it is built for the rules that ask for
+		// it beside `raw`; a negated scope doesn't, so it reads the block
+		// once, as a reader sees it.
+		{[]string{"~heading"}, "rawblock.adoc", false},
+		{[]string{"~heading"}, "rawspan.code.md", false},
+		{[]string{"~heading"}, "code.md", false},
+		{[]string{"~heading"}, "link.md", false},
+		{[]string{"~blockquote & ~heading"}, "strong.md", false},
+		{[]string{"code"}, "code.md", true},
+		{[]string{"link & ~heading"}, "link.md", true},
+
 		// Several scopes are a union.
 		{[]string{"heading", "list"}, "text.list.md", true},
 		{[]string{"heading", "list"}, "text.blockquote.md", false},
