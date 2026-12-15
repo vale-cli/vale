@@ -136,7 +136,6 @@ func TestConditionalSectionVocab(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 // A `(` inside a character class or behind an escape is not a group. Reading
