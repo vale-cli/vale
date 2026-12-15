@@ -216,9 +216,13 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 	// line that closes it.
 	frontMatterStart, frontMatterEnd := 1, 0
 	if len(f.Lines) > 0 {
-		if mark := strings.TrimSpace(f.Lines[0]); mark == "---" || mark == "+++" {
+		if closer, ok := frontMatterClosers[strings.TrimSpace(f.Lines[0])]; ok {
 			for n := 2; n <= len(f.Lines) && owned[n] == nil; n++ {
-				if strings.TrimSpace(f.Lines[n-1]) == mark {
+				line := strings.TrimRight(f.Lines[n-1], " \t\r\n")
+				if closer != "}" {
+					line = strings.TrimSpace(line)
+				}
+				if line == closer {
 					frontMatterEnd = n
 					break
 				}
@@ -854,6 +858,13 @@ var headerForms = map[string]*regexp.Regexp{
 	".rst":  regexp.MustCompile(`^:[\w -]+:`),
 	".org":  regexp.MustCompile(`(?i)^#\+\w+:`),
 	".typ":  regexp.MustCompile(`^#(?:set|show|import|let)\b`),
+}
+
+// frontMatterClosers is the line that closes front matter, by the line that
+// opens it. A bare JSON object closes with a brace at the start of a line.
+var frontMatterClosers = map[string]string{
+	"---": "---", "---yaml": "---", "---toml": "---", "---json": "---",
+	"+++": "+++", ";;;": ";;;", "{": "}",
 }
 
 // headerLines is where a page's front matter is written, other than

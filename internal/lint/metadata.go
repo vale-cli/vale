@@ -28,7 +28,7 @@ func (l *Linter) lintMetadata(f *core.File) error {
 	}
 
 	ignored := check.NewScope(l.Manager.Config.IgnoredScopes)
-	if !strings.HasPrefix(strings.TrimSpace(fm), "+++") {
+	if open := strings.TrimSpace(fm); !strings.HasPrefix(open, "+++") && !strings.HasPrefix(open, "---toml") {
 		return l.lintFrontMatterValues(f, fm, ignored)
 	}
 

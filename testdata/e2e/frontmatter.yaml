@@ -109,3 +109,71 @@ cases:
     exit: 0
     want: |
       test.md:2:9:Vale.Spelling:Did you really mean 'Contactar'?
+
+  - name: every-form
+    about: "Each documented form is front matter: its fields are read and
+      the block is not. `---yaml` and `---json` stopped the run, and
+      `---toml`, `;;;` and a bare object were also read as a paragraph."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = T
+      styles/T/Key.yml: |
+        extends: existence
+        message: "'%s'"
+        scope: text
+        tokens:
+          - title
+          - Contactar
+      a.md: |
+        ---yaml
+        title: Contactar
+        ---
+
+        Body.
+      b.md: |
+        ---toml
+        title = "Contactar"
+        ---
+
+        Body.
+      c.md: |
+        ---json
+        {
+          "title": "Contactar"
+        }
+        ---
+
+        Body.
+      d.md: |
+        ;;;
+        {
+          "title": "Contactar"
+        }
+        ;;;
+
+        Body.
+      e.md: |
+        {
+          "title": "Contactar"
+        }
+
+        Body.
+      f.adoc: |
+        {
+          "title": "Contactar"
+        }
+
+        Body.
+    args: --output=line --no-exit a.md b.md c.md d.md e.md f.adoc
+    exit: 0
+    want: |
+      a.md:2:8:T.Key:'Contactar'
+      b.md:2:10:T.Key:'Contactar'
+      c.md:3:13:T.Key:'Contactar'
+      d.md:3:13:T.Key:'Contactar'
+      e.md:2:13:T.Key:'Contactar'
+      f.adoc:2:13:T.Key:'Contactar'

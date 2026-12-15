@@ -17,8 +17,27 @@ import (
 // orgExample is how Org marks text the converter must leave alone.
 var orgExample = "\n#+BEGIN_EXAMPLE\n$1\n#+END_EXAMPLE\n"
 
+// reFrontMatter is front matter in each form Vale reads: fenced by `---`
+// (also `---yaml`, `---toml` or `---json`), `+++` or `;;;`, or a bare JSON
+// object followed by an empty line.
 var reFrontMatter = regexp.MustCompile(
-	`^(?s)(?:---|\+\+\+)[ \t]*\n(.+?)\n(?:---|\+\+\+)`)
+	`^(?s)(?:(?:---(?:yaml|toml|json)?|\+\+\+|;;;)[ \t]*\n(.+?)\n(?:---|\+\+\+|;;;)|(\{[ \t]*\n.+?\n\})[ \t]*(?:\n[ \t]*\n|\n?\z))`)
+
+// fenceFrontMatter puts a page's front matter in block, the format's code
+// block, so it isn't read as prose.
+func fenceFrontMatter(content, block string) string {
+	m := reFrontMatter.FindStringSubmatchIndex(content)
+	if m == nil {
+		return content
+	}
+	// A bare object keeps its braces and the empty line after it.
+	group, end := 1, m[1]
+	if m[2] < 0 {
+		group, end = 2, m[5]
+	}
+	inner := content[m[2*group]:m[2*group+1]]
+	return strings.ReplaceAll(block, "$1", inner) + content[end:]
+}
 
 var heading = regexp.MustCompile(`^h\d$`)
 
@@ -151,7 +170,7 @@ func applyBlockPatterns(c *core.Config, exts extensionConfig, content string) (s
 	}
 
 	// TODO: Should we assume this?
-	s := reFrontMatter.ReplaceAllString(content, block)
+	s := fenceFrontMatter(content, block)
 
 	for syntax, regexes := range c.BlockIgnores {
 		if exts.match(c, syntax) {

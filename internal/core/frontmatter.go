@@ -14,7 +14,7 @@ func FrontMatterValues(fm string, srcLines []string) ([]ScopedValues, error) {
 	// The delimiter lines are blanked, not cut, so lines keep their numbers.
 	lines := strings.Split(fm, "\n")
 	for i, line := range lines {
-		if t := strings.TrimSpace(line); t == "---" || t == ";;;" {
+		if t := strings.TrimSpace(line); t == "---" || t == ";;;" || t == "---yaml" || t == "---json" {
 			lines[i] = ""
 		}
 	}
