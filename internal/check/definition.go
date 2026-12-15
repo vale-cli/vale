@@ -30,6 +30,9 @@ func cloneRule(generic baseCheck) baseCheck {
 // project's, compiled once per set of vocabularies.
 type sectionVocab struct {
 	exceptRe, phraseRe *rx.Regexp
+	// spellRe is the terms as spelling reads the project's: whole words, in
+	// any case.
+	spellRe *rx.Regexp
 }
 
 // vocabFor returns the terms f's sections accept, or nil.
@@ -39,25 +42,54 @@ func vocabFor(cfg *core.Config, f *core.File) *sectionVocab {
 	}
 	key := "vocab\x00" + strings.Join(f.Vocab, "\x00")
 	v := cfg.Cached(key, func() any {
-		var terms []string
-		for _, name := range f.Vocab {
-			if vocab := cfg.Vocabularies[name]; vocab != nil {
-				terms = append(terms, vocab.Accepted...)
-			}
-		}
+		terms := sectionTerms(cfg, f)
 		re, err := updateExceptions(cfg, nil, terms, true)
 		if err != nil {
 			re = nil
 		}
-		return &sectionVocab{exceptRe: re, phraseRe: buildPhraseRe(nil, terms, true)}
+		sv := &sectionVocab{exceptRe: re, phraseRe: buildPhraseRe(nil, terms, true)}
+		if words := spellingTerms(terms); len(words) > 0 {
+			sv.spellRe, _ = rx.CompileList(ignoreCase+strings.Join(words, "|"), len(words))
+		}
+		return sv
 	})
 	return v.(*sectionVocab) //nolint:errcheck // only *sectionVocab is stored
+}
+
+// sectionTerms are the terms the vocabularies f's sections name accept.
+func sectionTerms(cfg *core.Config, f *core.File) []string {
+	var terms []string
+	for _, name := range f.Vocab {
+		if vocab := cfg.Vocabularies[name]; vocab != nil {
+			terms = append(terms, vocab.Accepted...)
+		}
+	}
+	return terms
 }
 
 // accepts reports whether the sections accept word, or the phrase it sits
 // in at loc in txt.
 func (v *sectionVocab) accepts(word, txt string, loc []int) bool {
 	return v != nil && (isMatch(v.exceptRe, word) || withinPhrase(v.phraseRe, txt, loc))
+}
+
+// spells is accepts as spelling reads a vocabulary: a term in any case.
+func (v *sectionVocab) spells(word, txt string, loc []int) bool {
+	return v != nil && (isMatch(v.spellRe, word) || withinPhrase(v.phraseRe, txt, loc))
+}
+
+// spellingTerms are vocabulary terms as spelling exceptions: each a whole
+// word, never part of a longer one.
+func spellingTerms(terms []string) []string {
+	out := make([]string, 0, len(terms))
+	for _, term := range terms {
+		term = termPattern(term)
+		if !strings.HasPrefix(term, "\b") && !strings.HasSuffix(term, "\b") {
+			term = `\b` + term + `\b`
+		}
+		out = append(out, term)
+	}
+	return out
 }
 
 // wrapSpace is the whitespace a vocabulary term holds between its words.

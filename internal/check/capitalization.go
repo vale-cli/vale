@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jdkato/prose/v3/strcase"
 
@@ -71,33 +72,8 @@ func NewCapitalization(cfg *core.Config, generic baseCheck, path string) (Capita
 		rule.Exceptions = append(rule.Exceptions, cfg.AcceptedTokens...)
 	}
 
-	if rule.Match == "$title" {
-		var tc *strcase.TitleConverter
-		if rule.Style == "Chicago" {
-			tc = strcase.NewTitleConverter(
-				strcase.ChicagoStyle,
-				strcase.UsingVocab(rule.Exceptions),
-				strcase.UsingPrefix(rule.Prefix),
-			)
-		} else {
-			tc = strcase.NewTitleConverter(
-				strcase.APStyle,
-				strcase.UsingVocab(rule.Exceptions),
-				strcase.UsingPrefix(rule.Prefix),
-			)
-		}
-		rule.Check = func(s string, re *rx.Regexp) (string, bool) {
-			return title(s, re, tc, rule.Threshold)
-		}
-	} else if rule.Match == "$sentence" {
-		sc := strcase.NewSentenceConverter(
-			strcase.UsingVocab(rule.Exceptions),
-			strcase.UsingPrefix(rule.Prefix),
-			strcase.UsingIndicator(wasIndicator(rule.Indicators)),
-		)
-		rule.Check = func(s string, re *rx.Regexp) (string, bool) {
-			return sentence(s, re, sc, rule.Threshold)
-		}
+	if check := rule.caseCheck(rule.Exceptions); check != nil {
+		rule.Check = check
 	} else if f, ok := varToFunc[rule.Match]; ok {
 		rule.Check = f
 	} else {
@@ -113,11 +89,78 @@ func NewCapitalization(cfg *core.Config, generic baseCheck, path string) (Capita
 	return rule, nil
 }
 
+// caseCheck is the check for `$title` or `$sentence` with exceptions as
+// its vocabulary, or nil for any other match.
+func (c Capitalization) caseCheck(exceptions []string) func(string, *rx.Regexp) (string, bool) {
+	switch c.Match {
+	case "$title":
+		style := strcase.APStyle
+		if c.Style == "Chicago" {
+			style = strcase.ChicagoStyle
+		}
+		tc := strcase.NewTitleConverter(
+			style,
+			strcase.UsingVocab(exceptions),
+			strcase.UsingPrefix(c.Prefix),
+		)
+		return func(s string, re *rx.Regexp) (string, bool) {
+			return title(s, re, tc, c.Threshold)
+		}
+	case "$sentence":
+		sc := strcase.NewSentenceConverter(
+			strcase.UsingVocab(exceptions),
+			strcase.UsingPrefix(c.Prefix),
+			strcase.UsingIndicator(wasIndicator(c.Indicators)),
+		)
+		return func(s string, re *rx.Regexp) (string, bool) {
+			return sentence(s, re, sc, c.Threshold)
+		}
+	}
+	return nil
+}
+
+// capVocab is a capitalization rule's exceptions with a file's section
+// vocabularies added, built once per rule and set of vocabularies.
+type capVocab struct {
+	exceptions []string
+	exceptRe   *rx.Regexp
+	check      func(string, *rx.Regexp) (string, bool)
+}
+
+// forSections returns the rule's exceptions with the terms f's sections
+// accept, or nil when there are none to add.
+func (c Capitalization) forSections(cfg *core.Config, f *core.File) *capVocab {
+	if !c.Vocab || f == nil || cfg == nil || len(f.Vocab) == 0 {
+		return nil
+	}
+	key := "capitalization\x00" + c.Name + "\x00" + strings.Join(f.Vocab, "\x00")
+	v := cfg.Cached(key, func() any {
+		extra := sectionTerms(cfg, f)
+		if len(extra) == 0 {
+			return (*capVocab)(nil)
+		}
+		exceptions := append(append([]string{}, c.Exceptions...), extra...)
+		re, err := updateExceptions(cfg, append([]string{}, exceptions...), nil, false)
+		if err != nil {
+			return (*capVocab)(nil)
+		}
+		check := c.caseCheck(exceptions)
+		if check == nil {
+			check = c.Check
+		}
+		return &capVocab{exceptions: exceptions, exceptRe: re, check: check}
+	})
+	return v.(*capVocab) //nolint:errcheck // only *capVocab is stored
+}
+
 // Run checks the capitalization style of the provided text.
 func (c Capitalization) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert, error) {
 	alerts := []core.Alert{}
 
-	check := c.Check
+	check, exceptions, exceptRe := c.Check, c.Exceptions, c.exceptRe
+	if cv := c.forSections(cfg, f); cv != nil {
+		check, exceptions, exceptRe = cv.check, cv.exceptions, cv.exceptRe
+	}
 	if f != nil && !nlp.IsEnglish(f.NLP.Lang) {
 		switch c.Match {
 		case "$title":
@@ -132,7 +175,7 @@ func (c Capitalization) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]co
 			// and they join the exceptions for this heading.
 			if nouns, err := nounsIn(blk.Text, &f.NLP); err == nil && len(nouns) > 0 {
 				sc := strcase.NewSentenceConverter(
-					strcase.UsingVocab(append(append([]string{}, c.Exceptions...), nouns...)),
+					strcase.UsingVocab(append(append([]string{}, exceptions...), nouns...)),
 					strcase.UsingPrefix(c.Prefix),
 					strcase.UsingIndicator(wasIndicator(c.Indicators)),
 				)
@@ -149,7 +192,7 @@ func (c Capitalization) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]co
 		}
 	}
 
-	expected, matched := check(blk.Text, c.exceptRe)
+	expected, matched := check(blk.Text, exceptRe)
 	if !matched {
 		action := c.Fields().Action
 		if action.Name == "replace" && len(action.Params) == 0 {

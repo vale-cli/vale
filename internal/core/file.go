@@ -281,8 +281,13 @@ func buildFile(path, ext, format string, fbytes []byte, lookup bool, config *Con
 				if !StringInSlice(name, vocab) {
 					vocab = append(vocab, name)
 				}
-				checks["Vale."+name+".Terms"] = true
-				checks["Vale."+name+".Avoid"] = true
+				// The section's own setting for one of these rules wins,
+				// wherever it is written in the section.
+				for _, rule := range []string{"Vale." + name + ".Terms", "Vale." + name + ".Avoid"} {
+					if _, set := config.SChecks[sec][rule]; !set {
+						checks[rule] = true
+					}
+				}
 			}
 		}
 	}

@@ -91,18 +91,9 @@ func addExceptions(s *Spelling, generic baseCheck, cfg *core.Config) error {
 		delete(generic, "ignore")
 	}
 
-	for _, term := range cfg.AcceptedTokens {
-		// NOTE: This is used to ensure that we are excluding whole words
-		// rather than substrings.
-		//
-		// The assumption is that, for spell checking, we don't want to
-		// flag words that are part of a larger word.
-		term = termPattern(term)
-		if !strings.HasPrefix(term, "\b") && !strings.HasSuffix(term, "\b") {
-			term = `\b` + term + `\b`
-		}
-		s.Exceptions = append(s.Exceptions, term)
-	}
+	// Whole words, never part of a longer one: for spell checking, a word
+	// inside a larger word is still checked.
+	s.Exceptions = append(s.Exceptions, spellingTerms(cfg.AcceptedTokens)...)
 	if len(s.Exceptions) > 0 {
 		re, err := rx.CompileList(ignoreCase+strings.Join(s.Exceptions, "|"), len(s.Exceptions))
 		if err != nil {
@@ -264,7 +255,7 @@ OUTER:
 			}
 		}
 
-		if s.gs.Spell(word) || isMatch(s.exceptRe, word) || vocab.accepts(word, checkTxt, []int{offsets[i], offsets[i] + len(found)}) {
+		if s.gs.Spell(word) || isMatch(s.exceptRe, word) || vocab.spells(word, checkTxt, []int{offsets[i], offsets[i] + len(found)}) {
 			continue
 		}
 
@@ -277,7 +268,7 @@ OUTER:
 			// and only its parts are.
 			if parts := splitIdentifier(found); len(parts) != 1 || parts[0].text != found {
 				for _, part := range parts {
-					if s.checkPart(part.text) || vocab.accepts(part.text, "", nil) {
+					if s.checkPart(part.text) || vocab.spells(part.text, "", nil) {
 						continue
 					}
 					a := s.alert(part.text, offset+part.at, len(part.text))

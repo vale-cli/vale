@@ -811,11 +811,93 @@ cases:
     exit: 1
     want: |
       api/page.md:1:44:Vale.API.Terms:Use 'Quxelate' instead of 'quxelate'.
-      api/page.md:1:44:Vale.Spelling:Did you really mean 'quxelate'?
       api/page.md:1:56:Vale.API.Avoid:Avoid using 'k8s'.
       docs/page.md:1:5:Vale.Spelling:Did you really mean 'kubeadm'?
       docs/page.md:1:30:Vale.Spelling:Did you really mean 'Quxelate'?
       docs/page.md:1:44:Vale.Spelling:Did you really mean 'quxelate'?
+
+  - name: vocab-per-section-capitalization
+    about: "a section's vocabulary is an exception to a capitalization rule,
+      in sentence and title case, as the top level's is"
+    files:
+      _vale: |
+        StylesPath = styles
+
+        [*.md]
+        BasedOnStyles = T
+
+        [api/*.md]
+        Vocab = API
+      styles/config/vocabularies/API/accept.txt: |
+        Zorblax
+        macOS
+      styles/T/Sentence.yml: |
+        extends: capitalization
+        message: "sentence '%s'"
+        level: warning
+        scope: heading.h1
+        match: $sentence
+      styles/T/Title.yml: |
+        extends: capitalization
+        message: "title '%s'"
+        level: warning
+        scope: heading.h2
+        match: $title
+      api/page.md: &cap |
+        # Using Zorblax tools
+
+        ## Install It on macOS
+      docs/page.md: *cap
+    args: --output=line api/page.md docs/page.md
+    exit: 0
+    want: |
+      docs/page.md:1:3:T.Sentence:sentence 'Using Zorblax tools'
+      docs/page.md:3:4:T.Title:title 'Install It on macOS'
+
+  - name: vocab-per-section-spelling-case
+    about: "spelling accepts a section's term in any case, as it does the
+      top level's, and leaves the case to the vocabulary's Terms rule; a
+      section's term was case-sensitive, so a miscased one drew two alerts"
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = Vale
+        Vocab = API
+      styles/config/vocabularies/API/accept.txt: |
+        Zorblax
+      page.md: |
+        Use zorblax.
+    args: --output=line page.md
+    exit: 1
+    want: |
+      page.md:1:5:Vale.API.Terms:Use 'Zorblax' instead of 'zorblax'.
+
+  - name: vocab-per-section-rule-off
+    about: "a section that names a vocabulary can switch its Terms and Avoid
+      rules off; the section's Vocab turned them back on"
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.API.Terms = NO
+        Vocab = API
+        Vale.API.Avoid = NO
+      styles/config/vocabularies/API/accept.txt: |
+        Zorblax
+      styles/config/vocabularies/API/reject.txt: |
+        Badterm
+      page.md: |
+        Use zorblax, not Badterm.
+    args: --output=line page.md
+    exit: 1
+    want: |
+      page.md:1:18:Vale.Spelling:Did you really mean 'Badterm'?
 
   - name: vocab-per-section-conditional
     about: a section's Vocab is an exception to a conditional rule, as it is
@@ -951,7 +1033,6 @@ cases:
     exit: 1
     want: |
       page.md:1:29:Vale.Pkg.Terms:Use 'Zorbblat' instead of 'zorbblat'.
-      page.md:1:29:Vale.Spelling:Did you really mean 'zorbblat'?
       page.md:1:42:Vale.Terms:Use 'Quxelate' instead of 'quxelate'.
 
   - name: vocab-from-a-package
@@ -978,7 +1059,6 @@ cases:
     args: page.md
     exit: 1
     want: |
-      page.md:1:29:Vale.Spelling:Did you really mean 'zorbblat'?
       page.md:1:42:Vale.Terms:Use 'Quxelate' instead of 'quxelate'.
 
   - name: vocab-none
