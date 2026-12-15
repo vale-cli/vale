@@ -30,6 +30,21 @@ cases:
     absent:
       - Synced grammar-python
 
+  - name: sync-implied-by-package
+    about: "a package's own sections imply grammars too: the same sync that
+      installs a package with a section for Go files gets the Go grammar"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        Packages = Base
+      Base/.vale.ini: |
+        [*.go]
+        BasedOnStyles = Vale
+    args: sync --plain-progress
+    exit: 0
+    contains: |
+      Synced grammar-go: for [*.go]
+
   - name: sync-named
     about: "`Grammars` names the grammars to install; the rest are left alone"
     files:

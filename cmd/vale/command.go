@@ -257,7 +257,16 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	}
 
 	// The models for the languages the configuration names, after the
-	// packages: a package may be what names a language.
+	// packages: a package may be what names a language, or a section that
+	// implies a grammar, so read the configuration again with them in it.
+	// Reading sets the flags' Path, so read with a copy.
+	if len(pkgs) > 0 {
+		again := *flags
+		if cfg, err = core.ReadPipeline(&again, true); err != nil {
+			return err
+		}
+	}
+
 	synced := func(name, detail string) {
 		switch {
 		case bar != nil:
