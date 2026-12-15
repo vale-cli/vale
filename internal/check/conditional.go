@@ -132,6 +132,10 @@ func viewDefinesScope(cfg *core.Config, name string) bool {
 func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert, error) {
 	alerts := []core.Alert{}
 
+	// The vocabularies a file's sections name are exceptions too, read the
+	// same way existence reads them.
+	vocab := vocabFor(cfg, f)
+
 	txt := blk.Text
 
 	// Every alert this rule raises, on either branch below, comes from a match
@@ -162,7 +166,7 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 				return alerts, nil
 			}
 		}
-		return c.flagAntecedents(blk, cfg)
+		return c.flagAntecedents(blk, cfg, vocab)
 	}
 
 	if c.In != "" {
@@ -210,7 +214,8 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			if c.Ignorecase && as != "" {
 				continue
 			}
-			if !defined[s] && !isMatch(c.exceptRe, s) && !withinPhrase(c.phraseRe, txt, loc) {
+			if !defined[s] && !isMatch(c.exceptRe, s) && !withinPhrase(c.phraseRe, txt, loc) &&
+				!vocab.accepts(s, txt, loc) {
 				def := c.Definition
 				if len(def.Action.Params) == 1 && def.Action.Params[0] == "$defined" {
 					// The fix is the value as the other scope has it, when
@@ -263,7 +268,8 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 			return alerts, err
 		}
 
-		if !core.StringInSlice(s, f.Sequences) && !isMatch(c.exceptRe, s) && !withinPhrase(c.phraseRe, txt, loc) {
+		if !core.StringInSlice(s, f.Sequences) && !isMatch(c.exceptRe, s) && !withinPhrase(c.phraseRe, txt, loc) &&
+			!vocab.accepts(s, txt, loc) {
 			// If we've found one (e.g., "WHO") and we haven't marked it as
 			// being defined previously, send an Alert.
 			a, erra := makeAlert(c.Definition, loc, blk, cfg)
@@ -280,8 +286,8 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 
 // flagAntecedents reports every `First` match as a violation (used by the
 // presence check when `Second` is absent), honoring the rule's exceptions and
-// accepted phrases.
-func (c Conditional) flagAntecedents(blk nlp.Block, cfg *core.Config) ([]core.Alert, error) {
+// accepted phrases, and the file's section vocabularies.
+func (c Conditional) flagAntecedents(blk nlp.Block, cfg *core.Config, vocab *sectionVocab) ([]core.Alert, error) {
 	alerts := []core.Alert{}
 	txt := blk.Text
 	for _, loc := range c.patterns[1].FindAllStringIndex(txt, -1) {
@@ -289,7 +295,7 @@ func (c Conditional) flagAntecedents(blk nlp.Block, cfg *core.Config) ([]core.Al
 		if err != nil {
 			return alerts, err
 		}
-		if isMatch(c.exceptRe, s) || withinPhrase(c.phraseRe, txt, loc) {
+		if isMatch(c.exceptRe, s) || withinPhrase(c.phraseRe, txt, loc) || vocab.accepts(s, txt, loc) {
 			continue
 		}
 

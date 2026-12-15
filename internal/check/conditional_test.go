@@ -101,6 +101,44 @@ func TestConditionalSameBlock(t *testing.T) {
 	}
 }
 
+// A vocabulary a section names is an exception to a conditional rule, as it
+// is to an existence rule, on every branch: the definition check, the
+// presence check, and `in`. Only a top-level vocabulary used to count.
+func TestConditionalSectionVocab(t *testing.T) {
+	cfg, err := core.NewConfig(&core.CLIFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Views["COMMIT_EDITMSG"] = &core.View{Scopes: []core.Scope{{Name: "subject"}, {Name: "trailer"}}}
+	cfg.Vocabularies["Tech"] = &core.Vocabulary{Accepted: []string{"SLA"}}
+
+	rules := map[string]baseCheck{
+		"definition": {"first": `\b([A-Z]{2,5})\b`, "second": `\(([A-Z]{2,5})\)`},
+		"presence":   {"first": `\b[A-Z]{2,5}\b`, "second": "Glossary:"},
+		"in":         {"scope": "subject", "first": `\b([A-Z]{2,5})\b`, "second": `\(([A-Z]{2,5})\)`, "in": "trailer"},
+	}
+	for name, def := range rules {
+		t.Run(name, func(t *testing.T) {
+			rule := makeConditional(t, cfg, def)
+			blk := nlp.NewBlock("", "The SLA held.", "text.subject")
+			for _, c := range []struct {
+				vocab []string
+				want  int
+			}{{nil, 1}, {[]string{"Tech"}, 0}} {
+				f := &core.File{Vocab: c.vocab, Scoped: map[string][]string{"trailer": {"none"}}}
+				alerts, rerr := rule.Run(blk, f, cfg)
+				if rerr != nil {
+					t.Fatal(rerr)
+				}
+				if len(alerts) != c.want {
+					t.Errorf("vocab %v: got %d alerts, want %d", c.vocab, len(alerts), c.want)
+				}
+			}
+		})
+	}
+
+}
+
 // A `(` inside a character class or behind an escape is not a group. Reading
 // one as a group turned a presence check into a definition check, and a
 // `second` written as `^\w+(?:\([^()]*\))?!:` never matched.
