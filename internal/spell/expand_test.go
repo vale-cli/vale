@@ -85,3 +85,27 @@ func TestExpandEntry(t *testing.T) {
 		t.Fatal("an unknown flag should be an error")
 	}
 }
+
+func TestExpandFormsVia(t *testing.T) {
+	forms, err := ExpandForms("utilize", "DG")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := map[string]string{}
+	for _, f := range forms {
+		flags[f.Word] = f.Flags()
+	}
+	want := map[string]string{"utilize": "", "utilized": "\x00D", "utilizing": "\x00G"}
+	for w, v := range want {
+		if flags[w] != v {
+			t.Errorf("%s: flags %q, want %q", w, flags[w], v)
+		}
+	}
+
+	// Two rules of one flag tag their forms apart.
+	tried, _ := ExpandForms("try", "D")
+	used, _ := ExpandForms("use", "D")
+	if tried[1].Via == used[1].Via || tried[1].Flags() != used[1].Flags() {
+		t.Errorf("tried %q, used %q: want different rules of one flag", tried[1].Via, used[1].Via)
+	}
+}

@@ -42,6 +42,10 @@ type entryForm struct {
 	// open is the affix type of a CIRCUMFIX rule still waiting for its
 	// partner of the other type.
 	open *affixType
+
+	// via names the flags applied to build the form, in order; it is set
+	// only by an expander with tag set.
+	via string
 }
 
 // virtual reports whether f is only a step toward another form.
@@ -275,6 +279,7 @@ type expander struct {
 	a       *dictConfig
 	allowed map[string]struct{}
 	key     func(string) string
+	tag     bool
 }
 
 func (a *dictConfig) expander(allowed map[string]struct{}, key func(string) string) expander {
@@ -304,38 +309,44 @@ func (e expander) emit(f entryForm, depth int) []entryForm {
 	return append(out, e.affixed(f, f.cont, depth)...)
 }
 
+// keyedAffix is an affix with the flag that names it.
+type keyedAffix struct {
+	affix
+	key string
+}
+
 // affixed builds the forms the affixes named by keys make from base.
 func (e expander) affixed(base entryForm, keys []string, depth int) []entryForm {
 	var out []entryForm
-	prefixes := make([]affix, 0, 5)
-	suffixes := make([]affix, 0, 5)
+	prefixes := make([]keyedAffix, 0, 5)
+	suffixes := make([]keyedAffix, 0, 5)
 	for _, key := range keys {
 		af, ok := e.a.AffixMap[key]
 		if !ok {
 			continue
 		}
 		if !af.CrossProduct {
-			out = e.emitAll(e.derive(af, base), out, depth)
+			out = e.emitAll(e.derive(af, key, base), out, depth)
 			continue
 		}
 		if af.Type == Prefix {
-			prefixes = append(prefixes, af)
+			prefixes = append(prefixes, keyedAffix{af, key})
 		} else {
-			suffixes = append(suffixes, af)
+			suffixes = append(suffixes, keyedAffix{af, key})
 		}
 	}
 
 	for _, suf := range suffixes {
-		out = e.emitAll(e.derive(suf, base), out, depth)
+		out = e.emitAll(e.derive(suf.affix, suf.key, base), out, depth)
 	}
 	for _, pre := range prefixes {
-		prefixed := e.derive(pre, base)
+		prefixed := e.derive(pre.affix, pre.key, base)
 		out = e.emitAll(prefixed, out, depth)
 
 		// now do cross product
 		for _, suf := range suffixes {
 			for _, pw := range prefixed {
-				out = e.emitAll(e.derive(suf, pw), out, depth)
+				out = e.emitAll(e.derive(suf.affix, suf.key, pw), out, depth)
 			}
 		}
 	}
@@ -353,8 +364,9 @@ func (e expander) emitAll(forms []entryForm, out []entryForm, depth int) []entry
 	return out
 }
 
-// derive applies the affix's rules to base, one form per rule that matches.
-func (e expander) derive(af affix, base entryForm) []entryForm {
+// derive applies the affix's rules, named by flag, to base, one form per
+// rule that matches.
+func (e expander) derive(af affix, flag string, base entryForm) []entryForm {
 	a := e.a
 	var out []entryForm
 	for i := range af.Rules {
@@ -363,6 +375,9 @@ func (e expander) derive(af affix, base entryForm) []entryForm {
 		r := &af.Rules[i]
 		f := base
 		f.cont = nil
+		if e.tag {
+			f.via = base.via + "\x00" + flag + "\x01" + strconv.Itoa(i)
+		}
 		if r.Cont != "" {
 			f.cont = a.parseFlags(r.Cont)
 			f.Flags = union(base.Flags, f.cont)

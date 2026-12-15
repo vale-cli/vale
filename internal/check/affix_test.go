@@ -27,7 +27,7 @@ func TestAffixToken(t *testing.T) {
 		`\bdogfood/DGS\b`:            `\b(?:dogfood|dogfooded|dogfooding|dogfoods)\b`,
 	}
 	for token, want := range cases {
-		got, err := affixToken(spell.Expand, token)
+		got, err := affixToken(spell.ExpandForms, token)
 		if err != nil {
 			t.Fatalf("affixToken(%q): %v", token, err)
 		}
@@ -47,7 +47,7 @@ func TestAffixTokenErrors(t *testing.T) {
 		"and/or":        "isn't an affix flag",
 		"[Ll]everage/S": "must be plain text",
 	} {
-		_, err := affixToken(spell.Expand, token)
+		_, err := affixToken(spell.ExpandForms, token)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("affixToken(%q) = %v, want an error containing %q", token, err, want)
 		}
@@ -68,4 +68,52 @@ func normalizeForms(s string) string {
 		sort.Strings(forms)
 		return "(?:" + strings.Join(forms, "|") + ")"
 	})
+}
+
+func TestSwapForms(t *testing.T) {
+	cases := []struct {
+		key, value string
+		want       map[string]string
+	}{
+		{"utilize/DGS", "use/DGS", map[string]string{
+			"(?:utilize)":  "use",
+			"(?:utilized)": "used", "(?:utilizing)": "using", "(?:utilizes)": "uses",
+		}},
+		// A rule of the flags that doesn't apply falls back to any of them.
+		{"try/D", "test/D", map[string]string{"(?:try)": "test", "(?:tried)": "tested"}},
+		// A flag the value lacks gives the value's word.
+		{"utilize/DS", "use/D|apply", map[string]string{
+			"(?:utilize)": "use|apply", "(?:utilized)": "used|apply", "(?:utilizes)": "use|apply",
+		}},
+		{`go and\/or`, `use and\/or`, map[string]string{`go and\/or`: "use and/or"}},
+	}
+	for _, tc := range cases {
+		got := map[string]string{}
+		if err := swapForms(spell.ExpandForms, tc.key, tc.value, got); err != nil {
+			t.Fatalf("swapForms(%q, %q): %v", tc.key, tc.value, err)
+		}
+		if len(got) != len(tc.want) {
+			t.Errorf("swapForms(%q, %q) = %v, want %v", tc.key, tc.value, got, tc.want)
+			continue
+		}
+		for k, v := range tc.want {
+			if got[k] != v {
+				t.Errorf("swapForms(%q, %q)[%q] = %q, want %q", tc.key, tc.value, k, got[k], v)
+			}
+		}
+	}
+}
+
+func TestSwapFormsErrors(t *testing.T) {
+	for _, tc := range []struct{ key, value, want string }{
+		{"utilize", "use/D", "needs a word with them too"},
+		{"jump/D ship/S", "leave/D", "more than one word"},
+		{"utilize/D", "use/D it/S", "more than one word"},
+		{"utilize/D", "and/or", "isn't an affix flag"},
+	} {
+		err := swapForms(spell.ExpandForms, tc.key, tc.value, map[string]string{})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("swapForms(%q, %q) = %v, want an error containing %q", tc.key, tc.value, err, tc.want)
+		}
+	}
 }

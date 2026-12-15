@@ -55,6 +55,10 @@ func NewExistence(cfg *core.Config, generic baseCheck, path string) (Existence, 
 	if err != nil {
 		return rule, err
 	}
+	rule.Exceptions, err = affixTokens(cfg, rule.Affix, rule.Exceptions, path)
+	if err != nil {
+		return rule, err
+	}
 
 	// `Vocab` is a list of accepted *words*, so it only makes sense to treat
 	// it as a set of exceptions for word-based rules. For `nonword` rules --

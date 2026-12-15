@@ -101,6 +101,22 @@ func AffixExpander(cfg *Config, name string) (ExpandFunc, error) {
 	return nil, fmt.Errorf("'%s.aff' not found in %s or $DICPATH", name, DictDir)
 }
 
+// FormsFunc returns the forms a word's affix flags name, with the flags
+// behind each.
+type FormsFunc func(word, flags string) ([]spell.Form, error)
+
+// AffixForms is AffixExpander's FormsFunc.
+func AffixForms(cfg *Config, name string) (FormsFunc, error) {
+	if aff := findAffix(cfg, name); aff != "" {
+		return func(word, flags string) ([]spell.Form, error) {
+			return spell.ExpandFormsWith(cfg.FS, aff, word, flags)
+		}, nil
+	} else if name == "" || name == BuiltinAffix {
+		return spell.ExpandForms, nil
+	}
+	return nil, fmt.Errorf("'%s.aff' not found in %s or $DICPATH", name, DictDir)
+}
+
 // readVocabYAML adds the entries of the YAML vocabulary at path to vocab.
 func readVocabYAML(path string, vocab *Vocabulary, cfg *Config) error {
 	fsys := system.Default

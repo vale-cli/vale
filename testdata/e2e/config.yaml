@@ -1723,7 +1723,7 @@ cases:
   - name: rule-affix-flags
     about: "#1091 -- a rule that sets `affix` reads each `word/FLAGS` word of
       a token or swap key, alone or in a phrase, as every form its flags
-      name; an escaped slash is text, and the swap value is used as written"
+      name; an escaped slash is text, and a swap value without flags is used as written"
     files:
       _vale: |
         StylesPath = styles
@@ -1810,6 +1810,87 @@ cases:
     exit: 2
     want: |
       styles/T/Rule.yml:5:E201:'and/or': 'o' isn't an affix flag in the default dictionary; write a literal slash as '\/'
+
+  - name: rule-affix-paired-swap
+    about: "#1091 -- a swap value with flags suggests, for each form of the
+      key, the value's form built by the same rule of the same flags, else by
+      any rule of them; a flagged exception excepts every form"
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = T
+      styles/config/dictionaries/de.aff: |
+        SET UTF-8
+        SFX E Y 3
+        SFX E 0 e .
+        SFX E 0 en .
+        SFX E 0 er .
+        SFX V Y 2
+        SFX V 0 t .
+        SFX V 0 en .
+      styles/T/Utilize.yml: |
+        extends: substitution
+        message: "Use %s instead of '%s'."
+        affix: en_US-web
+        action:
+          name: replace
+        swap:
+          utilize/DGS: use/DGS
+          try/DGS: test/DGS
+          leverage/DG: use/DG|employ/DG
+      styles/T/Benutzen.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        affix: de
+        ignorecase: true
+        swap:
+          benutz/V: verwend/V
+      styles/T/Gut.yml: |
+        extends: existence
+        message: "Avoid '%s'."
+        affix: de
+        tokens:
+          - gut\w*
+        exceptions:
+          - gut/E
+      page.md: |
+        We utilized it, tried it, and are utilizing and leveraging it.
+        Wir benutzen das. Benutzt es. Eine gute Arbeit, guter Stil, gutes Ding.
+    args: page.md
+    exit: 0
+    want: |
+      page.md:1:4:T.Utilize:Use 'used' instead of 'utilized'.
+      page.md:1:17:T.Utilize:Use 'tested' instead of 'tried'.
+      page.md:1:35:T.Utilize:Use 'using' instead of 'utilizing'.
+      page.md:1:49:T.Utilize:Use 'using' or 'employing' instead of 'leveraging'.
+      page.md:2:5:T.Benutzen:Use 'verwenden' instead of 'benutzen'.
+      page.md:2:19:T.Benutzen:Use 'verwendt' instead of 'Benutzt'.
+      page.md:2:61:T.Gut:Avoid 'gutes'.
+
+  - name: rule-affix-unpaired-swap
+    about: a swap value with flags needs a key with one flagged word to pair
+      its forms with
+    files:
+      _vale: |
+        StylesPath = styles
+
+        [*]
+        BasedOnStyles = T
+      styles/T/Rule.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        affix: en_US-web
+        swap:
+          utilize: use/DGS
+      page.md: |
+        Text.
+    args: --no-color page.md
+    exit: 2
+    want: |
+      styles/T/Rule.yml:5:E201:'use/DGS' has affix flags, so 'utilize' needs a word with them too
 
   - name: builtin-rule-params
     about: "a scalar setting reaches the built-in rules as it does one loaded
