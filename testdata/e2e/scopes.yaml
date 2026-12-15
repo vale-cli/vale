@@ -2390,6 +2390,36 @@ cases:
       test.md:17:11:M.Name:Use 'GitHub' instead of 'github'.
       test.md:25:11:M.Name:Use 'GitHub' instead of 'github'.
 
+  - name: raw-beside-vale-still-reads-prose
+    about: "Vale's own rules read the prose: beside a style whose every rule
+      reads the page as written, Vale.Spelling, Vale.Repetition and the
+      vocabulary's Vale.Terms still report."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Vocab = P
+
+        [*.md]
+        BasedOnStyles = Vale, M
+      styles/config/vocabularies/P/accept.txt: |
+        GitHub
+      styles/M/Fence.yml: |
+        extends: existence
+        message: "Drop '%s'."
+        level: warning
+        scope: 'raw & doc(pre)'
+        tokens:
+          - zzz
+      test.md: "# Title\n\nA smal page on github that says the the same.\n\n```sh\nzzz\n```\n"
+    args: --output=line test.md
+    exit: 1
+    want: |
+      test.md:3:3:Vale.Spelling:Did you really mean 'smal'?
+      test.md:3:16:Vale.Terms:Use 'GitHub' instead of 'github'.
+      test.md:3:33:Vale.Repetition:'the' is repeated!
+      test.md:6:1:M.Fence:Drop 'zzz'.
+
   - name: raw-leaves-out-addresses-and-labels
     about: "`raw` beside nothing but what it leaves out reads the page's
       blocks too: `raw & ~url` matched nothing. `~label` leaves out the

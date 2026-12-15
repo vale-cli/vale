@@ -103,6 +103,7 @@ func NewManager(config *core.Config) (*Manager, error) {
 func (mgr *Manager) AddRule(name string, rule Rule) error {
 	if _, found := mgr.rules[name]; !found {
 		mgr.rules[name] = rule
+		mgr.noteProse(name, rule)
 		return nil
 	}
 	return fmt.Errorf("the rule '%s' has already been added", name)
@@ -209,6 +210,19 @@ func readsProse(s string) bool {
 		}
 	}
 	return false
+}
+
+// noteProse records the rule in ProseRules if any of its scopes, or the
+// lack of one, reads a file's prose. Every way a rule is added calls it.
+func (mgr *Manager) noteProse(name string, rule Rule) {
+	scopes := rule.Fields().Scope
+	reads := len(scopes) == 0
+	for _, s := range scopes {
+		reads = reads || readsProse(s)
+	}
+	if reads && !core.StringInSlice(name, mgr.proseRules) {
+		mgr.proseRules = append(mgr.proseRules, name)
+	}
 }
 
 // RulesForScope names the rules whose scope asks for `scope` blocks.
@@ -551,13 +565,8 @@ func scopeBases(s string) []string {
 
 // registerCheck records a compiled rule and what it implies for the run.
 func (mgr *Manager) registerCheck(chkName string, rule Rule, taggedPOS bool) error {
-	if len(rule.Fields().Scope) == 0 {
-		mgr.proseRules = append(mgr.proseRules, chkName)
-	}
+	mgr.noteProse(chkName, rule)
 	for _, s := range rule.Fields().Scope {
-		if readsProse(s) && !core.StringInSlice(chkName, mgr.proseRules) {
-			mgr.proseRules = append(mgr.proseRules, chkName)
-		}
 		for _, base := range scopeBases(s) {
 			mgr.scopes[base] = struct{}{}
 			if !core.StringInSlice(chkName, mgr.scopeRules[base]) {
@@ -671,6 +680,7 @@ func (mgr *Manager) loadDefaultRules() error {
 			return err
 		}
 		mgr.rules["Vale."+name] = rule
+		mgr.noteProse("Vale."+name, rule)
 	}
 
 	// TODO: where should this go?
@@ -765,6 +775,7 @@ func (mgr *Manager) addTerms(name string, terms []string) {
 		rule = sub
 	}
 	mgr.rules[name] = rule
+	mgr.noteProse(name, rule)
 }
 
 // addAvoid adds an Avoid rule, which reports a rejected term, from the
@@ -784,6 +795,7 @@ func (mgr *Manager) addAvoid(name string, terms []string) {
 	}
 	rule, _ := buildRule(mgr.Config, avoid)
 	mgr.rules[name] = rule
+	mgr.noteProse(name, rule)
 }
 
 func (mgr *Manager) hasStyle(name string) bool {
