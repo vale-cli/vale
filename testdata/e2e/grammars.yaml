@@ -85,6 +85,48 @@ cases:
       main.go:3:4:Vale.Spelling:Did you really mean 'Thsi'?
       main.go:3:23:Vale.Spelling:Did you really mean 'mispelling'?
 
+  - name: not-installed-mapped
+    about: "#1253 -- a file whose comments are mapped to markup is read by
+      its delimiters too, and each comment linted as that markup: nothing
+      was reported in them"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [formats]
+        rs = md
+
+        [*]
+        BasedOnStyles = T
+      styles/T/Simply.yml: |
+        extends: existence
+        message: "Drop '%s'."
+        level: warning
+        ignorecase: true
+        tokens:
+          - simply
+          - lint
+      lib.rs: |
+        /// Simply call `lint`.
+        /// Then simply **wait**.
+        pub fn lint() {} // simply a note
+
+        /* A block that simply
+           spans lines. */
+    env:
+      VALE_GRAMMARS_PATH: ""
+    args: --output=line lib.rs
+    sync: true
+    exit: 0
+    contains: |
+      lib.rs:1:5:T.Simply:Drop 'Simply'.
+      lib.rs:2:10:T.Simply:Drop 'simply'.
+      lib.rs:3:21:T.Simply:Drop 'simply'.
+      lib.rs:5:17:T.Simply:Drop 'simply'.
+    absent:
+      - "Drop 'lint'"
+
   - name: not-installed-warns
     about: the same run names the grammar and the key that installs it
     files:

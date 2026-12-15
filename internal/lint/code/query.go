@@ -68,114 +68,117 @@ func (qe *QueryEngine) run(meta, format string, q *tsw.Query, source []byte) []C
 			// else -- `comment`, `docstring` -- carries its delimiters.
 			prose := name == "prose"
 
-			rText := c.Node.Content(source)
-			row := int(c.Node.StartPoint().Row)
-			offset := int(c.Node.StartPoint().Column)
-
-			// The Lua grammar's comment tokens swallow the whitespace --
-			// newlines included -- that precedes them; shift the node past
-			// it so Line and Offset point at the delimiter.
-			trimmed := strings.TrimLeft(rText, " \t\n")
-			if cut := len(rText) - len(trimmed); cut > 0 {
-				pre := rText[:cut]
-				if n := strings.Count(pre, "\n"); n > 0 {
-					row += n
-					offset = cut - (strings.LastIndexByte(pre, '\n') + 1)
-				} else {
-					offset += cut
-				}
-				rText = trimmed
-			}
-
-			// opener is what stripDelims takes off the front: the first
-			// line's Text begins that far into its Source.
-			cText, opener := rText, 0
-			if !prose {
-				cText = qe.stripDelims(rText)
-				opener = qe.openerLen(rText)
-			}
-
-			// One entry per line of Text: how far into the matching Source
-			// line that line begins. An alert's column is meaningful in Text;
-			// putting it back in Source means adding this, and nothing else.
-			strip := []int{opener}
-
-			scope := "text.comment" + meta + ".line"
-			// A trailing newline is part of some grammars' tokens; only a
-			// newline between content makes a comment a block.
-			if strings.Count(strings.TrimRight(cText, "\n"), "\n") > 0 {
-				scope = "text.comment" + meta + ".block"
-
-				// Blank the per-line decoration before measuring indentation,
-				// so ` * text` is dedented as three spaces rather than read as
-				// a Markdown list item. Blanking keeps the width, so nothing
-				// has moved yet; the dedent below takes it off and records how
-				// much.
-				if !prose {
-					cText = qe.blankPrefixes(cText)
-				}
-
-				// Dedent like Python's inspect.cleandoc: the first line sits on
-				// (or just after) the opening delimiter, so its leading
-				// whitespace is incidental and is trimmed fully; the remaining
-				// lines are dedented only by the indentation common to them.
-				// This removes a comment's base indentation while preserving
-				// relative indentation, which is significant for markup such as
-				// RST literal blocks and Markdown indented code. See #1028.
-				lines := strings.Split(cText, "\n")
-				common := commonIndent(lines[1:], qe.cutset)
-
-				buf := bytes.Buffer{}
-				strip = make([]int, len(lines))
-				for i, line := range lines {
-					var out string
-					if i == 0 {
-						out = strings.TrimLeft(line, qe.cutset)
-					} else {
-						out = stripIndent(line, common, qe.cutset)
-					}
-
-					// What came off this line, so an alert reported against it
-					// can be put back exactly. Re-deriving this downstream from
-					// the source line is what makes a non-whitespace cutset
-					// report the wrong column.
-					strip[i] = len(line) - len(out)
-					if i == 0 {
-						strip[i] += opener
-					}
-
-					buf.WriteString(out)
-					buf.WriteString("\n")
-				}
-
-				cText = buf.String()
-			}
-
 			doc := ""
 			if qe.lang.DocName != nil {
 				doc = qe.lang.DocName(c.Node, source)
 			}
-
-			// Code before the comment on its line makes it trailing.
-			start := int(c.Node.StartByte()) + len(c.Node.Content(source)) - len(rText)
-			lineStart := bytes.LastIndexByte(source[:start], '\n') + 1
-			trailing := strings.TrimSpace(string(source[lineStart:start])) != ""
-
-			comments = append(comments, Comment{
-				Trailing: trailing,
-				Line:     row + 1,
-				Offset:   offset,
-				Scope:    scope,
-				Text:     cText,
-				Source:   rText,
-				Strip:    strip,
-				Format:   format,
-				Doc:      doc,
-			})
+			point := c.Node.StartPoint()
+			comments = append(comments, qe.comment(source, c.Node.Content(source),
+				int(c.Node.StartByte()), int(point.Row), int(point.Column), meta, format, doc, prose))
 		}
 	}
 
 	return comments
+}
+
+// comment builds a Comment from a capture as written: rText begins at byte
+// start of source, on row and column offset, both 0-based.
+func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset int, meta, format, doc string, prose bool) Comment {
+	// The Lua grammar's comment tokens swallow the whitespace --
+	// newlines included -- that precedes them; shift the node past
+	// it so Line and Offset point at the delimiter.
+	trimmed := strings.TrimLeft(rText, " \t\n")
+	if cut := len(rText) - len(trimmed); cut > 0 {
+		pre := rText[:cut]
+		if n := strings.Count(pre, "\n"); n > 0 {
+			row += n
+			offset = cut - (strings.LastIndexByte(pre, '\n') + 1)
+		} else {
+			offset += cut
+		}
+		rText = trimmed
+		start += cut
+	}
+
+	// opener is what stripDelims takes off the front: the first
+	// line's Text begins that far into its Source.
+	cText, opener := rText, 0
+	if !prose {
+		cText = qe.stripDelims(rText)
+		opener = qe.openerLen(rText)
+	}
+
+	// One entry per line of Text: how far into the matching Source
+	// line that line begins. An alert's column is meaningful in Text;
+	// putting it back in Source means adding this, and nothing else.
+	strip := []int{opener}
+
+	scope := "text.comment" + meta + ".line"
+	// A trailing newline is part of some grammars' tokens; only a
+	// newline between content makes a comment a block.
+	if strings.Count(strings.TrimRight(cText, "\n"), "\n") > 0 {
+		scope = "text.comment" + meta + ".block"
+
+		// Blank the per-line decoration before measuring indentation,
+		// so ` * text` is dedented as three spaces rather than read as
+		// a Markdown list item. Blanking keeps the width, so nothing
+		// has moved yet; the dedent below takes it off and records how
+		// much.
+		if !prose {
+			cText = qe.blankPrefixes(cText)
+		}
+
+		// Dedent like Python's inspect.cleandoc: the first line sits on
+		// (or just after) the opening delimiter, so its leading
+		// whitespace is incidental and is trimmed fully; the remaining
+		// lines are dedented only by the indentation common to them.
+		// This removes a comment's base indentation while preserving
+		// relative indentation, which is significant for markup such as
+		// RST literal blocks and Markdown indented code. See #1028.
+		lines := strings.Split(cText, "\n")
+		common := commonIndent(lines[1:], qe.cutset)
+
+		buf := bytes.Buffer{}
+		strip = make([]int, len(lines))
+		for i, line := range lines {
+			var out string
+			if i == 0 {
+				out = strings.TrimLeft(line, qe.cutset)
+			} else {
+				out = stripIndent(line, common, qe.cutset)
+			}
+
+			// What came off this line, so an alert reported against it
+			// can be put back exactly. Re-deriving this downstream from
+			// the source line is what makes a non-whitespace cutset
+			// report the wrong column.
+			strip[i] = len(line) - len(out)
+			if i == 0 {
+				strip[i] += opener
+			}
+
+			buf.WriteString(out)
+			buf.WriteString("\n")
+		}
+
+		cText = buf.String()
+	}
+
+	// Code before the comment on its line makes it trailing.
+	lineStart := bytes.LastIndexByte(source[:start], '\n') + 1
+	trailing := strings.TrimSpace(string(source[lineStart:start])) != ""
+
+	return Comment{
+		Trailing: trailing,
+		Line:     row + 1,
+		Offset:   offset,
+		Scope:    scope,
+		Text:     cText,
+		Source:   rText,
+		Strip:    strip,
+		Format:   format,
+		Doc:      doc,
+	}
 }
 
 // stripDelims takes a comment's delimiters off its edges: the marker or

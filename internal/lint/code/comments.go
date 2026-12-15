@@ -197,6 +197,12 @@ func GetComments(source []byte, lang *Language) ([]Comment, error) {
 		})
 	}
 
+	return finish(comments, lang), nil
+}
+
+// finish merges line comments and drops those no reader wrote, as found by
+// a grammar or by delimiters alike.
+func finish(comments []Comment, lang *Language) []Comment {
 	joined := coalesce(dropDirectives(dropShebang(comments), lang))
 	for i, c := range joined {
 		if lang.Doc != nil {
@@ -206,8 +212,7 @@ func GetComments(source []byte, lang *Language) ([]Comment, error) {
 			joined[i].Masks = append(joined[i].Masks, m)
 		}
 	}
-
-	return joined, nil
+	return joined
 }
 
 // dropDirectives removes the comments addressed to a tool rather than a
