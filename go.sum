@@ -147,8 +147,8 @@ github.com/tomwright/dasel/v2 v2.8.1 h1:mo5SlL0V2d3a0uPsD9Rrndn0cHWpbNDheB4+Fm++
 github.com/tomwright/dasel/v2 v2.8.1/go.mod h1:6bNDNAnmGEtGpuIvksuQwiNcAgQ87pmzndynsqTNglc=
 github.com/tomwright/dasel/v3 v3.11.2 h1:rrvsZv0w4M7sEJ4inuORr7AD7KPG6CbgL3fHHpAcvNE=
 github.com/tomwright/dasel/v3 v3.11.2/go.mod h1:NMZl2F0lmpBnSsBg1rYUqGwwiLsB8SIWuqTVnT6wpfg=
-github.com/vale-cli/tengo/v2 v2.17.1-0.20261212194828-d97e784202b2 h1:PTJU+0vxeexpNFWtUR76MEALoam2qJZjggc5b28aVqs=
-github.com/vale-cli/tengo/v2 v2.17.1-0.20261212194828-d97e784202b2/go.mod h1:41GKXO5zPbXdfpNT/YRJPwNdF5NV7HlbqhoeMKksJFw=
+github.com/vale-cli/tengo/v2 v2.17.1-0.20261216214009-2a5c66beafd6 h1:apmMO4u5TXAPUp/DCNoOEPxJFkrRImEgIcXaK4WA0JY=
+github.com/vale-cli/tengo/v2 v2.17.1-0.20261216214009-2a5c66beafd6/go.mod h1:41GKXO5zPbXdfpNT/YRJPwNdF5NV7HlbqhoeMKksJFw=
 github.com/xo/terminfo v0.0.0-20210125001918-ca9a967f8778/go.mod h1:2MuV+tbUrU1zIOPMxZ5EncGwgmMJsa+9ucAQZXxsObs=
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e h1:JVG44RsyaB9T2KIHavMF/ppJZNG9ZpyihvCd0w101no=
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e/go.mod h1:RbqR21r5mrJuqunuUZ/Dhy/avygyECGrLceyNeo4LiM=

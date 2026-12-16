@@ -76,3 +76,14 @@ func TestScriptShape(t *testing.T) {
 		t.Errorf("an ordinary script: %v", err)
 	}
 }
+
+// An array doubled until it is past the limit is the script's error.
+func TestScriptArraysAreHeldToALimit(t *testing.T) {
+	p, err := compileProgram([]byte("a := [0]\nfor i := 0; i < 26; i++ { a = a + a }\nmatches := []\n"), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.run(5*time.Second, nil); err == nil || !strings.Contains(err.Error(), "array size limit") {
+		t.Fatalf("got %v, want the array refused", err)
+	}
+}

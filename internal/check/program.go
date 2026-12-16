@@ -539,12 +539,17 @@ func scriptShape(src []byte) error {
 // searchLimit is how long one search by the text module may take.
 var searchLimit = rx.MatchLimit
 
-// A script's strings are held to maxScriptString bytes each.
-const maxScriptString = 64 << 20
+// A script's strings are held to maxScriptString bytes each, and its
+// arrays to maxScriptArray items.
+const (
+	maxScriptString = 64 << 20
+	maxScriptArray  = 8 << 20
+)
 
 func init() { //nolint:gochecknoinits // the limits are the library's globals
 	tengo.MaxStringLen = maxScriptString
 	tengo.MaxBytesLen = maxScriptString
+	tengo.MaxArrayLen = maxScriptArray
 }
 
 // compiledPatterns is each pattern a script has given the text module, up

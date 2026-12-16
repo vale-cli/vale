@@ -28,7 +28,7 @@ require (
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tomwright/dasel/v2 v2.8.1
 	github.com/tomwright/dasel/v3 v3.11.2
-	github.com/vale-cli/tengo/v2 v2.17.1-0.20261212194828-d97e784202b2
+	github.com/vale-cli/tengo/v2 v2.17.1-0.20261216214009-2a5c66beafd6
 	github.com/yuin/goldmark v1.8.6
 	golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8
 	golang.org/x/net v0.62.0
