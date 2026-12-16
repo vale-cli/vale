@@ -69,6 +69,7 @@ func ParseNotebook(f *File) ([]Cell, error) {
 	}
 	doc := root.Content[0]
 	srcLines := strings.Split(f.Content, "\n")
+	place := &placer{lines: srcLines}
 
 	meta := mapValue(doc, "metadata")
 	lang := kernelLang(meta)
@@ -111,10 +112,10 @@ func ParseNotebook(f *File) ([]Cell, error) {
 			}
 			marks := strings.Repeat("#", max(1, min(6, int(level[0]-'0')))) + " "
 			cell.Type = "markdown"
-			cell.Value = sourceValue(source, srcLines, marks)
+			cell.Value = sourceValue(source, place, marks)
 		case "code":
 			cell.Lang = cellLang(node, lang)
-			cell.Value = sourceValue(source, srcLines, "")
+			cell.Value = sourceValue(source, place, "")
 			if magic, ok := cellMagic(cell.Value.Text); ok && (magic == "markdown" || magic == "md") {
 				// The cell is prose; the magic line is blanked, not cut,
 				// so the rest keeps its place.
@@ -122,7 +123,7 @@ func ParseNotebook(f *File) ([]Cell, error) {
 				cell.Value.Text = blankFirstLine(cell.Value.Text)
 			}
 		case "markdown", "raw":
-			cell.Value = sourceValue(source, srcLines, "")
+			cell.Value = sourceValue(source, place, "")
 		default:
 			continue
 		}
@@ -202,7 +203,7 @@ func blankFirstLine(text string) string {
 // sourceValue joins a cell's source, one string or a list of them, into one
 // value placed by each of its scalars. A prefix is text the file does not
 // hold, so the value's parts start after it.
-func sourceValue(source *yaml.Node, srcLines []string, prefix string) ScopedValue {
+func sourceValue(source *yaml.Node, place *placer, prefix string) ScopedValue {
 	var nodes []*yaml.Node
 	switch {
 	case source.Kind == yaml.ScalarNode:
@@ -220,11 +221,11 @@ func sourceValue(source *yaml.Node, srcLines []string, prefix string) ScopedValu
 		if node.Kind != yaml.ScalarNode {
 			continue
 		}
-		sp := scalarAt(node, srcLines)
+		sp := scalarAt(node, place.lines)
 		if len(sv.Parts) == 0 {
 			sv.Line, sv.Column = sp.Line, sp.Column
 		}
-		sv.Parts = append(sv.Parts, newPart(srcLines, sp, offset))
+		sv.Parts = append(sv.Parts, place.part(sp, offset))
 		text.WriteString(node.Value)
 		offset += nlp.StrLen(node.Value)
 	}

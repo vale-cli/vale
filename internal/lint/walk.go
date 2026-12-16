@@ -76,6 +76,9 @@ type walker struct {
 	// every non-inline end tag.
 	tagHistory []string
 
+	// inlineOpen counts the inline tags in tagHistory.
+	inlineOpen int
+
 	// clsHistory holds the `class` of each tag opened in the block, inline
 	// ones included after they close, so that a block can be scoped by the
 	// classes enclosing it and by those of the elements it holds. Both are
@@ -367,6 +370,7 @@ func (w *walker) reset() {
 	}
 	w.queue = []string{}
 	w.tagHistory = []string{}
+	w.inlineOpen = 0
 	w.clsHistory = []string{}
 	w.idsHistory = nil
 	w.inline = nil
@@ -393,6 +397,9 @@ func (w *walker) append(text string) {
 
 func (w *walker) addTag(tag, class, marks string) {
 	w.tagHistory = append(w.tagHistory, tag)
+	if core.StringInSlice(tag, inlineTags) {
+		w.inlineOpen++
+	}
 	w.clsHistory = append(w.clsHistory, class)
 	w.idsHistory = append(w.idsHistory, strings.Fields(marks)...)
 	w.activeTag = tag
@@ -407,6 +414,9 @@ func (w *walker) addTag(tag, class, marks string) {
 func (w *walker) popTag(tag string) {
 	if n := len(w.tagHistory); n > 0 && w.tagHistory[n-1] == tag {
 		w.tagHistory = w.tagHistory[:n-1]
+		if w.inlineOpen > 0 && core.StringInSlice(tag, inlineTags) {
+			w.inlineOpen--
+		}
 	}
 }
 

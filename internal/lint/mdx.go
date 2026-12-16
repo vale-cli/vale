@@ -824,10 +824,23 @@ func (*mdxJsxFlowParser) Trigger() []byte {
 	return []byte{'<'}
 }
 
-func (*mdxJsxFlowParser) Open(_ ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
+// mdxMaxDepth is how deep one JSX element is read inside another. Each
+// level reads the rest of its line again.
+const mdxMaxDepth = 256
+
+func (*mdxJsxFlowParser) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	line, _ := reader.PeekLine()
 	pos := pc.BlockOffset()
 	if pos < 0 || !opensJsx(line, pos) {
+		return nil, parser.NoChildren
+	}
+	depth := 0
+	for n := parent; n != nil; n = n.Parent() {
+		if _, isJsx := n.(*mdxJsxContainer); isJsx {
+			depth++
+		}
+	}
+	if depth >= mdxMaxDepth {
 		return nil, parser.NoChildren
 	}
 

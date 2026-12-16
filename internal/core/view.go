@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -306,7 +307,7 @@ func (b *View) Apply(f *File) ([]ScopedValues, error) {
 
 	resolver := newScalarResolver(scalars)
 	srcLines := strings.Split(f.Content, "\n")
-	part := func(sp scalarPos, offset int) Part { return newPart(srcLines, sp, offset) }
+	part := (&placer{lines: srcLines}).part
 
 	found := make([]ScopedValues, 0, len(b.Scopes))
 	for _, s := range b.Scopes {
@@ -399,12 +400,29 @@ type scalarPos struct {
 	Quote  byte
 }
 
-// newPart places one scalar's run of a value in the source.
-func newPart(srcLines []string, sp scalarPos, offset int) Part {
+// A placer places scalars in the source. It remembers where on a line it
+// last looked: a file written on one line has every scalar on it, and
+// counting from the line's start for each made placing them quadratic.
+type placer struct {
+	lines          []string
+	line, col, off int
+}
+
+// part places one scalar's run of a value in the source.
+func (p *placer) part(sp scalarPos, offset int) Part {
 	raw := ""
-	if sp.Line-1 < len(srcLines) {
-		if runes := []rune(srcLines[sp.Line-1]); sp.Column-1 < len(runes) {
-			raw = string(runes[sp.Column-1:])
+	if sp.Line >= 1 && sp.Line-1 < len(p.lines) && sp.Column >= 1 {
+		src := p.lines[sp.Line-1]
+		if sp.Line != p.line || sp.Column-1 < p.col {
+			p.line, p.col, p.off = sp.Line, 0, 0
+		}
+		for p.col < sp.Column-1 && p.off < len(src) {
+			_, size := utf8.DecodeRuneInString(src[p.off:])
+			p.off += size
+			p.col++
+		}
+		if p.col == sp.Column-1 {
+			raw = src[p.off:]
 		}
 	}
 	return Part{Offset: offset, Line: sp.Line, Column: sp.Column, Quote: sp.Quote, Raw: raw}
@@ -451,6 +469,7 @@ func (r *scalarResolver) locate(value string) (scalarPos, bool) {
 // node's source position directly.
 func walkYAMLScalars(n *yaml.Node, srcLines []string) []scalarPos {
 	var out []scalarPos
+	open := map[*yaml.Node]bool{}
 	var walk func(*yaml.Node)
 	walk = func(node *yaml.Node) {
 		if node == nil {
@@ -472,12 +491,22 @@ func walkYAMLScalars(n *yaml.Node, srcLines []string) []scalarPos {
 		case yaml.ScalarNode:
 			out = append(out, scalarAt(node, srcLines))
 		case yaml.AliasNode:
+			// An alias to a node it is inside has no end, and aliases
+			// of aliases stand for more scalars than can be placed.
+			if open[node.Alias] || len(out) > maxAliased {
+				return
+			}
+			open[node.Alias] = true
 			walk(node.Alias)
+			delete(open, node.Alias)
 		}
 	}
 	walk(n)
 	return out
 }
+
+// maxAliased is the most scalars read before aliases stop being followed.
+const maxAliased = 1 << 20
 
 // scalarAt records where a scalar's content starts.
 func scalarAt(node *yaml.Node, srcLines []string) scalarPos {
@@ -518,11 +547,9 @@ func foldedToLiteral(src []byte) ([]byte, error) {
 		if n.Kind == yaml.ScalarNode && n.Style&yaml.FoldedStyle != 0 {
 			hits = append(hits, indicator{line: n.Line, col: n.Column})
 		}
+		// An alias's node is in the tree, and read there.
 		for _, c := range n.Content {
 			walk(c)
-		}
-		if n.Kind == yaml.AliasNode && n.Alias != nil {
-			walk(n.Alias)
 		}
 	}
 	walk(&node)

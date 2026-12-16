@@ -36,7 +36,7 @@ func FrontMatterValues(fm string, srcLines []string) ([]ScopedValues, error) {
 		}
 		found = append(found, ScopedValues{
 			Scope:  "frontmatter." + key.Value,
-			Values: []ScopedValue{sourceValue(val, srcLines, "")},
+			Values: []ScopedValue{sourceValue(val, &placer{lines: srcLines}, "")},
 		})
 	}
 	return found, nil

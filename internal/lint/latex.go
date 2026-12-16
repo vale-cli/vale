@@ -206,6 +206,8 @@ type texConv struct {
 	cmd int
 	// brk is where the last block ended: a paragraph starts at or after it.
 	brk int
+	// pairs is braces' answer.
+	pairs []int32
 }
 
 // lines is the attribute that says a block is written from pos to last,
@@ -279,6 +281,14 @@ func (c *texConv) closePara() {
 // match returns the index of what closes the group or bracket at `at`, or
 // `end`. A bracket closes outside any group.
 func (c *texConv) match(at, end int, open, shut byte) int {
+	if open == '{' && at < end && c.src[at] == '{' {
+		switch pair := c.braces()[at]; {
+		case pair > 0:
+			return min(int(pair), end)
+		case pair < 0:
+			return end
+		}
+	}
 	depth := 0
 	for j := at; j < end; j++ {
 		switch ch := c.src[j]; {
@@ -328,6 +338,34 @@ func (c *texConv) opt(end int) (int, int, bool) {
 
 // arg reads a mandatory argument: a group, or the single token TeX takes
 // when there is none.
+// braces has, for each `{` of the source, where its `}` is, or -1 for one
+// never closed. It is read once: a group inside a group inside a group
+// would otherwise be read to its end at every level.
+func (c *texConv) braces() []int32 {
+	if c.pairs != nil {
+		return c.pairs
+	}
+	c.pairs = make([]int32, len(c.src)+1)
+	var open []int
+	for j := 0; j < len(c.src); j++ {
+		switch c.src[j] {
+		case '\\':
+			j++
+		case '{':
+			open = append(open, j)
+		case '}':
+			if n := len(open); n > 0 {
+				c.pairs[open[n-1]] = int32(j)
+				open = open[:n-1]
+			}
+		}
+	}
+	for _, j := range open {
+		c.pairs[j] = -1
+	}
+	return c.pairs
+}
+
 func (c *texConv) arg(end int) (int, int) {
 	j := c.gap(end)
 	if j >= end {

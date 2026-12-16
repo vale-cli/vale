@@ -173,7 +173,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 		isInline := core.StringInSlice(txt, inlineTags)
 		switch {
 		case tokt == html.StartTagToken && !isInline && !core.StringInSlice(txt, voidTags) &&
-			insideInline(walker.tagHistory):
+			walker.inlineOpen > 0:
 			promoted[txt]++
 			isInline = true
 		case tokt == html.EndTagToken && !isInline && promoted[txt] > 0:
@@ -946,15 +946,4 @@ func getAttribute(tok html.Token, key string) string {
 		}
 	}
 	return ""
-}
-
-// insideInline reports whether an inline element is open: one is in the
-// history until its end tag pops it.
-func insideInline(history []string) bool {
-	for _, tag := range history {
-		if core.StringInSlice(tag, inlineTags) {
-			return true
-		}
-	}
-	return false
 }

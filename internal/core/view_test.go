@@ -3,9 +3,11 @@
 package core
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFileToValuePositions(t *testing.T) {
@@ -414,5 +416,28 @@ func TestLocateBlockScalar(t *testing.T) {
 	}
 	if line, col := v.Locate(18); line != 4 || col != 12 {
 		t.Errorf("second line = (%d,%d), want (4,12)", line, col)
+	}
+}
+
+// An alias to its own node, and aliases of aliases, end: with an error or
+// without one, but not with the stack or the memory used up.
+func TestApplyAliasesEnd(t *testing.T) {
+	view := &View{Engine: "dasel", Scopes: []Scope{{Name: "a", Expr: "a"}}}
+
+	chain := "a0: &a0 [x, x]\n"
+	for i := 1; i <= 40; i++ {
+		chain += fmt.Sprintf("a%d: &a%d [*a%d, *a%d]\n", i, i, i-1, i-1)
+	}
+	for _, src := range []string{"a: &a [*a]\n", "a: &a\n  b: *a\n", chain + "a: *a40\n"} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = view.Apply(&File{RealExt: ".yml", Content: src})
+		}()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			t.Fatalf("did not end: %.20q", src)
+		}
 	}
 }
