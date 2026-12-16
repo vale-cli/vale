@@ -14,6 +14,8 @@ import (
 	"github.com/vale-cli/tengo/v2/parser"
 	"github.com/vale-cli/tengo/v2/stdlib"
 	"github.com/vale-cli/tengo/v2/token"
+
+	rx "github.com/vale-cli/vale/v3/internal/regex"
 )
 
 // program is a Tengo script compiled once and run many times: a `script`
@@ -332,6 +334,10 @@ func (p *program) run(timeout time.Duration, set map[string]tengo.Object, want .
 		err = m.vm.Run()
 	}()
 	if !timer.Stop() {
+		return nil, errProgramTimeout
+	}
+	// A search out of time is the run out of time.
+	if failed := (*rx.MatchError)(nil); errors.As(err, &failed) && failed.TimedOut() {
 		return nil, errProgramTimeout
 	}
 	if err != nil {

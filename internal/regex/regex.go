@@ -21,6 +21,7 @@
 package regex
 
 import (
+	"errors"
 	"sync"
 	"time"
 
@@ -83,12 +84,17 @@ func (re *Regexp) IsZero() bool {
 	return re == nil || re.Regexp == nil
 }
 
+// MatchLimit is how long one search may take. A pattern that backtracks
+// without end on some text gives up there, where it used to hold the run.
+const MatchLimit = 2 * time.Second
+
 // Compile parses a regular expression in RE2 compatibility mode.
 func Compile(expr string) (*Regexp, error) {
 	re, err := regexp2.Compile(expr, regexp2.RE2)
 	if err != nil {
 		return nil, err
 	}
+	re.MatchTimeout = MatchLimit
 	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}, linear: &lazyLinear{expr: expr}}, nil
 }
 
@@ -120,6 +126,7 @@ func CompileList(expr string, n int) (*Regexp, error) {
 	if err != nil {
 		return nil, err
 	}
+	re.MatchTimeout = MatchLimit
 	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}, linear: &lazyLinear{expr: expr}}, nil
 }
 
@@ -141,9 +148,23 @@ func (re *Regexp) MightMatch(lowered string) bool {
 }
 
 // A MatchError is what the wrappers here panic with when the engine fails
-// during a match, most often on a pattern too large for its backtracking
-// stack. A caller that knows which rule was running recovers it to say so.
+// during a match: a pattern too large for its backtracking stack, or one
+// out of time. A caller that knows which rule was running recovers it to
+// say so.
 type MatchError struct{ Err error }
+
+// TimedOut reports whether the match ran out of time.
+func (e *MatchError) TimedOut() bool { return errors.Is(e.Err, regexp2.ErrMatchTimeout) }
+
+// Within returns the pattern with d in place of MatchLimit.
+func (re *Regexp) Within(d time.Duration) *Regexp {
+	if re.IsZero() || d <= 0 {
+		return re
+	}
+	engine := *re.Regexp
+	engine.MatchTimeout = d
+	return &Regexp{Regexp: &engine, tests: re.tests, linear: re.linear}
+}
 
 func (e *MatchError) Error() string { return e.Err.Error() }
 

@@ -335,11 +335,11 @@ func auditRule(fs *system.MemFS, ref, src string, accept lexicon) []auditFinding
 	}
 
 	// A repeat inside an unbounded repeat can split almost-matching text
-	// exponentially many ways, and Vale sets no match timeout.
+	// exponentially many ways; the rule is then skipped on that file.
 	for _, pat := range rulePatterns(r) {
 		if nestedRepeat(pat) {
 			add("pattern",
-				"a quantified group repeats inside another unbounded repeat: on text that almost matches, regexp2 can try exponentially many ways to split it, and Vale sets no match timeout: "+truncate(pat, 60),
+				"a quantified group repeats inside another unbounded repeat: on text that almost matches, regexp2 can try exponentially many ways to split it, and the rule is skipped on a file where that takes more than two seconds: "+truncate(pat, 60),
 				"make the inner repeat unable to match what follows it, with a separator or a class that excludes it, or bound the outer repeat")
 			break // one flag per rule is enough
 		}

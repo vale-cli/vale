@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/regex/regexp2"
 )
@@ -88,4 +89,26 @@ func TestCompileListLongAlternation(t *testing.T) {
 	if ok, _ := re.MatchString("Cephx"); ok {
 		t.Error(`MatchString("Cephx") = true; want false`)
 	}
+}
+
+// A pattern that backtracks without end gives up at its limit, as an error
+// the caller can tell from any other. The lookahead keeps the linear engine
+// from ruling the subject out first.
+func TestMatchRunsOutOfTime(t *testing.T) {
+	re := MustCompile(`(?!q)(\w+\s?)+$`)
+	if re.MatchTimeout != MatchLimit {
+		t.Fatalf("a compiled pattern's limit is %v, want %v", re.MatchTimeout, MatchLimit)
+	}
+
+	defer func() {
+		failed, ok := recover().(*MatchError)
+		if !ok || !failed.TimedOut() {
+			t.Fatalf("got %v, want a match out of time", failed)
+		}
+		if strings.Contains(failed.Error(), "word") {
+			t.Fatalf("the error quotes its input: %v", failed)
+		}
+	}()
+	re.Within(20*time.Millisecond).FindAllStringIndex(strings.Repeat("word ", 40)+"!", -1)
+	t.Fatal("the match finished")
 }

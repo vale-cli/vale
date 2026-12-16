@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -420,5 +421,27 @@ func TestSuggestForSkipsNoSuggest(t *testing.T) {
 		if w == "kubeadm" {
 			t.Errorf("SuggestFor offered a nosuggest term")
 		}
+	}
+}
+
+func TestSuggestScriptRunsOutOfTime(t *testing.T) {
+	// A script that never returns is an error naming it, not a fix that
+	// never comes.
+	actionTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { actionTimeout = tengoTimeout })
+
+	stylesPath := t.TempDir()
+	scriptName := "Loop.tengo"
+	path := filepath.Join(stylesPath, "RedHat", scriptName)
+	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("suggestions := []\nfor { }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := FixAlert(actionTestAlert(scriptName), actionTestConfig(t, stylesPath))
+	if err == nil || !strings.Contains(err.Error(), "'Loop.tengo' did not finish within 50ms") {
+		t.Fatalf("got %v, want a timeout naming the script", err)
 	}
 }

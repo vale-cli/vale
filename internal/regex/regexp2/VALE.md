@@ -30,3 +30,6 @@ Each change is marked `Vale:` where it is made.
   `runes.go`, `(*Regexp).OneLine`: whether no match of a pattern can
   hold a newline, read from its shape. Vale asks it before passing over
   a line whose matches would all be thrown away.
+- `regexp.go`, `ErrMatchTimeout`; `runner.go`, `CheckTimeout`: a match
+  out of time is an error a caller can test for, and it no longer quotes
+  the whole input.

@@ -417,7 +417,22 @@ func (l *Linter) lintPreparedFile(file *core.File) lintResult {
 
 // lintPrepared lints file; built is the HTML a converter the host ran
 // produced for it, or nil when Vale runs the converter itself.
-func (l *Linter) lintPrepared(file *core.File, built []byte) lintResult {
+//
+//nolint:nonamedreturns // the recovered error has to reach the caller
+func (l *Linter) lintPrepared(file *core.File, built []byte) (res lintResult) {
+	// A pattern that fails outside a rule, such as one of BlockIgnores, is
+	// the file's error.
+	defer func() {
+		p := recover()
+		if p == nil {
+			return
+		}
+		failed, ok := p.(*regex.MatchError)
+		if !ok {
+			panic(p)
+		}
+		res = lintResult{err: core.NewE100(file.Path, failed), path: file.Path}
+	}()
 	var err error
 
 	if l.BlockHook == nil && l.runsNothing(file) {
@@ -875,6 +890,7 @@ func (l *Linter) lintBlockSerial(f *core.File, blk nlp.Block, rules []scopedRule
 // run runs one rule over blk. The engine failing mid-match -- a pattern too
 // large for its backtracking stack does, on any text that reaches it -- is
 // reported as an error naming the rule, where it used to end the process.
+// A pattern out of time skips the rule on this file, as a script is.
 //
 //nolint:nonamedreturns // the recovered error has to reach the caller
 func (l *Linter) run(r scopedRule, blk nlp.Block, f *core.File) (alerts []core.Alert, err error) {
@@ -887,8 +903,14 @@ func (l *Linter) run(r scopedRule, blk nlp.Block, f *core.File) (alerts []core.A
 		if !ok {
 			panic(p)
 		}
-		alerts, err = nil, core.NewE100(f.Path, fmt.Errorf("rule '%s': %w", r.name, failed))
+		alerts, err = nil, nil
+		if !failed.TimedOut() || !check.PatternTimedOut(r.name, f.Path) {
+			err = core.NewE100(f.Path, fmt.Errorf("rule '%s': %w", r.name, failed))
+		}
 	}()
+	if check.Skipped(r.name, f.Path) {
+		return nil, nil
+	}
 	alerts, err = r.rule.Run(blockFor(blk, r.rule), f, l.Manager.Config)
 	if err == nil && len(alerts) > 0 && len(blk.Inline) > 0 && check.IsRaw(blk.Scope) {
 		alerts = outsideInline(alerts, blk, check.NewScope(r.rule.Fields().Scope).Excluded)

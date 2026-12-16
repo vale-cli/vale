@@ -1,6 +1,7 @@
 package check
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -203,6 +204,9 @@ func scriptPath(cfg *core.Config, name, check string) string {
 	return file
 }
 
+// actionTimeout is how long a `suggest` script may run on one match.
+var actionTimeout = tengoTimeout
+
 func script(name string, alert core.Alert, cfg *core.Config) ([]string, error) {
 	var suggestions = []string{}
 
@@ -220,7 +224,11 @@ func script(name string, alert core.Alert, cfg *core.Config) ([]string, error) {
 	if err = run.Set("match", alert.Match); err != nil {
 		return suggestions, err
 	}
-	if err = run.Run(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+	defer cancel()
+	if err = run.RunContext(ctx); errors.Is(err, context.DeadlineExceeded) {
+		return suggestions, fmt.Errorf("script '%s' did not finish within %s", name, actionTimeout)
+	} else if err != nil {
 		return suggestions, err
 	}
 

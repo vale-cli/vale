@@ -14,6 +14,7 @@ import (
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
+	rx "github.com/vale-cli/vale/v3/internal/regex"
 )
 
 // tengoTimeout bounds one execution of a rule's program, for both the `script`
@@ -38,6 +39,8 @@ var (
 	timedOut sync.Map
 	// timeouts counts those files, by rule.
 	timeouts sync.Map
+	// anySkipped is whether timedOut holds anything: most runs never ask.
+	anySkipped atomic.Bool
 	// unfinished holds each file some script was skipped on.
 	unfinished sync.Map
 )
@@ -53,6 +56,31 @@ func Unfinished(path string) bool {
 // and warns of it once. It reports false when the rule has done so on too
 // many files to go on.
 func skipTimedOut(name, path string, limit time.Duration) bool {
+	return skipSlow(name, path, fmt.Sprintf(
+		"Skipped %s on %s, where it did not finish within %s. To give it longer: %s[timeout] = %g",
+		name, path, limit, name, 5*limit.Seconds()))
+}
+
+// PatternTimedOut is skipTimedOut for a rule one of whose patterns ran out
+// of time on the file at path.
+func PatternTimedOut(name, path string) bool {
+	return skipSlow(name, path, fmt.Sprintf(
+		"Skipped %s on %s, where one of its patterns did not finish within %s.",
+		name, path, rx.MatchLimit))
+}
+
+// Skipped reports whether the rule has run out of time on the file at
+// path, so that it isn't waited on again for each block left there.
+func Skipped(name, path string) bool {
+	if !anySkipped.Load() {
+		return false
+	}
+	_, seen := timedOut.Load(name + "\x00" + path)
+	return seen
+}
+
+func skipSlow(name, path, warning string) bool {
+	anySkipped.Store(true)
 	if _, seen := timedOut.LoadOrStore(name+"\x00"+path, true); seen {
 		return true
 	}
@@ -62,9 +90,7 @@ func skipTimedOut(name, path string, limit time.Duration) bool {
 	if count, ok := n.(*atomic.Int32); ok && count.Add(1) > maxTimeouts {
 		return false
 	}
-	core.Warn(fmt.Sprintf(
-		"Skipped %s on %s, where it did not finish within %s. To give it longer: %s[timeout] = %g",
-		name, path, limit, name, 5*limit.Seconds()))
+	core.Warn(warning)
 	return true
 }
 

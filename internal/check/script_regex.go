@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"time"
 	"unicode/utf8"
 
 	"github.com/vale-cli/tengo/v2"
@@ -69,7 +70,7 @@ func (r *scriptRegex) find(args ...tengo.Object) (tengo.Object, error) {
 		}
 	}
 	return matching(func() tengo.Object {
-		found := r.re.FindAllStringSubmatchIndex(s.Value, n)
+		found := bounded(r.re, s).FindAllStringSubmatchIndex(s.Value, n)
 		at := byteOffsets(s.Value)
 		matches := make([]tengo.Object, 0, len(found))
 		for _, loc := range found {
@@ -102,11 +103,21 @@ func (r *scriptRegex) match(args ...tengo.Object) (tengo.Object, error) {
 		return nil, tengo.ErrInvalidArgumentType{Name: "first", Expected: "string", Found: args[0].TypeName()}
 	}
 	return matching(func() tengo.Object {
-		if r.re.FindAllStringIndex(s.Value, 1) != nil {
+		if bounded(r.re, s).FindAllStringIndex(s.Value, 1) != nil {
 			return tengo.TrueValue
 		}
 		return tengo.FalseValue
 	})
+}
+
+// bounded holds a search of a run's own text to the time the run has left.
+func bounded(re *rx.Regexp, s *tengo.String) *rx.Regexp {
+	if d, ok := deadlines.Load(s); ok {
+		if at, isTime := d.(time.Time); isTime {
+			return re.Within(max(time.Until(at), time.Millisecond))
+		}
+	}
+	return re
 }
 
 // matching runs a search, and turns one that gave up, such as one out of
