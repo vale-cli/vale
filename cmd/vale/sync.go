@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	cp "github.com/otiai10/copy"
-
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
@@ -279,7 +277,7 @@ func installPkg(dir, name, styles string, index int) error {
 		if err = os.MkdirAll(pipe, os.ModePerm); err != nil {
 			return err
 		}
-		if err = cp.Copy(cfg, dst); err != nil {
+		if err = copyAsset(cfg, dst); err != nil {
 			return err
 		}
 	}
@@ -321,5 +319,22 @@ func moveAsset(name, oldPath, newPath string) error {
 		return err
 	}
 
-	return cp.Copy(src, dst)
+	return copyAsset(src, dst)
+}
+
+// copyAsset copies a file, or a directory and all it holds, to a place
+// where nothing is yet.
+func copyAsset(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return os.CopyFS(dst, os.DirFS(src))
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, info.Mode().Perm()) //nolint:gosec // dst is under the StylesPath that sync writes to
 }

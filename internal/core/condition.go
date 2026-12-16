@@ -1,12 +1,9 @@
 package core
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
-
-	"github.com/adrg/frontmatter"
 
 	"github.com/vale-cli/vale/v3/internal/glob"
 	"github.com/vale-cli/vale/v3/internal/system"
@@ -68,8 +65,7 @@ func NewFileFields(path, content string, meta bool, cfg *Config) FileFields {
 	f.Dir = filepath.ToSlash(filepath.Dir(f.Path))
 
 	if meta {
-		_, err := frontmatter.Parse(strings.NewReader(content), &f.Meta)
-		if err != nil && !errors.Is(err, frontmatter.ErrNotFound) {
+		if _, _, err := ParseFrontMatter(content, &f.Meta); err != nil {
 			f.Meta = map[string]any{}
 		}
 	}

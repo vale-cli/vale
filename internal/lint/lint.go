@@ -12,8 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/remeh/sizedwaitgroup"
-
 	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/glob"
@@ -323,7 +321,7 @@ func (l *Linter) lintFiles(done <-chan core.File, root string) (<-chan lintResul
 	errChan := make(chan error, 1)
 
 	go func() {
-		wg := sizedwaitgroup.New(5)
+		wg := newLimited(5)
 
 		err := l.Manager.Config.FS.Walk(root, func(fp string, info fs.FileInfo, err error) error {
 			if err != nil {

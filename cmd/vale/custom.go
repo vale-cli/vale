@@ -7,8 +7,6 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/Masterminds/sprig/v3"
-
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
@@ -47,7 +45,7 @@ func PrintCustomAlerts(linted []*core.File, cfg *core.Config) (bool, error) {
 	}
 	text := string(b)
 
-	t, err := template.New(filepath.Base(path)).Funcs(sprig.TxtFuncMap()).Funcs(funcs).Parse(text)
+	t, err := template.New(filepath.Base(path)).Funcs(templateFuncs()).Funcs(funcs).Parse(text)
 	if err != nil {
 		return false, core.NewE100("template", err)
 	}

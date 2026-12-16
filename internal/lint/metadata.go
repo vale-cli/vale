@@ -1,11 +1,8 @@
 package lint
 
 import (
-	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/adrg/frontmatter"
 
 	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -15,14 +12,12 @@ import (
 func (l *Linter) lintMetadata(f *core.File) error {
 	metadata := make(map[string]any)
 
-	body, err := frontmatter.Parse(strings.NewReader(f.Content), &metadata)
-	if errors.Is(err, frontmatter.ErrNotFound) {
-		return nil
-	} else if err != nil {
+	body, _, err := core.ParseFrontMatter(f.Content, &metadata)
+	if err != nil {
 		return core.NewE201FromPosition(err.Error(), f.Path, 1)
 	}
 
-	fm, fmErr := extractFrontMatter(f.Content, string(body))
+	fm, fmErr := extractFrontMatter(f.Content, body)
 	if fmErr != nil {
 		return core.NewE201FromPosition(fmErr.Error(), f.Path, 1)
 	}

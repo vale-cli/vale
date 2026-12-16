@@ -2,13 +2,13 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"unicode"
-
-	"golang.org/x/exp/maps"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -81,7 +81,7 @@ func NewSubstitution(cfg *core.Config, generic baseCheck, path string) (Substitu
 		func() bool { return !rule.Nonword },
 		func() string { return "" }, true)
 
-	terms := maps.Keys(rule.Swap)
+	terms := slices.Collect(maps.Keys(rule.Swap))
 	sort.Slice(terms, func(p, q int) bool {
 		return len(terms[p]) > len(terms[q])
 	})

@@ -10,9 +10,11 @@ cd "$(dirname "$0")/.."
 
 # The sources live in the module cache, which a fresh checkout has not filled
 # yet: `go list -m` reports no directory for a module that is not there.
-go mod download github.com/smacker/go-tree-sitter github.com/jdkato/go-tree-sitter-julia
-TS=$(go list -m -f '{{.Dir}}' github.com/smacker/go-tree-sitter)
-JULIA=$(go list -m -f '{{.Dir}}' github.com/jdkato/go-tree-sitter-julia)
+# grammars/tools is the module that pins them.
+TS=$(cd grammars/tools && go mod download github.com/smacker/go-tree-sitter &&
+	go list -m -f '{{.Dir}}' github.com/smacker/go-tree-sitter)
+JULIA=$(cd grammars/tools && go mod download github.com/jdkato/go-tree-sitter-julia &&
+	go list -m -f '{{.Dir}}' github.com/jdkato/go-tree-sitter-julia)
 OUT=grammars/dist
 INC=$OUT/include
 

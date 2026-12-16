@@ -13,7 +13,6 @@ import (
 	"sync"
 
 	"github.com/andybalholm/cascadia"
-	"golang.org/x/exp/maps"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -861,7 +860,7 @@ func (mgr *Manager) needsStyle(name string) bool {
 		return true
 	}
 
-	for _, s := range maps.Keys(cfg.GChecks) {
+	for s := range cfg.GChecks {
 		if strings.HasPrefix(s, name) {
 			return true
 		}
@@ -874,7 +873,7 @@ func (mgr *Manager) needsStyle(name string) bool {
 	}
 
 	for _, s := range cfg.SChecks {
-		for _, chk := range maps.Keys(s) {
+		for chk := range s {
 			if strings.HasPrefix(chk, name) {
 				return true
 			}
