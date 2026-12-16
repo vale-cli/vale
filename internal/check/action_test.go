@@ -445,3 +445,19 @@ func TestSuggestScriptRunsOutOfTime(t *testing.T) {
 		t.Fatalf("got %v, want a timeout naming the script", err)
 	}
 }
+
+func TestSuggestScriptIsNamedInsideItsStyle(t *testing.T) {
+	root := t.TempDir()
+	stylesPath := filepath.Join(root, "styles")
+	writeActionScript(t, filepath.Join(root, "Outside.tengo"), "outside")
+	if err := os.MkdirAll(filepath.Join(stylesPath, "RedHat"), os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"../../Outside.tengo", filepath.Join(root, "Outside.tengo")} {
+		got, err := FixAlert(actionTestAlert(name), actionTestConfig(t, stylesPath))
+		if err == nil {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}

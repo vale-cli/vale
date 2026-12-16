@@ -798,7 +798,10 @@ func CompareFiles(before, after map[string]string, text, format string) (Compari
 // it gave: where, on what, and in what words.
 func said(files map[string]string, text, format string) (map[string]string, error) {
 	files = underStyles(files)
-	name := "input." + firstNonEmpty(format, "md")
+	name, err := inputName(format)
+	if err != nil {
+		return nil, err
+	}
 	alerts, err := alertsForStyle(system.NewMemFS(), files, "", map[string]string{name: text})
 	if err != nil {
 		return nil, err

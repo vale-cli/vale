@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -139,6 +140,16 @@ func toolDefs() []tool {
 				if e == nil {
 					return "", fmt.Errorf("unknown check type %q; the check types are %s", p.CheckType, checkNames())
 				}
+				style := firstNonEmpty(p.Style, "Custom")
+				name := capitalize(firstNonEmpty(p.Name, p.CheckType))
+				for _, part := range []string{style, name} {
+					if !partName.MatchString(part) {
+						return "", fmt.Errorf("%q: a style or rule name is letters, digits, `-` and `_`", part)
+					}
+				}
+				if p.Level != "" && !slices.Contains(core.AlertLevels, p.Level) {
+					return "", fmt.Errorf("level %q: a level is suggestion, warning, or error", p.Level)
+				}
 				y := e.Example
 				if p.Message != "" {
 					y = replaceOrAdd(y, "message", fmt.Sprintf("%q", p.Message))
@@ -149,9 +160,6 @@ func toolDefs() []tool {
 				if _, err := s.rule(y, ""); err != nil {
 					return "", err
 				}
-				style := firstNonEmpty(p.Style, "Custom")
-				name := capitalize(firstNonEmpty(p.Name, p.CheckType))
-
 				d := diagnoseRule(fs, y)
 				note := "valid"
 				if len(d) > 0 {
@@ -377,7 +385,13 @@ func toolDefs() []tool {
 // lintText lints text, or the file at path, with the project's
 // configuration.
 func (s *Server) lintText(text, format, path string) (string, error) {
-	name := "input." + firstNonEmpty(strings.TrimPrefix(format, "."), "md")
+	name, nameErr := inputName(format)
+	if nameErr != nil && path == "" {
+		return "", nameErr
+	}
+	if xmlEntity.MatchString(text) {
+		return "", fmt.Errorf("`text` declares an external entity, which is not read")
+	}
 	switch {
 	case path != "" && text == "":
 		src, err := s.read(path)
@@ -506,6 +520,9 @@ func (s *Server) optionalRule(inline, path string) (string, error) {
 	return s.rule(inline, path)
 }
 
+// partName is a style's or a rule's name: one part of a path.
+var partName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
 // rulePathFor is where a rule of that style and name is saved, from the
 // project's root.
 func (s *Server) rulePathFor(style, name string) string {
@@ -522,6 +539,25 @@ func checkNames() string {
 		names[i] = c.Name
 	}
 	return strings.Join(names, ", ")
+}
+
+// formatName is a format as a call may give it: a file extension.
+var formatName = regexp.MustCompile(`^[A-Za-z0-9]+$`)
+
+// xmlEntity is an XML entity that names a file or an address to read.
+var xmlEntity = regexp.MustCompile(`(?i)<!ENTITY\s[^>]*\b(?:SYSTEM|PUBLIC)\b`)
+
+// inputName is the name text is linted under, from the format a call
+// gave. DITA is read from disk by its toolkit, so text can't be given as it.
+func inputName(format string) (string, error) {
+	ext := firstNonEmpty(strings.TrimPrefix(format, "."), "md")
+	switch {
+	case !formatName.MatchString(ext):
+		return "", fmt.Errorf("format %q: a format is a file extension, such as md or rst", format)
+	case strings.EqualFold(ext, "dita"):
+		return "", fmt.Errorf("DITA is read from a file: pass its `path` to lint_text")
+	}
+	return "input." + ext, nil
 }
 
 func firstNonEmpty(vals ...string) string {

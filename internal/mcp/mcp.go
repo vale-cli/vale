@@ -7,6 +7,7 @@ package mcp
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 )
 
@@ -77,15 +78,43 @@ type rpcResponse struct {
 	Error   *Error          `json:"error,omitempty"`
 }
 
+// maxRequest is the longest message Serve reads.
+var maxRequest = 16 << 20
+
+var tooLong = rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"),
+	Error: &Error{Code: -32600, Message: "request too large"}}
+
+// readLine reads one line. A line over maxRequest is read past, not kept.
+func readLine(r *bufio.Reader) ([]byte, bool, error) {
+	var line []byte
+	long := false
+	for {
+		part, err := r.ReadSlice('\n')
+		if !long {
+			line = append(line, part...)
+		}
+		if len(line) > maxRequest {
+			line, long = nil, true
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, long, err
+		}
+	}
+}
+
 // Serve answers requests from in on out until in closes: one JSON-RPC
 // message a line, as a local MCP server speaks.
 func (s *Server) Serve(in io.Reader, out io.Writer) error {
 	r := bufio.NewReaderSize(in, 1<<20)
 	w := bufio.NewWriter(out)
 	for {
-		line, err := r.ReadBytes('\n')
-		if len(line) > 0 {
-			if resp, ok := s.handle(line); ok {
+		line, long, err := readLine(r)
+		if long || len(line) > 0 {
+			resp, ok := tooLong, true
+			if !long {
+				resp, ok = s.handle(line)
+			}
+			if ok {
 				b, merr := json.Marshal(resp)
 				if merr != nil {
 					return merr
@@ -98,7 +127,7 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 				}
 			}
 		}
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {
 			return err

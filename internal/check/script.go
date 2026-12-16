@@ -29,19 +29,29 @@ import (
 // A script rule sets its own with `timeout`, in seconds.
 const tengoTimeout = 2 * time.Second
 
+// maxTimeout is the most a rule's `timeout` gives it on one block.
+const maxTimeout = time.Minute
+
 // maxTimeouts is how many files a script may run out of time on before the
 // run ends: a slow file is passed over, and a rule that never returns isn't
 // waited on for every file.
 const maxTimeouts = 3
 
+// skip is one rule on one file being linted. The file and not its path: a
+// server lints text under the same name again and again.
+type skip struct {
+	file *core.File
+	rule string
+}
+
 var (
-	// timedOut holds each file a script was skipped on, by rule.
+	// timedOut holds each file a rule was skipped on, as a skip.
 	timedOut sync.Map
 	// timeouts counts those files, by rule.
 	timeouts sync.Map
 	// anySkipped is whether timedOut holds anything: most runs never ask.
 	anySkipped atomic.Bool
-	// unfinished holds each file some script was skipped on.
+	// unfinished holds each file some rule was skipped on, and its path.
 	unfinished sync.Map
 )
 
@@ -52,39 +62,46 @@ func Unfinished(path string) bool {
 	return skipped
 }
 
+// FileUnfinished is Unfinished for this linting of f alone.
+func FileUnfinished(f *core.File) bool {
+	_, skipped := unfinished.Load(f)
+	return skipped
+}
+
 // skipTimedOut records that the rule ran out of time on the file at path,
 // and warns of it once. It reports false when the rule has done so on too
 // many files to go on.
-func skipTimedOut(name, path string, limit time.Duration) bool {
-	return skipSlow(name, path, fmt.Sprintf(
+func skipTimedOut(name string, f *core.File, limit time.Duration) bool {
+	return skipSlow(name, f, fmt.Sprintf(
 		"Skipped %s on %s, where it did not finish within %s. To give it longer: %s[timeout] = %g",
-		name, path, limit, name, 5*limit.Seconds()))
+		name, f.Path, limit, name, 5*limit.Seconds()))
 }
 
 // PatternTimedOut is skipTimedOut for a rule one of whose patterns ran out
-// of time on the file at path.
-func PatternTimedOut(name, path string) bool {
-	return skipSlow(name, path, fmt.Sprintf(
+// of time on f.
+func PatternTimedOut(name string, f *core.File) bool {
+	return skipSlow(name, f, fmt.Sprintf(
 		"Skipped %s on %s, where one of its patterns did not finish within %s.",
-		name, path, rx.MatchLimit))
+		name, f.Path, rx.MatchLimit))
 }
 
-// Skipped reports whether the rule has run out of time on the file at
-// path, so that it isn't waited on again for each block left there.
-func Skipped(name, path string) bool {
+// Skipped reports whether the rule has run out of time on f, so that it
+// isn't waited on again for each block left there.
+func Skipped(name string, f *core.File) bool {
 	if !anySkipped.Load() {
 		return false
 	}
-	_, seen := timedOut.Load(name + "\x00" + path)
+	_, seen := timedOut.Load(skip{f, name})
 	return seen
 }
 
-func skipSlow(name, path, warning string) bool {
+func skipSlow(name string, f *core.File, warning string) bool {
 	anySkipped.Store(true)
-	if _, seen := timedOut.LoadOrStore(name+"\x00"+path, true); seen {
+	if _, seen := timedOut.LoadOrStore(skip{f, name}, true); seen {
 		return true
 	}
-	unfinished.Store(path, true)
+	unfinished.Store(f.Path, true)
+	unfinished.Store(f, true)
 
 	n, _ := timeouts.LoadOrStore(name, new(atomic.Int32))
 	if count, ok := n.(*atomic.Int32); ok && count.Add(1) > maxTimeouts {
@@ -231,12 +248,12 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 	}
 	limit := tengoTimeout
 	if s.Timeout > 0 {
-		limit = time.Duration(s.Timeout * float64(time.Second))
+		limit = min(time.Duration(s.Timeout*float64(time.Second)), maxTimeout)
 	}
 	deadlines.Store(scope, time.Now().Add(limit))
 	defer deadlines.Delete(scope)
 	out, err := s.compiled.run(limit, set, "matches")
-	if errors.Is(err, errProgramTimeout) && f != nil && skipTimedOut(s.Name, f.Path, limit) {
+	if errors.Is(err, errProgramTimeout) && f != nil && skipTimedOut(s.Name, f, limit) {
 		// One slow file doesn't cost the run what every other rule finds.
 		return alerts, nil
 	}

@@ -152,8 +152,12 @@ func runWithHook(fs *system.MemFS, files map[string]string, ini, text, format st
 		took[name] += d
 	}
 
+	name, err := inputName(format)
+	if err != nil {
+		return nil, 0, err
+	}
 	start := system.Clock()
-	linted, err := linter.LintStringAs(text, "input."+format)
+	linted, err := linter.LintStringAs(text, name)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -177,7 +181,11 @@ func timeStyle(fs *system.MemFS, files map[string]string, ini, text, format stri
 		if lerr != nil {
 			return 0, lerr
 		}
-		if _, lerr = linter.LintStringAs(text, "input."+format); lerr != nil {
+		name, lerr := inputName(format)
+		if lerr != nil {
+			return 0, lerr
+		}
+		if _, lerr = linter.LintStringAs(text, name); lerr != nil {
 			return 0, lerr
 		}
 		runs = append(runs, float64((system.Clock()-start).Microseconds())/1000)

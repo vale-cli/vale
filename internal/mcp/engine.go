@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/vale-cli/vale/v3/internal/check"
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/lint"
 	"github.com/vale-cli/vale/v3/internal/system"
@@ -118,15 +120,21 @@ func testRule(fs *system.MemFS, ruleYAML, format string, tests []ruleTest) ([]te
 	if err != nil {
 		return nil, err
 	}
-	if format == "" {
-		format = "md"
+	name, err := inputName(format)
+	if err != nil {
+		return nil, err
 	}
 
 	results := make([]testOutcome, 0, len(tests))
 	for _, t := range tests {
-		linted, lerr := linter.LintStringAs(t.Input, "input."+format)
+		linted, lerr := linter.LintStringAs(t.Input, name)
 		if lerr != nil {
 			results = append(results, testOutcome{Error: cleanError(lerr)})
+			continue
+		}
+		// A rule skipped for its time found nothing, which isn't a pass.
+		if slices.ContainsFunc(linted, check.FileUnfinished) {
+			results = append(results, testOutcome{Error: "the rule did not finish within its time limit"})
 			continue
 		}
 		n := 0

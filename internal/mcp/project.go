@@ -109,7 +109,8 @@ func (s *Server) refresh() {
 			if err != nil || d.IsDir() {
 				return nil //nolint:nilerr // an unreadable entry is passed over
 			}
-			if info, ierr := d.Info(); ierr == nil && info.Size() <= maxFileSize {
+			// The file a link leads to, and only a regular one.
+			if info, ierr := os.Stat(path); ierr == nil && info.Mode().IsRegular() && info.Size() <= maxFileSize {
 				note(path, info)
 				paths = append(paths, path)
 			}
@@ -239,8 +240,13 @@ func (s *Server) corpus(names []string) (map[string]string, error) {
 		if len(out) >= maxCorpusFiles {
 			return fmt.Errorf("more than %d documents: name fewer", maxCorpusFiles)
 		}
+		// A link is read only where naming its file would be.
+		full, err := s.resolve(full)
+		if err != nil {
+			return nil //nolint:nilerr // a file outside the project is passed over
+		}
 		info, err := os.Stat(full)
-		if err != nil || info.IsDir() || info.Size() > maxFileSize {
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
 			return nil //nolint:nilerr // a file that can't be read is passed over
 		}
 		data, err := os.ReadFile(full)
@@ -253,9 +259,10 @@ func (s *Server) corpus(names []string) (map[string]string, error) {
 		matches := []string{name}
 		if strings.ContainsAny(name, "*?[") {
 			pattern := name
-			if !filepath.IsAbs(pattern) {
-				pattern = filepath.Join(s.root, pattern)
+			if !filepath.IsLocal(pattern) {
+				return nil, fmt.Errorf("%s: a pattern is matched inside the project", name)
 			}
+			pattern = filepath.Join(s.root, pattern)
 			found, err := filepath.Glob(pattern)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)

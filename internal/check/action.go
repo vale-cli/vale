@@ -194,6 +194,10 @@ func suggest(alert core.Alert, cfg *core.Config) ([]string, error) {
 // scriptPath finds a `suggest` script under config/actions, then in the
 // style's own directory.
 func scriptPath(cfg *core.Config, name, check string) string {
+	// A script is named by its place under those two, and nowhere else.
+	if !filepath.IsLocal(name) {
+		return ""
+	}
 	file := core.FindConfigAsset(cfg, name, core.ActionDir)
 	if file == "" {
 		parts := strings.SplitN(check, ".", 2)

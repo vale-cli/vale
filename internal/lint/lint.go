@@ -904,11 +904,11 @@ func (l *Linter) run(r scopedRule, blk nlp.Block, f *core.File) (alerts []core.A
 			panic(p)
 		}
 		alerts, err = nil, nil
-		if !failed.TimedOut() || !check.PatternTimedOut(r.name, f.Path) {
+		if !failed.TimedOut() || !check.PatternTimedOut(r.name, f) {
 			err = core.NewE100(f.Path, fmt.Errorf("rule '%s': %w", r.name, failed))
 		}
 	}()
-	if check.Skipped(r.name, f.Path) {
+	if check.Skipped(r.name, f) {
 		return nil, nil
 	}
 	alerts, err = r.rule.Run(blockFor(blk, r.rule), f, l.Manager.Config)
