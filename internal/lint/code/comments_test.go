@@ -200,13 +200,37 @@ func toJSON(comments []Comment) string {
 // TestTrailingCommentStartsBlock checks #1255: a comment after code starts a
 // block of its own, and a comment-only line under it continues it.
 func TestTrailingCommentStartsBlock(t *testing.T) {
-	a := Comment{Line: 5, Offset: 22, Trailing: true}
-	b := Comment{Line: 6, Offset: 22, Trailing: true}
+	a := Comment{Line: 5, Offset: 22, Trailing: true, before: "\ta int "}
+	b := Comment{Line: 6, Offset: 22, Trailing: true, before: "\tb int "}
 	c := Comment{Line: 7, Offset: 22}
 	if !doneMerging(b, a) {
 		t.Error("aligned trailing comments were merged")
 	}
 	if doneMerging(c, b) {
 		t.Error("a comment-only line under a trailing comment was not merged")
+	}
+}
+
+// TestWrappedCaptureContinues checks #1257: syntax that only wraps or joins
+// two captures doesn't split them, and a comma between them does.
+func TestWrappedCaptureContinues(t *testing.T) {
+	cases := []struct {
+		after, before string
+		split         bool
+	}{
+		{"}", "    {", false},    // JSX: {/* a */} over {/* b */}
+		{"\" +", "  \"", false},  // a string continued with +
+		{"\"", "  + \"", false},  // the operator leading the line
+		{"\" <>", "  \"", false}, // Elixir
+		{"\",", "  \"", true},    // one list item a line
+		{"", "\tn int ", true},   // #1255
+		{"", "} ", true},         // a comment after a closing brace
+	}
+	for _, c := range cases {
+		prev := Comment{Line: 1, Offset: 4, Trailing: true, after: c.after}
+		curr := Comment{Line: 2, Offset: 4, Trailing: true, before: c.before}
+		if got := doneMerging(curr, prev); got != c.split {
+			t.Errorf("after %q, before %q: split = %v, want %v", c.after, c.before, got, c.split)
+		}
 	}
 }

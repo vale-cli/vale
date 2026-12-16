@@ -32,6 +32,9 @@ type Comment struct {
 	Masks []Mask `json:"-"`
 	// Trailing is a comment that follows code on its line.
 	Trailing bool `json:"-"`
+	// before and after are the rest of the source on the capture's first
+	// and last lines: what a trailing capture is told apart by.
+	before, after string
 	// IsDoc is a comment its language marks as documentation: by its
 	// opener (see Language.DocMark), or as a docstring.
 	IsDoc bool `json:"-"`
@@ -71,12 +74,21 @@ func doneMerging(curr, prev Comment) bool {
 		// Documentation and a remark beside it are read apart: a
 		// docstring and the `#` line under it, `///` above `//`.
 		return true
-	case curr.Trailing:
+	case curr.Trailing && !wraps(prev.after, curr.before):
 		// A comment after code annotates its own line: aligned field
 		// comments are not one sentence. See #1255.
 		return true
 	}
 	return false
+}
+
+// wraps reports whether the source between two captures only wraps or
+// joins them: JSX's `}` and `{`, or the quotes and `+` of a continued
+// string. A comma or a word between them is code. See #1257.
+func wraps(after, before string) bool {
+	const joins = " \t\"'`+.<>\\"
+	return strings.Trim(after, joins+"})]") == "" &&
+		strings.Trim(before, joins+"{([") == ""
 }
 
 // appendLine adds one line to a pending run of line comments.

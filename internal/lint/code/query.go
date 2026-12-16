@@ -176,11 +176,19 @@ func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset i
 		doc = ""
 	}
 
+	// The rest of the capture's last line; a node may hold its newline.
+	after := ""
+	if end := start + len(rText); !strings.HasSuffix(rText, "\n") && end <= len(source) {
+		after, _, _ = strings.Cut(string(source[end:]), "\n")
+	}
+
 	marked := !trailing && qe.lang.DocMark != nil && qe.lang.DocMark.MatchString(rText)
 
 	return Comment{
 		IsDoc:    marked,
 		Trailing: trailing,
+		before:   string(source[lineStart:start]),
+		after:    after,
 		Line:     row + 1,
 		Offset:   offset,
 		Scope:    scope,

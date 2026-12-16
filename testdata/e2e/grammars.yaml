@@ -371,3 +371,52 @@ cases:
     exit: 2
     contains: |
       no grammar named "cobol"
+
+  - name: wrapped-captures-continue
+    about: "#1257 -- syntax that only wraps or joins two captures doesn't
+      split them: JSX comments in braces on consecutive lines are one
+      comment, and a string continued with `+` is one sentence. A list with
+      one string a line still holds separate items."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Grammars = javascript, typescript
+
+        [*]
+        BasedOnStyles = T
+
+        [*.ts]
+        View = Strings
+      styles/config/views/Strings.yml: |
+        engine: tree-sitter
+        scopes:
+          - expr: (string (string_fragment) @text)
+      styles/T/Start.yml: |
+        extends: existence
+        message: "A sentence starts with lowercase '%s'."
+        level: error
+        scope: sentence
+        raw:
+          - '^[a-z]\w*'
+      page.jsx: |
+        export const Page = () => (
+          <div>
+            {/* The table lists every check that ran, in the order */}
+            {/* the registry holds them. */}
+          </div>
+        );
+      help.ts: |
+        export const help =
+          "Run the check, then wait for it " +
+          "to finish before you go on.";
+      list.ts: |
+        export const steps = [
+          "Save the file",
+          "then run the check",
+        ];
+    args: --output=line page.jsx help.ts list.ts
+    sync: true
+    exit: 1
+    want: |
+      list.ts:3:4:T.Start:A sentence starts with lowercase 'then'.
