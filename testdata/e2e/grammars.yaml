@@ -221,6 +221,42 @@ cases:
       a.rs:2:5:D.Doc:Doc: 'zzz'.
       a.ts:1:5:D.Doc:Doc: 'zzz'.
 
+  - name: doc-comment-scope-after-code
+    about: "a comment after code, and a comment-only line that continues it,
+      document no declaration, so neither is `comment.doc`; a docstring on
+      the line of its function is a string, not a comment after code, so it
+      is"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*]
+        BasedOnStyles = D
+      styles/D/Doc.yml: |
+        extends: existence
+        message: "Doc: '%s'."
+        level: warning
+        scope: comment.doc
+        tokens:
+          - zzz
+      fields.go: |
+        package p
+
+        // S holds zzz flags.
+        type S struct {
+        	A    int // zzz the first
+        	B    int // zzz the second, which
+        	         // zzz wraps here
+        	Fast bool
+        }
+      ready.py: |
+        def ready(): """zzz doc"""
+    args: --output=line fields.go ready.py
+    exit: 0
+    want: |
+      fields.go:3:12:D.Doc:Doc: 'zzz'.
+      ready.py:1:17:D.Doc:Doc: 'zzz'.
+
   - name: doc-openers-stripped
     about: "a one-line doc comment loses its whole opener: no `*` of `/**`,
       `/` of `///`, `!` of `//!`, or `-` of `---` is left to start its text"

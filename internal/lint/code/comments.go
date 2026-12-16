@@ -160,8 +160,9 @@ func coalesce(comments []Comment) []Comment {
 			tBuf.WriteString(text)
 			sBuf.WriteString(appendLine(comment.Source))
 			// The declaration follows the run's last line, so its name
-			// belongs to the run.
-			if comment.Doc != "" {
+			// belongs to the run -- unless the run follows code, which it
+			// annotates instead.
+			if comment.Doc != "" && !joined[len(joined)-1].Trailing {
 				joined[len(joined)-1].Doc = comment.Doc
 			}
 		}

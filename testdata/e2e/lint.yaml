@@ -2990,3 +2990,55 @@ cases:
     want: |
       result.go:11:43:T.Wrap:'note that wraps' read as one sentence
       view.go:11:43:T.Wrap:'note that wraps' read as one sentence
+
+  - name: jsx-comment-lines-and-continued-strings
+    about: "#1257 -- consecutive JSX `{/* */}` comment lines are one block,
+      as consecutive `//` lines are, and a string a View captures that
+      continues onto the next line is read with that line: neither the
+      `{` nor the string's opening quote is code before it."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = T
+
+        [help.ts]
+        View = Strings
+      styles/config/views/Strings.yml: |
+        engine: tree-sitter
+        scopes:
+          - expr: (string (string_fragment) @text)
+      styles/T/Long.yml: |
+        extends: occurrence
+        message: "%s words"
+        scope: sentence
+        level: warning
+        max: 12
+        token: \b(\w+)\b
+      styles/T/Start.yml: |
+        extends: existence
+        message: "A sentence starts with lowercase '%s'."
+        scope: sentence
+        level: warning
+        raw:
+          - '^[a-z]\w*'
+      page.jsx: |
+        export const Page = () => (
+          <div>
+            {/* The table lists every check that ran, in the order */}
+            {/* the registry holds them. */}
+          </div>
+        );
+      help.ts: |
+        export const help =
+          "Run the check, then wait for it " +
+          "to finish before you go on.";
+    args: --output=line page.jsx help.ts
+    exit: 0
+    want: |
+      help.ts:2:4:T.Long:13 words
+      page.jsx:3:9:T.Long:14 words
+    absent:
+      - T.Start

@@ -8,8 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/vale-cli/vale/v3/internal/core"
 )
 
 func TestAppendLineNormalizesTrailingNewlines(t *testing.T) {
@@ -208,5 +211,241 @@ func TestTrailingCommentStartsBlock(t *testing.T) {
 	}
 	if doneMerging(c, b) {
 		t.Error("a comment-only line under a trailing comment was not merged")
+	}
+}
+
+// TestTrailingComments covers which comments follow code on their line. One
+// that does annotates its own line, so a column of them -- the way gofmt
+// aligns struct fields -- is read as one comment per line rather than one
+// long sentence. A comment-only line under one, at the same column, still
+// continues it, and the braces JSX writes a comment in are not code.
+func TestTrailingComments(t *testing.T) {
+	cases := []struct {
+		name string
+		ext  string
+		src  string
+		want []string
+	}{
+		{
+			"aligned trailing comments",
+			".go",
+			"package p\n\ntype result struct {\n\tcode int   // the exit code\n\terr  error // the reason, when code is 2\n}\n",
+			[]string{"the exit code", "the reason, when code is 2"},
+		},
+		{
+			"a trailing comment on a block's opening brace",
+			".go",
+			"package p\n\nfunc f(x int) {\n\ty := x // the input as the caller passed it\n\t{      // a scope of its own for the shadowed name\n\t\ty := y + 1\n\t\t_ = y\n\t}\n\t_ = y\n}\n",
+			[]string{"the input as the caller passed it", "a scope of its own for the shadowed name"},
+		},
+		{
+			"a trailing comment on a block's opening brace in JavaScript",
+			".js",
+			"function f(x) {\n  const y = x; // the input as the caller passed it\n  {            // a scope of its own for the shadowed name\n    const y = 2;\n  }\n}\n",
+			[]string{"the input as the caller passed it", "a scope of its own for the shadowed name"},
+		},
+		{
+			"comments in braces outside JSX",
+			".go",
+			"package p\n\nvar tests = []struct{ n int }{\n\t{ /* the zero value */ },\n\t{ /* also zero */ },\n}\n",
+			[]string{"the zero value ", "also zero "},
+		},
+		{
+			"a doc comment over two lines",
+			".go",
+			"package p\n\n// Limit is the most words a line holds\n// before it wraps onto the next.\nvar Limit = 8\n",
+			[]string{"Limit is the most words a line holds\nbefore it wraps onto the next."},
+		},
+		{
+			"aligned trailing comments in Lua",
+			".lua",
+			"local code = 0   -- the exit code\nlocal err = nil  -- the reason, when code is 2\n",
+			[]string{"the exit code", "the reason, when code is 2"},
+		},
+		{
+			"a Lua comment on its own line after code",
+			".lua",
+			"local limit = 8\n-- the most words a line holds before\n-- it wraps onto the next\n",
+			[]string{"the most words a line holds before\nit wraps onto the next"},
+		},
+		{
+			"aligned trailing comments in Python",
+			".py",
+			"code = 0    # the exit code\nerr = None  # the reason, when code is 2\n",
+			[]string{"the exit code", "the reason, when code is 2"},
+		},
+		{
+			"a trailing comment continued on the next line",
+			".py",
+			"code = 0    # the exit code, which is\n            # 0, 1 or 2\nerr = None  # the reason, when code is 2\n",
+			[]string{"the exit code, which is\n0, 1 or 2", "the reason, when code is 2"},
+		},
+		{
+			"JSX comments on consecutive lines",
+			".jsx",
+			"const page = (\n  <div>\n    {/* the table lists every check that ran, */}\n    {/* in the order the registry holds them */}\n  </div>\n);\n",
+			[]string{"the table lists every check that ran, \nin the order the registry holds them "},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lang, err := GetLanguageFromExt(c.ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			comments, err := GetComments([]byte(c.src), lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, len(comments))
+			for i, comment := range comments {
+				got[i] = strings.TrimRight(comment.Text, "\n")
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestTrailingCaptures covers a View that captures something other than a
+// whole comment: a string, JSX text, or the prose inside a doc comment. None
+// of these is a comment -- not even a string that opens with what reads as a
+// comment delimiter -- so none trails what comes before it on its line, and
+// each is read with the line below it.
+func TestTrailingCaptures(t *testing.T) {
+	cases := []struct {
+		name  string
+		ext   string
+		query string
+		src   string
+		tail  string
+	}{
+		{
+			"a string wrapped onto the next line",
+			".ts",
+			"(string (string_fragment) @text)",
+			"const help =\n  \"Run the check, then wait for it \" +\n  \"to finish before you go on.\";\n",
+			"to finish before you go on.",
+		},
+		{
+			"a string that opens with a comment delimiter",
+			".ts",
+			"(string (string_fragment) @text)",
+			"const help =\n  \"The assets are served from \" +\n  \"//cdn.example.com by default.\";\n",
+			"by default.",
+		},
+		{
+			"an Elixir string that opens with a comment delimiter",
+			".ex",
+			"(string (quoted_content) @text)",
+			"message =\n  \"See the section \" <>\n  \"#configuration below.\"\n",
+			"below.",
+		},
+		{
+			"JSX text after a tag",
+			".tsx",
+			"(jsx_text) @text",
+			"const list = (\n  <ul>\n    <li>Run the check, then wait</li>\n    <li>for it to finish.</li>\n  </ul>\n);\n",
+			"for it to finish.",
+		},
+		{
+			"a doc comment's prose after its marker",
+			".rs",
+			"(line_comment (doc_comment) @prose)",
+			"/// Reads the record\n/// from the cache.\nfn read() {}\n",
+			"from the cache.",
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lang, err := GetLanguageFromExt(c.ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lang.Queries = []core.Scope{{Expr: c.query}}
+
+			comments, err := GetComments([]byte(c.src), lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(comments) != 1 {
+				t.Fatalf("got %d comments, want 1: %v", len(comments), comments)
+			} else if got := strings.TrimRight(comments[0].Text, "\n"); !strings.HasSuffix(got, c.tail) {
+				t.Errorf("got %q, want it to end with %q", got, c.tail)
+			}
+		})
+	}
+}
+
+// TestTrailingCommentDocNames covers the name a Go comment is expected to open
+// with. A comment after code annotates its own line, so neither it nor a line
+// that continues it documents the field below; a package comment after a byte
+// order mark still documents its package.
+func TestTrailingCommentDocNames(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{
+			"a field comment that opens with the next field's name",
+			"package p\n\ntype S struct {\n\tA    int // the first\n\tB    int // Fast is available\n\tFast bool\n}\n",
+			[]string{"", ""},
+		},
+		{
+			"a field comment continued on the next line",
+			"package p\n\ntype S struct {\n\tA    int // the first\n\tB    int // Fast is\n\t         // available\n\tFast bool\n}\n",
+			[]string{"", ""},
+		},
+		{
+			"a package comment after a byte order mark",
+			"\xef\xbb\xbf// Package p keeps records.\npackage p\n",
+			[]string{"Package p"},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lang, err := GetLanguageFromExt(".go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			comments, err := GetComments([]byte(c.src), lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, len(comments))
+			for i, comment := range comments {
+				got[i] = comment.Doc
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestDocstringOnItsFunctionLine covers a docstring written on the line of
+// the function it documents. It is a string, not a comment after code, so it
+// is still the function's documentation.
+func TestDocstringOnItsFunctionLine(t *testing.T) {
+	lang, err := GetLanguageFromExt(".py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := "def ready(): \"\"\"Reports whether the cache is warm.\"\"\"\n"
+	comments, err := GetComments([]byte(src), lang)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 {
+		t.Fatalf("got %d comments, want 1: %v", len(comments), comments)
+	}
+	if !comments[0].IsDoc || comments[0].Trailing {
+		t.Errorf("got IsDoc %v and Trailing %v, want true and false",
+			comments[0].IsDoc, comments[0].Trailing)
 	}
 }

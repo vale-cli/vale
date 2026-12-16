@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/vale-cli/vale/v3/internal/lint/code/tsw"
 )
@@ -16,6 +17,9 @@ type QueryEngine struct {
 	// delims is the language's Delims pattern in leftmost-longest mode, so
 	// that `#=` is read as one opener rather than `#` and a stray `=`.
 	delims *regexp.Regexp
+
+	// jsx is whether the grammar reads JSX, whose comments sit in braces.
+	jsx bool
 }
 
 // defaultCutset is the indentation a comment is dedented by when its language
@@ -38,6 +42,7 @@ func NewQueryEngine(tree *tsw.Tree, lang *Language) *QueryEngine {
 		lang:   lang,
 		cutset: cutset,
 		delims: delims,
+		jsx:    lang.Grammar == "javascript" || lang.Grammar == "tsx",
 	}
 }
 
@@ -74,7 +79,8 @@ func (qe *QueryEngine) run(meta, format string, q *tsw.Query, source []byte) []C
 			}
 			point := c.Node.StartPoint()
 			cm := qe.comment(source, c.Node.Content(source),
-				int(c.Node.StartByte()), int(point.Row), int(point.Column), meta, format, doc, prose)
+				int(c.Node.StartByte()), int(point.Row), int(point.Column), int(c.Node.EndByte()),
+				meta, format, doc, isComment(c.Node.Type()), prose)
 			// A docstring is documentation wherever its query finds it.
 			cm.IsDoc = cm.IsDoc || name == "docstring" && !cm.Trailing
 			comments = append(comments, cm)
@@ -85,8 +91,10 @@ func (qe *QueryEngine) run(meta, format string, q *tsw.Query, source []byte) []C
 }
 
 // comment builds a Comment from a capture as written: rText begins at byte
-// start of source, on row and column offset, both 0-based.
-func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset int, meta, format, doc string, prose bool) Comment {
+// start of source, on row and column offset, both 0-based, and ends at end.
+// isComment says the capture is a whole comment, the only kind that trails
+// code.
+func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset, end int, meta, format, doc string, isComment, prose bool) Comment {
 	// The Lua grammar's comment tokens swallow the whitespace --
 	// newlines included -- that precedes them; shift the node past
 	// it so Line and Offset point at the delimiter.
@@ -167,9 +175,12 @@ func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset i
 		cText = buf.String()
 	}
 
-	// Code before the comment on its line makes it trailing.
-	lineStart := bytes.LastIndexByte(source[:start], '\n') + 1
-	trailing := strings.TrimSpace(string(source[lineStart:start])) != ""
+	// Only a comment trails code. A string, JSX text or the prose inside a
+	// comment can open with what reads as a delimiter, as a docstring's `"""`
+	// does, but none is a comment. start and offset are the delimiter's, so
+	// a Lua comment is measured on its own line rather than the one its node
+	// begins on.
+	trailing := isComment && followsCode(source[start-offset:start], source[end:], qe.jsx)
 	if trailing {
 		// A comment after code annotates its own line; it documents no
 		// declaration, even one that follows it.
@@ -190,6 +201,39 @@ func (qe *QueryEngine) comment(source []byte, rText string, start, row, offset i
 		Format:   format,
 		Doc:      doc,
 	}
+}
+
+// isComment reports whether a grammar's node type is a whole comment, as the
+// built-in queries capture one. Rust's `doc_comment` is the prose inside a
+// comment, not a comment.
+func isComment(kind string) bool {
+	switch kind {
+	case "comment", "line_comment", "block_comment", "multiline_comment", "emmy_documentation":
+		return true
+	}
+	return false
+}
+
+// followsCode reports whether code comes before a comment on its line, given
+// the line up to the comment and what follows the comment.
+//
+// JSX wraps a comment in braces, `{/* */}`, so in a grammar that reads JSX a
+// `{` that a `}` closes right after the comment is not code, and a run of
+// such lines is one block, as a run of `//` lines is. An object literal that
+// holds only a comment reads the same way.
+func followsCode(before, after []byte, jsx bool) bool {
+	before = bytes.TrimFunc(before, isBlank)
+	if jsx && bytes.HasSuffix(before, []byte("{")) && bytes.HasPrefix(bytes.TrimLeft(after, " \t"), []byte("}")) {
+		before = bytes.TrimFunc(before[:len(before)-1], isBlank)
+	}
+	return len(before) > 0
+}
+
+// isBlank reports whether r is whitespace or U+FEFF, the byte order mark a
+// file may open with. The parser skips the mark, so a comment after it on the
+// first line follows no code.
+func isBlank(r rune) bool {
+	return unicode.IsSpace(r) || r == '\uFEFF'
 }
 
 // stripDelims takes a comment's delimiters off its edges: the marker or
