@@ -160,7 +160,7 @@ async function config(options = {}) {
 	return json(baseFlags(options).concat('ls-config'), options, undefined, {});
 }
 
-// Where Vale looks for its default StylesPath, .vale.ini, and native host.
+// Where Vale looks for its default StylesPath and .vale.ini.
 async function dirs(options = {}) {
 	return json(baseFlags(options).concat('ls-dirs'), options, undefined, {});
 }

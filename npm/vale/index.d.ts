@@ -69,5 +69,5 @@ export declare function fixFiles(files: string | string[], options?: Options): P
 /** The configuration a lint run in `cwd` would use, fully resolved. */
 export declare function config(options?: Options): Promise<Record<string, unknown>>;
 
-/** Where Vale looks for its default StylesPath, .vale.ini, and native host. */
-export declare function dirs(options?: Options): Promise<{ StylesPath: string; '.vale.ini': string; 'vale-native': string }>;
+/** Where Vale looks for its default StylesPath and .vale.ini. */
+export declare function dirs(options?: Options): Promise<{ StylesPath: string; '.vale.ini': string }>;

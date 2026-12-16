@@ -78,7 +78,7 @@ var commands = map[string]command{
 		Run:     printDirs,
 		Summary: "Print the default configuration directories to stdout.",
 		Usage:   "ls-dirs",
-		Detail:  "Shows where Vale looks for a StylesPath, a `.vale.ini`, and the\nnative messaging host, and whether each one is there.",
+		Detail:  "Shows where Vale looks for a StylesPath and a `.vale.ini`,\nand whether each one is there.",
 	},
 	"ls-vars": {
 		Run:     printVars,
@@ -138,18 +138,15 @@ var commands = map[string]command{
 			"Experimental: the tools and their arguments may change.",
 	},
 
-	// Private: the API surface the editor integrations and the native host
-	// use. Reachable by name, absent from the help.
-	"host-install":   {Run: installNativeHost, Summary: "Install the native messaging host.", Hidden: true},
-	"host-uninstall": {Run: uninstallNativeHost, Summary: "Uninstall the native messaging host.", Hidden: true},
-	"compile":        {Run: compileRule, Summary: "Print a rule's compiled pattern.", Hidden: true},
-	"run":            {Run: runRule, Summary: "Run a single rule against a file.", Hidden: true},
-	"transform":      {Run: transform, Summary: "Print a file after its transform.", Hidden: true},
-	"ls-path":        {Run: pathInfo, Summary: "Print the configuration files in scope.", Hidden: true},
-	"fix":            {Run: fix, Summary: "Attempt to automatically fix the given alert.", Usage: "fix <alert> | fix --apply <path>...", Hidden: true},
-	"tag":            {Run: runTag, Summary: "Print a file's part-of-speech tags.", Hidden: true},
-	"dc":             {Run: printConfig, Summary: "Alias for `ls-config`.", Hidden: true},
-	"load":           {Run: loadConfigs, Summary: "Print a merged pair of configurations.", Hidden: true},
+	// Private: the API surface the editor integrations use. Reachable by name, absent from the help.
+	"compile":   {Run: compileRule, Summary: "Print a rule's compiled pattern.", Hidden: true},
+	"run":       {Run: runRule, Summary: "Run a single rule against a file.", Hidden: true},
+	"transform": {Run: transform, Summary: "Print a file after its transform.", Hidden: true},
+	"ls-path":   {Run: pathInfo, Summary: "Print the configuration files in scope.", Hidden: true},
+	"fix":       {Run: fix, Summary: "Attempt to automatically fix the given alert.", Usage: "fix <alert> | fix --apply <path>...", Hidden: true},
+	"tag":       {Run: runTag, Summary: "Print a file's part-of-speech tags.", Hidden: true},
+	"dc":        {Run: printConfig, Summary: "Alias for `ls-config`.", Hidden: true},
+	"load":      {Run: loadConfigs, Summary: "Print a merged pair of configurations.", Hidden: true},
 }
 
 func fix(args []string, flags *core.CLIFlags) error {
@@ -529,20 +526,10 @@ func printDirs(_ []string, flags *core.CLIFlags) error {
 		configFound = pterm.FgRed.Sprint("✗")
 	}
 
-	native, _ := getNativeConfig()
-	nativeDir := filepath.Dir(native)
-	nativeExe := filepath.Join(nativeDir, getExecName("vale-native"))
-
-	nativeFound := pterm.FgGreen.Sprint("✓")
-	if !system.FileExists(native) {
-		nativeFound = pterm.FgRed.Sprint("✗")
-	}
-
 	if flags.Output == "JSON" {
 		return printJSON(map[string]string{
-			"StylesPath":  styles,
-			".vale.ini":   cfg,
-			"vale-native": nativeExe,
+			"StylesPath": styles,
+			".vale.ini":  cfg,
 		})
 	}
 
@@ -550,7 +537,6 @@ func printDirs(_ []string, flags *core.CLIFlags) error {
 		{"Asset", "Default Location", "Found"},
 		{toCodeStyle("StylesPath"), styles, stylesFound},
 		{toCodeStyle(".vale.ini"), cfg, configFound},
-		{toCodeStyle("vale-native"), nativeExe, nativeFound},
 	}
 
 	return pterm.DefaultTable.WithHasHeader().WithData(tableData).Render()
