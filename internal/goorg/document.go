@@ -168,9 +168,14 @@ func (c *Configuration) Silent() *Configuration {
 	return c
 }
 
+// maxLine is the longest line read: the scanner's own limit is 64 KB,
+// which a paragraph written on one line passes.
+const maxLine = 1 << 30
+
 func (d *Document) tokenize(input io.Reader) {
 	d.tokens = []token{}
 	scanner := bufio.NewScanner(input)
+	scanner.Buffer(nil, maxLine)
 	for scanner.Scan() {
 		d.tokens = append(d.tokens, tokenize(scanner.Text()))
 	}

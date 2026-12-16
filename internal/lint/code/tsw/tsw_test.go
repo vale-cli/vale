@@ -11,7 +11,7 @@ import (
 )
 
 // grammar loads a module built by grammars/build.sh, or skips.
-func grammar(t *testing.T, name string) *Language {
+func grammar(t *testing.T, name string) *Language { //nolint:unparam // the tests share one grammar
 	t.Helper()
 	wasm, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "grammars", "dist", name+".wasm"))
 	if err != nil {
@@ -135,4 +135,21 @@ func TestConcurrentParses(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// A `#match?` that names no pattern is the query's error.
+func TestQueryRefusesABadPattern(t *testing.T) {
+	lang := grammar(t, "go")
+	tree, err := lang.Parse([]byte(goSrc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tree.Close()
+
+	if _, err = tree.Query(`((comment) @c (#match? @c "(unclosed"))`); err == nil {
+		t.Fatal("a query with an invalid pattern was accepted")
+	}
+	if _, err = tree.Query(`((comment) @c (#match? @c "^//"))`); err != nil {
+		t.Fatal(err)
+	}
 }

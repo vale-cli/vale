@@ -163,7 +163,7 @@ func (re *Regexp) ruledOut(s string) (bool, bool) {
 		return false, false
 	}
 	re.linear.get()
-	if re.linear.quick == nil || timed(re, s, func() bool { return re.linear.quick.MatchString(s) }) {
+	if re.linear.quick == nil || re.linear.tooMuch(s) || timed(re, s, func() bool { return re.linear.quick.MatchString(s) }) {
 		return false, false
 	}
 	if re.linear.asked.Add(1)%linearCheck == 0 {
@@ -211,7 +211,7 @@ func (re *Regexp) trying(s string) (time.Duration, bool, bool) {
 		return 0, false, false
 	}
 	re.linear.get()
-	if re.linear.quick == nil {
+	if re.linear.quick == nil || re.linear.tooMuch(s) {
 		return 0, false, false
 	}
 	start := time.Now()
@@ -244,6 +244,9 @@ func (re *Regexp) sameMatches(s string) (*regexp.Regexp, bool) {
 		re.linear.all.mode.Store(linearOff)
 		return nil, false
 	}
+	if re.linear.tooMuch(s) {
+		return nil, false
+	}
 	if re.linear.all.mode.Load() == linearTrying {
 		if len(s) < linearMin {
 			return nil, false
@@ -259,9 +262,16 @@ const (
 	linearStates = 1 << 18
 
 	// linearWork is the pattern's states times the subject's length past
-	// which the asking is timed.
+	// which the asking is timed, and linearMost past which there is none:
+	// a search given up on runs to its end all the same.
 	linearWork = 1 << 27
+	linearMost = linearWork << 8
 )
+
+// tooMuch reports whether asking about s is more work than is ever begun.
+func (l *lazyLinear) tooMuch(s string) bool {
+	return l.size*len(s) > linearMost
+}
 
 // timed runs a search that cannot be stopped, and gives up waiting for one
 // that outlasts the pattern's limit.
@@ -276,10 +286,14 @@ func timed[T any](re *Regexp, s string, search func() T) T {
 // Aside runs a search of n bytes by a standard-library pattern of so many
 // states, and gives up waiting after limit with a MatchError out of time.
 // Only a large pattern on a long subject can take that long, so only that
-// is run on a goroutine of its own.
+// is run on a goroutine of its own, and the largest are not begun.
 func Aside[T any](states, n int, limit time.Duration, search func() T) (T, error) {
 	if states*n < linearWork || limit <= 0 {
 		return search(), nil
+	}
+	if states*n > linearMost {
+		var none T
+		return none, outOfTime(limit)
 	}
 	done := make(chan T, 1)
 	go func() { done <- search() }()

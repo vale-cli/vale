@@ -78,6 +78,8 @@ func (l *Linter) lintCodeOld(f *core.File) error {
 	}
 
 	scanner := bufio.NewScanner(strings.NewReader(f.Content))
+	// A line is as long as the file may be: a minified one is one line.
+	scanner.Buffer(nil, len(f.Content)+1)
 	ignored := l.Manager.Config.IgnoredScopes
 
 	skipAll := core.StringInSlice("comment", ignored)

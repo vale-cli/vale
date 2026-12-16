@@ -172,3 +172,16 @@ func TestCompileRefusesDeepNesting(t *testing.T) {
 		}
 	}
 }
+
+// A search too large to give up on cheaply is not begun.
+func TestAsideBeginsNoSearchItCannotAfford(t *testing.T) {
+	ran := false
+	_, err := Aside(linearStates, linearMost, time.Second, func() bool { ran = true; return true })
+	failed := (*MatchError)(nil)
+	if ran || !errors.As(err, &failed) || !failed.TimedOut() {
+		t.Errorf("ran = %v, err = %v", ran, err)
+	}
+	if got, serr := Aside(10, 10, time.Second, func() bool { return true }); !got || serr != nil {
+		t.Errorf("a small search: %v, %v", got, serr)
+	}
+}

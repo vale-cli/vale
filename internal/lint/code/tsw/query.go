@@ -82,9 +82,39 @@ func (t *Tree) Query(expr string) (*Query, error) {
 		}
 		q.predicates = append(q.predicates, steps)
 	}
+	if err := t.compilePatterns(q); err != nil {
+		return nil, err
+	}
 
 	in.queries[expr] = q
 	return q, nil
+}
+
+// compilePatterns compiles each pattern a `#match?` names, so that one
+// that is no pattern is the query's error.
+func (t *Tree) compilePatterns(q *Query) error {
+	for _, steps := range q.predicates {
+		for start := 0; start < len(steps); start++ {
+			end := start
+			for end < len(steps) && steps[end].kind != stepDone {
+				end++
+			}
+			pred := steps[start:end]
+			start = end
+			if len(pred) < 3 || pred[0].kind != stepString {
+				continue
+			}
+			if op := t.stringValue(q, pred[0].value); op != "match?" && op != "not-match?" {
+				continue
+			}
+			re, err := regexp.Compile(t.stringValue(q, pred[2].value))
+			if err != nil {
+				return fmt.Errorf("query: %w", err)
+			}
+			q.regexps.Store(pred[2].value, re)
+		}
+	}
+	return nil
 }
 
 // stringValue is a predicate's literal argument.
