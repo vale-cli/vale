@@ -59,6 +59,10 @@ func syncPkg(pkg, path string, idx int) (string, error) {
 	if syncing[key] {
 		return "", nil
 	}
+	if len(syncing) >= maxPkgDepth {
+		return "", core.NewE100("sync", fmt.Errorf(
+			"'%s': packages are nested more than %d deep", pkg, maxPkgDepth))
+	}
 	syncing[key] = true
 	defer delete(syncing, key)
 
@@ -77,7 +81,22 @@ func syncPkg(pkg, path string, idx int) (string, error) {
 	return loadPkg(system.FileNameWithoutExt(pkg), pkg, path, idx, want)
 }
 
+// maxPkgDepth is how far one package's `Packages` may lead into another's.
+const maxPkgDepth = 10
+
+// checkPkgName refuses a name that is a path. A package installs under its
+// name, so `..` would put it beside the StylesPath, in place of what's there.
+func checkPkgName(name string) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return core.NewE100("sync", fmt.Errorf("'%s' is not a package name", name))
+	}
+	return nil
+}
+
 func loadPkg(name, urlOrPath, styles string, index int, want string) (string, error) {
+	if err := checkPkgName(name); err != nil {
+		return "", err
+	}
 	if fileInfo, err := os.Stat(urlOrPath); err == nil {
 		if fileInfo.IsDir() {
 			if want != "" {
@@ -189,6 +208,9 @@ func pkgRoot(dir, name string) string {
 
 func installPkg(dir, name, styles string, index int) error {
 	name = pkgRoot(dir, name)
+	if err := checkPkgName(name); err != nil {
+		return err
+	}
 
 	root := filepath.Join(dir, name)
 	path := filepath.Join(root, "styles")
@@ -196,6 +218,10 @@ func installPkg(dir, name, styles string, index int) error {
 	cfg := filepath.Join(root, ".vale.ini")
 
 	if !system.IsDir(path) && !system.FileExists(cfg) {
+		// A style may not take the name of a directory sync keeps.
+		if name == "config" || name == core.PipeDir {
+			return core.NewE100("sync", fmt.Errorf("'%s' is not a style's name", name))
+		}
 		installedStyles[name] = true
 		return moveAsset(name, dir, styles) // style-only
 	}
@@ -268,10 +294,12 @@ func moveDir(oldPath, newPath string) error {
 	}
 
 	for _, file := range files {
-		if !file.IsDir() || file.Name() != "config" {
-			if err = moveAsset(file.Name(), oldPath, newPath); err != nil {
-				return err
-			}
+		// `config` is merged by the caller, and the pipeline is sync's own.
+		if file.Name() == "config" || file.Name() == core.PipeDir {
+			continue
+		}
+		if err = moveAsset(file.Name(), oldPath, newPath); err != nil {
+			return err
 		}
 	}
 

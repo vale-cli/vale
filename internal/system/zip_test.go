@@ -81,3 +81,51 @@ func TestUnarchiveRefusesEscapingPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestUnarchiveWritesPlainFiles(t *testing.T) {
+	// The archive names a mode; the file gets a plain one.
+	path := filepath.Join(t.TempDir(), "test.zip")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	h := &zip.FileHeader{Name: "run.sh"}
+	h.SetMode(0o4777)
+	e, err := w.CreateHeader(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	dest := filepath.Join(t.TempDir(), "out")
+	if err = Unarchive(path, dest); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dest, "run.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode(); mode&^0o644 != 0 {
+		t.Fatalf("got mode %v, want no more than 0644", mode)
+	}
+}
+
+func TestUnarchiveStopsAtItsLimit(t *testing.T) {
+	// The limit is on the archive, not on each file, and passing it is an
+	// error and not a file cut short.
+	old := maxUnarchived
+	maxUnarchived = 10
+	t.Cleanup(func() { maxUnarchived = old })
+
+	src := zipWith(t, map[string]string{"a.txt": "123456", "b.txt": "123456"})
+	if err := Unarchive(src, filepath.Join(t.TempDir(), "out")); err == nil {
+		t.Fatal("an archive past its limit was unpacked")
+	}
+}

@@ -22,7 +22,7 @@ const digestMark = "#sha256:"
 // splitDigest separates a package from the digest it's pinned to, which is
 // "" for an unpinned one.
 func splitDigest(pkg string) (string, string, error) {
-	i := strings.LastIndex(pkg, digestMark)
+	i := strings.LastIndex(strings.ToLower(pkg), digestMark)
 	if i < 0 {
 		return pkg, "", nil
 	}

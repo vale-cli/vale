@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// maxUnarchivedFile bounds what a single archived file may expand to, so that
-// a small archive cannot ask for an unbounded write.
-const maxUnarchivedFile = 10 * 1024 * 1024 * 1024
+// maxUnarchived bounds what an archive may expand to, so that a small one
+// cannot ask for an unbounded write.
+var maxUnarchived int64 = 10 << 30
 
 // Unarchive extracts a ZIP archive to a destination directory.
 func Unarchive(src, dest string) error {
@@ -25,8 +25,9 @@ func Unarchive(src, dest string) error {
 		return err
 	}
 
+	left := maxUnarchived
 	for _, file := range r.File {
-		if err = extract(file, dest); err != nil {
+		if err = extract(file, dest, &left); err != nil {
 			return err
 		}
 	}
@@ -41,7 +42,10 @@ func Unarchive(src, dest string) error {
 // and so that closing the written file can report a failure. A write is not
 // necessarily on the disk until the handle is closed, so discarding that error
 // discards the only sign that the file is incomplete.
-func extract(file *zip.File, dest string) (err error) {
+//
+// left is what the archive may still write, and an entry that needs more
+// is an error. A file is written as a plain one, whatever mode it names.
+func extract(file *zip.File, dest string, left *int64) (err error) {
 	destPath := filepath.Join(dest, filepath.Clean(file.Name))
 	if !strings.HasPrefix(destPath, filepath.Clean(dest)+string(os.PathSeparator)) {
 		return fmt.Errorf("invalid file path: %s", file.Name)
@@ -61,7 +65,7 @@ func extract(file *zip.File, dest string) (err error) {
 	defer srcFile.Close() //nolint:errcheck // read-only; nothing to lose on close
 
 	dstFile, err := os.OpenFile(
-		destPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode())
+		destPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
 	}
@@ -73,7 +77,10 @@ func extract(file *zip.File, dest string) (err error) {
 		}
 	}()
 
-	_, err = io.Copy(dstFile, io.LimitReader(srcFile, maxUnarchivedFile))
+	n, err := io.Copy(dstFile, io.LimitReader(srcFile, *left+1))
+	if *left -= n; err == nil && *left < 0 {
+		err = fmt.Errorf("the archive expands to more than %d GiB", maxUnarchived>>30)
+	}
 
 	return err
 }

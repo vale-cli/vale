@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -394,5 +397,96 @@ func TestSyncStepsCountPackageGrammars(t *testing.T) {
 	}
 	if n := syncSteps(read(), 1); n != 2 {
 		t.Fatalf("after the package: got %d steps, want 2", n)
+	}
+}
+
+func TestSyncRefusesAPathForAName(t *testing.T) {
+	// A package installs under its name. One that works out to `..` or `.`
+	// would be installed over the StylesPath's parent, or over the
+	// StylesPath; it is refused, and what's there is left alone.
+	body := zipOf(t, map[string]string{"a/Rule.yml": "x", "b/Rule.yml": "x"})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	for _, tail := range []string{"#/...", "#/..", "?/..."} {
+		root := t.TempDir()
+		styles := filepath.Join(root, "styles")
+		kept := filepath.Join(styles, "Mine", "Rule.yml")
+		if err := os.MkdirAll(filepath.Dir(kept), os.ModePerm); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{kept, filepath.Join(root, "keep.txt")} {
+			if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if _, err := syncPkg(srv.URL+"/a.zip"+tail, styles, 0); err == nil {
+			t.Errorf("%s: installed", tail)
+		}
+		for _, f := range []string{kept, filepath.Join(root, "keep.txt")} {
+			if !system.FileExists(f) {
+				t.Errorf("%s: %s is gone", tail, f)
+			}
+		}
+	}
+}
+
+func TestSyncKeepsItsOwnDirectories(t *testing.T) {
+	// An archive doesn't get to replace `config` or the pipeline: not as
+	// a style of that name, and not from inside its `styles`.
+	styles := filepath.Join(t.TempDir(), "styles")
+	vocab := filepath.Join(styles, "config", "vocabularies", "Mine", "accept.txt")
+	if err := os.MkdirAll(filepath.Dir(vocab), os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(vocab, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"config", core.PipeDir} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, name), os.ModePerm); err != nil {
+			t.Fatal(err)
+		}
+		if err := installPkg(dir, "Pkg", styles, 0); err == nil {
+			t.Errorf("a style named %s was installed", name)
+		}
+	}
+
+	dir := t.TempDir()
+	inner := filepath.Join(dir, "Pkg", "styles")
+	if err := os.MkdirAll(filepath.Join(inner, core.PipeDir), os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(inner, core.PipeDir, "9-x.ini"), filepath.Join(inner, "config")} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := installPkg(dir, "Pkg", styles, 0); err != nil {
+		t.Fatal(err)
+	}
+	if system.FileExists(filepath.Join(styles, core.PipeDir, "9-x.ini")) {
+		t.Error("a package wrote into the pipeline directory")
+	}
+	if !system.FileExists(vocab) {
+		t.Error("a package's file replaced the config directory")
+	}
+}
+
+func TestSyncStopsAtNestedDepth(t *testing.T) {
+	// Each package names the next: past maxPkgDepth, sync stops.
+	root := t.TempDir()
+	for i := 0; i <= maxPkgDepth; i++ {
+		localPkg(t, root, fmt.Sprintf("P%d", i), filepath.Join(root, fmt.Sprintf("P%d", i+1)))
+	}
+	localPkg(t, root, fmt.Sprintf("P%d", maxPkgDepth+1))
+
+	_, err := syncPkg(filepath.Join(root, "P0"), filepath.Join(root, "styles"), 0)
+	if err == nil || !strings.Contains(err.Error(), "nested more than") {
+		t.Fatalf("got %v, want a depth error", err)
 	}
 }

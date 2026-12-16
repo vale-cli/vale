@@ -19,6 +19,7 @@ func TestSplitDigest(t *testing.T) {
 		"https://x.test/Pkg.zip":                       {"https://x.test/Pkg.zip", ""},
 		"https://x.test/Pkg.zip#sha256:" + d:           {"https://x.test/Pkg.zip", d},
 		"Google#sha256:" + strings.ToUpper(d):          {"Google", d},
+		"Google#SHA256:" + d:                           {"Google", d},
 		"path/to/Pkg.zip#sha256:" + strings.ToLower(d): {"path/to/Pkg.zip", d},
 	} {
 		pkg, digest, err := splitDigest(in)
