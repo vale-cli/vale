@@ -15,7 +15,7 @@ require (
 	github.com/expr-lang/expr v1.17.7
 	github.com/gobwas/glob v1.1.0
 	github.com/jdkato/go-tree-sitter-julia v0.1.0
-	github.com/jdkato/prose/v3 v3.4.0
+	github.com/jdkato/prose/v3 v3.4.1-0.20261216224223-cae0ea1fecc4
 	github.com/mattn/go-isatty v0.0.20
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/olekukonko/tablewriter v1.1.4
@@ -28,7 +28,7 @@ require (
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tomwright/dasel/v2 v2.8.1
 	github.com/tomwright/dasel/v3 v3.11.2
-	github.com/vale-cli/tengo/v2 v2.17.1-0.20261216214009-2a5c66beafd6
+	github.com/vale-cli/tengo/v2 v2.17.1-0.20261216224225-154d81a71932
 	github.com/yuin/goldmark v1.8.6
 	golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8
 	golang.org/x/net v0.62.0

@@ -89,3 +89,21 @@ func TestValeRegexInSetup(t *testing.T) {
 		}
 	}
 }
+
+// A group that took no part in a match is undefined, not an error.
+func TestScriptFindLeavesAnUnmatchedGroupUndefined(t *testing.T) {
+	cfg, root := styleTree(t, nil)
+	s, err := importing(cfg, filepath.Join(root, "House", "G.yml"),
+		"text := import(\"text\")\nmatches := []\nm := text.re_find(`(a)|(b)`, scope, 1)\n"+
+			"if is_undefined(m[0][1]) { matches = [{begin: m[0][2].begin, end: m[0][2].end}] }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alerts, err := s.Run(nlp.Block{Text: "b"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts) != 1 || alerts[0].Match != "b" {
+		t.Errorf("alerts = %+v", alerts)
+	}
+}

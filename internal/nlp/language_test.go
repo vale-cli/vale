@@ -67,3 +67,22 @@ func TestTaggerForMissingModel(t *testing.T) {
 		}
 	}
 }
+
+// A word that is a noun everywhere else is a verb in a command.
+func TestCommandIsAVerb(t *testing.T) {
+	tagger, err := TaggerFor("", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		words []string
+		at    int
+	}{
+		{[]string{"Label", "the", "valve", "."}, 0},
+		{[]string{"Do", "not", "label", "the", "valve", "."}, 2},
+	} {
+		if got := tagger.Tag(c.words)[c.at].Tag; got != "VB" {
+			t.Errorf("%v: %q is %s, want VB", c.words, c.words[c.at], got)
+		}
+	}
+}
