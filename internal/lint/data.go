@@ -99,6 +99,21 @@ func (l *Linter) lintScopedValues(f *core.File, values []core.ScopedValues) erro
 		}
 	}
 
+	// Whether a line holds an escaped newline, asked once a line: a file
+	// written on one line has every value on it.
+	escapes := map[int]bool{}
+	escaped := func(n int, line string, placed bool) bool {
+		if !placed {
+			return strings.Contains(line, "\\n")
+		}
+		has, known := escapes[n]
+		if !known {
+			has = strings.Contains(line, "\\n")
+			escapes[n] = has
+		}
+		return has
+	}
+
 	var page pageData
 	for _, match := range values {
 		f.SetMetaScope(match.Scope)
@@ -138,7 +153,7 @@ func (l *Linter) lintScopedValues(f *core.File, values []core.ScopedValues) erro
 				}
 			}
 
-			if strings.Contains(line, "\\n") && !sv.Joined {
+			if !sv.Joined && escaped(i, line, fromParse) {
 				f.SetText(strings.ReplaceAll(v, "\n", " "))
 			} else {
 				f.SetText(v)
