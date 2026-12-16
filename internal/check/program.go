@@ -176,6 +176,9 @@ func compileProgramWith(src []byte, once int, modules tengo.ModuleGetter, variab
 		initial[symbols.Define(name).Index] = obj
 	}
 
+	if err := scriptShape(src); err != nil {
+		return nil, err
+	}
 	fileSet := parser.NewFileSet()
 	srcFile := fileSet.AddFile("(main)", -1, len(src))
 	file, err := parser.NewParser(srcFile, src, nil).ParseFile()
@@ -412,7 +415,14 @@ func moduleMap(names ...string) *tengo.ModuleMap {
 		if re, found := compiledPatterns.Load(pattern.Value); found {
 			return re.(tengo.Object), nil //nolint:errcheck // only objects are stored
 		}
+		size := rx.States(pattern.Value)
+		if size > rx.MaxStates {
+			return nil, errors.New("re_compile: the pattern is too large")
+		}
 		re, err := compile.Value(args...)
+		if methods, isMap := re.(*tengo.ImmutableMap); err == nil && isMap {
+			re = withinLimit(methods, size)
+		}
 		// What it returns is the pattern's methods, which hold no state
 		// of a run: safe to hand to every run, on any goroutine.
 		if _, immutable := re.(*tengo.ImmutableMap); err == nil && immutable && patternCount.Add(1) <= maxPatterns {
@@ -438,8 +448,11 @@ func moduleMap(names ...string) *tengo.ModuleMap {
 					return direct.Value(args...)
 				}
 				re, err := cached(args[0])
+				if err != nil {
+					return nil, err
+				}
 				methods, isMap := re.(*tengo.ImmutableMap)
-				if err != nil || !isMap {
+				if !isMap {
 					return direct.Value(args...)
 				}
 				fn, callable := methods.Value[method].(*tengo.UserFunction)
@@ -452,6 +465,86 @@ func moduleMap(names ...string) *tengo.ModuleMap {
 	}
 	modules.AddBuiltinModule("text", attrs)
 	return modules
+}
+
+// withinLimit is a compiled pattern's methods, each giving up on a search
+// that outlasts a pattern's time limit: the standard library's cannot be
+// stopped part-way.
+func withinLimit(methods *tengo.ImmutableMap, size int) *tengo.ImmutableMap {
+	out := make(map[string]tengo.Object, len(methods.Value))
+	for name, obj := range methods.Value {
+		fn, isFunc := obj.(*tengo.UserFunction)
+		if !isFunc {
+			out[name] = obj
+			continue
+		}
+		out[name] = &tengo.UserFunction{Name: name, Value: func(args ...tengo.Object) (tengo.Object, error) {
+			n := 0
+			for _, arg := range args {
+				if s, isString := arg.(*tengo.String); isString {
+					n += len(s.Value)
+				}
+			}
+			type result struct {
+				obj tengo.Object
+				err error
+			}
+			got, err := rx.Aside(size, n, searchLimit, func() result {
+				out, ferr := fn.Value(args...)
+				return result{out, ferr}
+			})
+			if err != nil {
+				return nil, err
+			}
+			return got.obj, got.err
+		}}
+	}
+	return &tengo.ImmutableMap{Value: out}
+}
+
+const (
+	// maxScript is the largest script read, and maxScriptNesting how deep
+	// its brackets, or a run of its operators, may go: the parser takes
+	// stack for each level, and running out of it ends the process.
+	maxScript        = 1 << 20
+	maxScriptNesting = 1000
+)
+
+// scriptShape refuses a script too large or too deeply nested to parse.
+func scriptShape(src []byte) error {
+	if len(src) > maxScript {
+		return fmt.Errorf("the script is larger than %d bytes", maxScript)
+	}
+	depth, run := 0, 0
+	for _, c := range src {
+		switch c {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		}
+		switch c {
+		case '!', '-', '+', '^', '(', '[', '{', ' ':
+			run++
+		default:
+			run = 0
+		}
+		if depth > maxScriptNesting || run > maxScriptNesting {
+			return errors.New("the script is nested too deeply")
+		}
+	}
+	return nil
+}
+
+// searchLimit is how long one search by the text module may take.
+var searchLimit = rx.MatchLimit
+
+// A script's strings are held to maxScriptString bytes each.
+const maxScriptString = 64 << 20
+
+func init() { //nolint:gochecknoinits // the limits are the library's globals
+	tengo.MaxStringLen = maxScriptString
+	tengo.MaxBytesLen = maxScriptString
 }
 
 // compiledPatterns is each pattern a script has given the text module, up

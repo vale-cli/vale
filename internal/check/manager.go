@@ -494,7 +494,9 @@ func (mgr *Manager) compileCheck(file []byte, chkName, path string) (Rule, bool,
 	}
 	// What a rule names with `${...}` is filled in once every setting is
 	// known: see params.go.
-	applyParams(generic)
+	if perr := applyParams(generic); perr != nil {
+		return nil, false, core.NewE201FromTarget(perr.Error(), "params", path)
+	}
 	if scope, ok := generic["scope"]; scope == nil || !ok {
 		// Not for `sequence`, which needs to tell an unset scope from an
 		// explicit `text` one: it runs on sentences, and has to know whether

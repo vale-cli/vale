@@ -619,6 +619,9 @@ func checkExpression(expr string) error {
 	fileSet := parser.NewFileSet()
 	srcFile := fileSet.AddFile("expression", -1, len(expr))
 
+	if err := scriptShape([]byte(expr)); err != nil {
+		return fmt.Errorf("invalid expression: %w", err)
+	}
 	parsed, err := parser.NewParser(srcFile, []byte(expr), nil).ParseFile()
 	if err != nil {
 		return fmt.Errorf("invalid expression %q: %w", expr, err)

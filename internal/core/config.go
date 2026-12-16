@@ -458,7 +458,7 @@ func GetPackages(src string) ([]string, error) {
 	}
 	// Read as the configuration is: `#` starts a comment only after a
 	// space, so a package's `#sha256:` digest is part of its value.
-	uCfg, err := ini.LoadSources(ini.LoadOptions{SpaceBeforeInlineComment: true}, b)
+	uCfg, err := checked(ini.LoadSources(ini.LoadOptions{SpaceBeforeInlineComment: true}, b))
 	if err != nil {
 		return packages, err
 	}
@@ -493,9 +493,9 @@ func pipeConfig(cfg *Config) ([]string, error) {
 // MockLoad returns the would-be configuration after loading two files, one
 // from the project and one from the user's local directory.
 func MockLoad(project, local string, cfg *Config) error {
-	uCfg, err := ini.LoadSources(ini.LoadOptions{
+	uCfg, err := checked(ini.LoadSources(ini.LoadOptions{
 		AllowShadows:             true,
-		SpaceBeforeInlineComment: true}, project, local)
+		SpaceBeforeInlineComment: true}, project, local))
 
 	if err != nil {
 		return err

@@ -112,3 +112,63 @@ func TestMatchRunsOutOfTime(t *testing.T) {
 	re.Within(20*time.Millisecond).FindAllStringIndex(strings.Repeat("word ", 40)+"!", -1)
 	t.Fatal("the match finished")
 }
+
+// stopped reports whether search ended as a match out of time does.
+func stopped(search func()) (timedOut bool) { //nolint:nonamedreturns // set by the recover
+	defer func() {
+		if failed, ok := recover().(*MatchError); ok {
+			timedOut = failed.TimedOut()
+		}
+	}()
+	search()
+	return false
+}
+
+// Many searches that each finish in time are stopped together.
+func TestWalkRunsOutOfTime(t *testing.T) {
+	re := MustCompile(`c|(?=a)(a+)+$`).Within(100 * time.Millisecond)
+	text := strings.Repeat("c "+strings.Repeat("a", 17)+"! b ", 400)
+	if !stopped(func() { re.FindAllString(text, -1) }) {
+		t.Fatal("a walk of slow searches was not stopped")
+	}
+}
+
+// A pattern too large to ask in linear time has no linear form, and one
+// that is large for its subject is asked within the limit.
+func TestLinearRunsOutOfTime(t *testing.T) {
+	huge := MustCompile(strings.Repeat(`(?:a?){1000}`, 300) + "b")
+	if huge.linear.get() != nil {
+		t.Error("a pattern of 300,000 states has a linear form")
+	}
+
+	large := MustCompile(strings.Repeat(`(?:a?){1000}`, 20) + "b").Within(20 * time.Millisecond)
+	text := strings.Repeat("a", 20000)
+	start := time.Now()
+	if !stopped(func() { large.FindAllStringIndex(text, -1) }) {
+		t.Fatal("a large pattern on a long subject was not stopped")
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("stopped after %v", took)
+	}
+}
+
+// A pattern nested past any use is refused; reading it took seconds.
+func TestCompileRefusesDeepNesting(t *testing.T) {
+	deep := strings.Repeat("(?=a", 20000) + strings.Repeat(")", 20000)
+	start := time.Now()
+	if _, err := Compile(deep); err == nil {
+		t.Error("a pattern 20,000 groups deep compiled")
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("refused after %v", took)
+	}
+	for _, expr := range []string{
+		strings.Repeat("(a)", 5000),
+		"[" + strings.Repeat("(", 5000) + "]",
+		strings.Repeat(`\(`, 5000),
+	} {
+		if _, err := Compile(expr); err != nil {
+			t.Errorf("%.12s: %v", expr, err)
+		}
+	}
+}

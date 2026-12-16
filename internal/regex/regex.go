@@ -22,6 +22,7 @@ package regex
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -90,12 +91,46 @@ const MatchLimit = 2 * time.Second
 
 // Compile parses a regular expression in RE2 compatibility mode.
 func Compile(expr string) (*Regexp, error) {
+	if tooDeep(expr) {
+		return nil, errTooDeep
+	}
 	re, err := regexp2.Compile(expr, regexp2.RE2)
 	if err != nil {
 		return nil, err
 	}
 	re.MatchTimeout = MatchLimit
 	return &Regexp{Regexp: re, tests: &lazyTests{expr: expr}, linear: &lazyLinear{expr: expr}}, nil
+}
+
+// maxGroupDepth is how deep a pattern's groups may nest: reading one takes
+// longer for each level it is inside.
+const maxGroupDepth = 1000
+
+var errTooDeep = errors.New("the pattern's groups are nested too deeply")
+
+// tooDeep reports whether expr nests its groups past maxGroupDepth.
+func tooDeep(expr string) bool {
+	if len(expr) <= maxGroupDepth {
+		return false
+	}
+	depth, class := 0, false
+	for i := 0; i < len(expr); i++ {
+		switch c := expr[i]; {
+		case c == '\\':
+			i++
+		case class:
+			class = c != ']'
+		case c == '[':
+			class = true
+		case c == '(':
+			if depth++; depth > maxGroupDepth {
+				return true
+			}
+		case c == ')':
+			depth--
+		}
+	}
+	return false
 }
 
 // compiled holds the patterns Cached has been asked for.
@@ -121,6 +156,9 @@ func Cached(expr string) (*Regexp, error) {
 func CompileList(expr string, n int) (*Regexp, error) {
 	if n <= listThreshold {
 		return Compile(expr)
+	}
+	if tooDeep(expr) {
+		return nil, errTooDeep
 	}
 	re, err := regexp2.Compile(expr, regexp2.RE2, regexp2.OptionMaxBacktrackingStackSize(-1))
 	if err != nil {
@@ -165,6 +203,14 @@ func (re *Regexp) Within(d time.Duration) *Regexp {
 	engine.MatchTimeout = d
 	return &Regexp{Regexp: &engine, tests: re.tests, linear: re.linear}
 }
+
+// outOfTime is the MatchError for a search stopped from outside the engine.
+func outOfTime(limit time.Duration) *MatchError {
+	return &MatchError{Err: fmt.Errorf("%w after %v", regexp2.ErrMatchTimeout, limit)}
+}
+
+// walkCheck is how many matches pass between looks at the clock.
+const walkCheck = 8
 
 func (e *MatchError) Error() string { return e.Err.Error() }
 
@@ -225,14 +271,14 @@ func (re *Regexp) FindAllStringIndex(s string, n int) [][]int {
 	std, timing := re.sameMatches(s)
 	if std != nil && !timing {
 		// Bytes are runes in such a subject, so the bounds are the same.
-		return std.FindAllStringIndex(s, n)
+		return timed(re, s, func() [][]int { return std.FindAllStringIndex(s, n) })
 	}
 	var quick time.Duration
 	var found [][]int
 	if timing {
 		// Timed both ways; what is returned is the backtracking engine's.
 		start := time.Now()
-		found = std.FindAllStringIndex(s, n)
+		found = timed(re, s, func() [][]int { return std.FindAllStringIndex(s, n) })
 		quick = time.Since(start)
 	}
 	start := time.Now()
@@ -356,6 +402,9 @@ func (re *Regexp) eachMatch(s string, n int, fn func(*regexp2.Match)) {
 		re.checked(m != nil)
 	}
 
+	// The limit is for the walk: each search has it too, and many slow
+	// ones would otherwise add up.
+	var began time.Time
 	count := 0
 	for m != nil {
 		fn(m)
@@ -363,10 +412,16 @@ func (re *Regexp) eachMatch(s string, n int, fn func(*regexp2.Match)) {
 		if n > 0 && count >= n {
 			return
 		}
+		if count == 1 {
+			began = time.Now()
+		}
 
 		m, err = re.FindNextMatch(m)
 		if err != nil {
 			panic(&MatchError{Err: err})
+		}
+		if count%walkCheck == 0 && re.MatchTimeout > 0 && time.Since(began) > re.MatchTimeout {
+			panic(outOfTime(re.MatchTimeout))
 		}
 	}
 }

@@ -38,24 +38,34 @@ var reParam = regexp.MustCompile(`\$\{([A-Za-z][A-Za-z0-9_]*)\}`)
 // applyParams writes a rule's parameters into it, and takes them away: the
 // rule the decoder reads has none. A script keeps its own, which it reads
 // as variables.
-func applyParams(generic baseCheck) {
+func applyParams(generic baseCheck) error {
 	if extends, _ := generic["extends"].(string); extends == "script" {
-		return
+		return nil
 	}
 	params, ok := generic["params"].(map[string]interface{})
 	if !ok {
-		return
+		return nil
 	}
 	delete(generic, "params")
+	left := maxParamText
 	for key, value := range generic {
 		if !fixedKeys[key] {
-			generic[key] = withParams(value, params, patternKeys[key])
+			generic[key] = withParams(value, params, patternKeys[key], &left)
 		}
 	}
+	if left < 0 {
+		return fmt.Errorf("the rule's parameters fill in more than %d bytes", maxParamText)
+	}
+	return nil
 }
 
+// maxParamText is the most text a rule's parameters may write into it: a
+// long value named many times is the two multiplied.
+const maxParamText = 8 << 20
+
 // withParams is a value of a rule with each `${name}` in it filled in.
-func withParams(value interface{}, params map[string]interface{}, pattern bool) interface{} {
+// left is how much more may be written; nothing is once it has run out.
+func withParams(value interface{}, params map[string]interface{}, pattern bool, left *int) interface{} {
 	switch v := value.(type) {
 	case string:
 		if !strings.Contains(v, "${") {
@@ -63,21 +73,23 @@ func withParams(value interface{}, params map[string]interface{}, pattern bool) 
 		}
 		return reParam.ReplaceAllStringFunc(v, func(found string) string {
 			set, named := params[found[2:len(found)-1]]
-			if !named {
+			if !named || *left < 0 {
 				return found
 			}
-			return paramText(set, pattern)
+			text := paramText(set, pattern)
+			*left -= len(text)
+			return text
 		})
 	case []string:
 		out := make([]string, len(v))
 		for i, item := range v {
-			out[i], _ = withParams(item, params, pattern).(string)
+			out[i], _ = withParams(item, params, pattern, left).(string)
 		}
 		return out
 	case []interface{}:
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = withParams(item, params, pattern)
+			out[i] = withParams(item, params, pattern, left)
 		}
 		return out
 	case map[string]interface{}:
@@ -85,9 +97,9 @@ func withParams(value interface{}, params map[string]interface{}, pattern bool) 
 		for key, item := range v {
 			// What a `swap` looks for is its key; what it offers is text.
 			if pattern {
-				key, _ = withParams(key, params, true).(string)
+				key, _ = withParams(key, params, true, left).(string)
 			}
-			out[key] = withParams(item, params, false)
+			out[key] = withParams(item, params, false, left)
 		}
 		return out
 	}

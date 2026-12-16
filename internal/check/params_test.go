@@ -2,6 +2,7 @@ package check
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -20,7 +21,9 @@ func TestApplyParams(t *testing.T) {
 		"exceptions": []string{`${names}`},
 		"swap":       map[string]interface{}{`${names}`: "${names}"},
 	}
-	applyParams(generic)
+	if err := applyParams(generic); err != nil {
+		t.Fatal(err)
+	}
 
 	want := baseCheck{
 		"extends":    "existence",
@@ -38,8 +41,26 @@ func TestApplyParams(t *testing.T) {
 // A script's parameters are its variables, and stay.
 func TestApplyParamsLeavesAScript(t *testing.T) {
 	generic := baseCheck{"extends": "script", "script": "x := \"${n}\"", "params": map[string]interface{}{"n": 1}}
-	applyParams(generic)
+	if err := applyParams(generic); err != nil {
+		t.Fatal(err)
+	}
 	if _, kept := generic["params"]; !kept || generic["script"] != "x := \"${n}\"" {
 		t.Errorf("a script was changed: %#v", generic)
+	}
+}
+
+// A long value named many times is refused, not written out.
+func TestParamsHaveALimit(t *testing.T) {
+	raw := make([]interface{}, 5000)
+	for i := range raw {
+		raw[i] = "${x}"
+	}
+	generic := baseCheck{
+		"extends": "existence",
+		"params":  map[string]interface{}{"x": strings.Repeat("a", 100000)},
+		"raw":     raw,
+	}
+	if err := applyParams(generic); err == nil {
+		t.Fatal("500 MB of parameters were written into a rule")
 	}
 }

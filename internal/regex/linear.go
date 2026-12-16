@@ -26,6 +26,9 @@ type lazyLinear struct {
 	expr string
 	re   *regexp.Regexp
 
+	// size is about how many states the pattern compiles to.
+	size int
+
 	// nonEmpty is whether the pattern always matches something.
 	nonEmpty bool
 
@@ -120,6 +123,12 @@ var reUngreedy = regexp.MustCompile(`\(\?[a-zA-Z]*U`)
 
 func (l *lazyLinear) get() *regexp.Regexp {
 	l.once.Do(func() {
+		tree, perr := syntax.Parse(l.expr, syntax.Perl)
+		if perr != nil || states(tree) > linearStates {
+			l.ask.mode.Store(linearOff)
+			l.all.mode.Store(linearOff)
+			return
+		}
 		re, err := regexp.Compile(l.expr)
 		if err != nil {
 			l.ask.mode.Store(linearOff)
@@ -130,9 +139,8 @@ func (l *lazyLinear) get() *regexp.Regexp {
 		if dfa, derr := coregex.Compile(l.expr); derr == nil {
 			l.quick = dfa
 		}
-		if tree, perr := syntax.Parse(l.expr, syntax.Perl); perr == nil {
-			l.nonEmpty = minLength(tree) > 0
-		}
+		l.nonEmpty = minLength(tree) > 0
+		l.size = states(tree)
 		if reUngreedy.MatchString(l.expr) {
 			l.all.mode.Store(linearOff)
 		}
@@ -155,7 +163,7 @@ func (re *Regexp) ruledOut(s string) (bool, bool) {
 		return false, false
 	}
 	re.linear.get()
-	if re.linear.quick == nil || re.linear.quick.MatchString(s) {
+	if re.linear.quick == nil || timed(re, s, func() bool { return re.linear.quick.MatchString(s) }) {
 		return false, false
 	}
 	if re.linear.asked.Add(1)%linearCheck == 0 {
@@ -207,7 +215,7 @@ func (re *Regexp) trying(s string) (time.Duration, bool, bool) {
 		return 0, false, false
 	}
 	start := time.Now()
-	matched := re.linear.quick.MatchString(s)
+	matched := timed(re, s, func() bool { return re.linear.quick.MatchString(s) })
 	return time.Since(start), matched, true
 }
 
@@ -243,6 +251,80 @@ func (re *Regexp) sameMatches(s string) (*regexp.Regexp, bool) {
 		return std, true
 	}
 	return std, false
+}
+
+const (
+	// linearStates is the largest pattern asked in linear time: the time
+	// is linear in the subject, and in the pattern too.
+	linearStates = 1 << 18
+
+	// linearWork is the pattern's states times the subject's length past
+	// which the asking is timed.
+	linearWork = 1 << 27
+)
+
+// timed runs a search that cannot be stopped, and gives up waiting for one
+// that outlasts the pattern's limit.
+func timed[T any](re *Regexp, s string, search func() T) T {
+	found, err := Aside(re.linear.size, len(s), re.MatchTimeout, search)
+	if err != nil {
+		panic(err)
+	}
+	return found
+}
+
+// Aside runs a search of n bytes by a standard-library pattern of so many
+// states, and gives up waiting after limit with a MatchError out of time.
+// Only a large pattern on a long subject can take that long, so only that
+// is run on a goroutine of its own.
+func Aside[T any](states, n int, limit time.Duration, search func() T) (T, error) {
+	if states*n < linearWork || limit <= 0 {
+		return search(), nil
+	}
+	done := make(chan T, 1)
+	go func() { done <- search() }()
+	wait := time.NewTimer(limit)
+	defer wait.Stop()
+	select {
+	case found := <-done:
+		return found, nil
+	case <-wait.C:
+		var none T
+		return none, outOfTime(limit)
+	}
+}
+
+// States is about how many states the standard library compiles expr to,
+// or MaxStates+1 for one that is larger.
+func States(expr string) int {
+	tree, err := syntax.Parse(expr, syntax.Perl)
+	if err != nil {
+		return 0
+	}
+	return states(tree)
+}
+
+// MaxStates is the largest pattern the standard library is given.
+const MaxStates = linearStates
+
+// states is about how many states a pattern compiles to, a counted
+// repetition written out.
+func states(re *syntax.Regexp) int {
+	n := 1
+	if re.Op == syntax.OpLiteral {
+		n = len(re.Rune)
+	}
+	if re.Op == syntax.OpRepeat {
+		times := max(re.Min, re.Max, 1)
+		if re.Max < 0 {
+			times = re.Min + 1
+		}
+		return min(times*states(re.Sub[0]), linearStates+1)
+	}
+	for _, sub := range re.Sub {
+		n = min(n+states(sub), linearStates+1)
+	}
+	return n
 }
 
 // minLength is the fewest characters a pattern can match.

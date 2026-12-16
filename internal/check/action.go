@@ -13,7 +13,6 @@ import (
 
 	"github.com/jdkato/prose/v3/strcase"
 	"github.com/vale-cli/tengo/v2"
-	"github.com/vale-cli/tengo/v2/stdlib"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -255,8 +254,11 @@ func compileAction(file string, fsys system.FS) (*tengo.Compiled, error) {
 		return nil, err
 	}
 
+	if err = scriptShape(source); err != nil {
+		return nil, err
+	}
 	script := tengo.NewScript(source)
-	script.SetImports(stdlib.GetModuleMap("text", "fmt", "math"))
+	script.SetImports(moduleMap("text", "fmt", "math"))
 
 	if err = script.Add("match", ""); err != nil {
 		return nil, err

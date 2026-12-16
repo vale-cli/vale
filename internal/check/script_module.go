@@ -41,6 +41,10 @@ func (s *styleModule) load(m *styleModules, name, file string) {
 		s.err = fmt.Errorf("import '%s': %w", name, err)
 		return
 	}
+	if err = scriptShape(src); err != nil {
+		s.err = fmt.Errorf("import '%s': %w", name, err)
+		return
+	}
 	s.src = src
 	if data, ok := moduleData(src); ok {
 		s.data = data

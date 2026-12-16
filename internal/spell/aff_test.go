@@ -1,6 +1,7 @@
 package spell
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -535,5 +536,23 @@ func TestDicCountIsAHint(t *testing.T) {
 				t.Errorf("header %q: spell(%q) = false", header, word)
 			}
 		}
+	}
+}
+
+// Affixes that take nothing off a word give reverseSet a new string for
+// each one at every step; it stops at maxReverse of them.
+func TestReverseSetIsBounded(t *testing.T) {
+	var aff strings.Builder
+	aff.WriteString("SET UTF-8\nSFX A Y 40\n")
+	for i := range 40 {
+		fmt.Fprintf(&aff, "SFX A %c%c 0/A .\n", 'a'+i%26, 'a'+i/26)
+	}
+	cfg, err := newDictConfig(strings.NewReader(aff.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.buildIndex()
+	if n := len(cfg.reverseSet("wurld", false)); n > maxReverse+1 {
+		t.Errorf("followed %d strings, want at most %d", n, maxReverse)
 	}
 }

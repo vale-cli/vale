@@ -184,10 +184,13 @@ func applyBlockPatterns(c *core.Config, exts extensionConfig, content string) (s
 					)
 				} else if strings.HasSuffix(exts.Normed, ".rst") {
 					// HACK: We need to add padding for the literal block.
-					for _, c := range pat.FindAllStringSubmatch(s, -1) {
-						sec := fmt.Sprintf(block, core.Indent(c[0], "    "))
-						s = strings.Replace(s, c[0], sec, 1)
+					padded, err := pat.ReplaceFunc(s, func(m rx.Match) string {
+						return fmt.Sprintf(block, core.Indent(m.String(), "    "))
+					}, 0, -1)
+					if err != nil {
+						return s, core.NewE201FromTarget(err.Error(), r, c.Flags.Path)
 					}
+					s = padded
 				} else {
 					var err error
 					s, err = pat.Replace(s, block, 0, -1)

@@ -4,7 +4,9 @@ package lint
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -56,7 +58,9 @@ func (l *Linter) lintDITA(file *core.File) error {
 	}
 
 	// FIXME: The `dita` command is *slow* (~4s per file)!
-	cmd := exec.Command(dita, []string{
+	ctx, cancel := context.WithTimeout(context.Background(), ditaLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, dita, []string{
 		"-i",
 		input,
 		"-f",
@@ -71,6 +75,9 @@ func (l *Linter) lintDITA(file *core.File) error {
 	cmd.Stderr = &out
 
 	if err = cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return core.NewE100(file.Path, fmt.Errorf("dita did not finish within %s", ditaLimit))
+		}
 		// dita's own diagnostics are far more useful than the exit status,
 		// but it doesn't always write any
 		if msg := strings.TrimSpace(out.String()); msg != "" {
@@ -174,7 +181,9 @@ func (l *Linter) prepareDITA(input []string) {
 		return
 	}
 
-	cmd := exec.Command(dita, "-i", mapFile.Name(), "-f", "html5", "-o", outDir,
+	ctx, cancel := context.WithTimeout(context.Background(), ditaBatchLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, dita, "-i", mapFile.Name(), "-f", "html5", "-o", outDir,
 		"-t", filepath.Join(outDir, "temp"), "--nav-toc=none", "--outer.control=quiet")
 	if err = cmd.Run(); err != nil {
 		return

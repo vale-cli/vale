@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/regex/regexp2"
 )
@@ -180,6 +181,7 @@ func (t *Template) parseRule(line string) (rule, error) {
 	if err != nil {
 		return r, fmt.Errorf("invalid rule %q: %w", pattern, err)
 	}
+	re.MatchTimeout = searchLimit
 	r.re = re
 
 	if !hasAction {
@@ -240,6 +242,13 @@ func (t *Template) expand(pattern string) (string, error) {
 	return out.String(), nil
 }
 
+// searchLimit is how long one rule may take on one line, and runLimit a
+// template on one text.
+var (
+	searchLimit = 2 * time.Second
+	runLimit    = 10 * time.Second
+)
+
 // Run reads text through the template and returns its records.
 func (t *Template) Run(text string) ([]Record, error) {
 	var out []Record
@@ -260,13 +269,20 @@ func (t *Template) Run(text string) ([]Record, error) {
 	}
 
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	start := time.Now()
 	for n, line := range lines {
 		if state == "End" {
 			break
 		}
+		if n%64 == 63 && time.Since(start) > runLimit {
+			return out, fmt.Errorf("line %d: the template did not finish within %s", n+1, runLimit)
+		}
 	rules:
 		for _, r := range t.states[state] {
-			m, _ := r.re.FindStringMatch(line)
+			m, err := r.re.FindStringMatch(line)
+			if err != nil {
+				return out, fmt.Errorf("line %d: a rule did not finish within %s", n+1, searchLimit)
+			}
 			if m == nil {
 				continue
 			}

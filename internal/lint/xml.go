@@ -4,9 +4,12 @@ package lint
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/system"
@@ -28,14 +31,28 @@ func (l *Linter) lintXML(file *core.File) error {
 	args := append([]string{}, xsltArgs...)
 	args = append(args, []string{file.Transform, "-"}...)
 
-	cmd := exec.Command(xsltproc, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), xsltLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, xsltproc, args...)
 	cmd.Stdin = strings.NewReader(file.Content)
 	cmd.Stdout = &out
 	cmd.Stderr = &eut
 
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return core.NewE100(file.Path, fmt.Errorf("xsltproc did not finish within %s", xsltLimit))
+		}
 		return core.NewE100(file.Path, errors.New(eut.String()))
 	}
 
 	return l.lintHTMLTokens(file, out.Bytes(), 0)
 }
+
+// A converter Vale starts is given this long: xsltLimit for one file's
+// transform, ditaLimit for one topic, and ditaBatchLimit for a run's
+// topics converted together.
+var (
+	xsltLimit      = time.Minute
+	ditaLimit      = 5 * time.Minute
+	ditaBatchLimit = 30 * time.Minute
+)

@@ -3,6 +3,7 @@ package textfsm
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 //nolint:dupword // a template names its states and values twice by design
@@ -136,5 +137,20 @@ func TestColumns(t *testing.T) {
 	recs, _ := tmpl.Run("héllo wörld\n")
 	if got := recs[0]["A"][0]; got.Text != "wörld" || got.Column != 7 {
 		t.Errorf("capture = %+v, want wörld at column 7", got)
+	}
+}
+
+// A rule that backtracks without end on a line is an error, not a hang.
+func TestRuleRunsOutOfTime(t *testing.T) {
+	searchLimit = 20 * time.Millisecond
+	t.Cleanup(func() { searchLimit = 2 * time.Second })
+
+	tmpl, err := Parse("Value List Body ((a+)+)\n\nStart\n  ^${Body}$$\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tmpl.Run(strings.Repeat("a", 40) + "!")
+	if err == nil || !strings.Contains(err.Error(), "did not finish") {
+		t.Fatalf("got %v, want the rule out of time", err)
 	}
 }

@@ -608,9 +608,53 @@ func loadINISource(fsys system.FS, options ini.LoadOptions, source interface{}) 
 				return nil, err
 			}
 		}
-		return ini.LoadSources(options, b)
+		return checked(ini.LoadSources(options, b))
 	}
-	return ini.LoadSources(options, source)
+	return checked(ini.LoadSources(options, source))
+}
+
+// maxInterpolated is the longest a value may grow once each `%(name)s` in
+// it is filled in: a value that names another twice doubles at each step.
+const maxInterpolated = 1 << 20
+
+var reInterpolated = regexp.MustCompile(`%\(([^)]+)\)s`)
+
+// checked refuses a configuration with a value that outgrows
+// maxInterpolated. It fills each one in as the library does when the value
+// is read, counting and not writing.
+func checked(f *ini.File, err error) (*ini.File, error) {
+	if err != nil {
+		return f, err
+	}
+	for _, sec := range f.Sections() {
+		for _, key := range sec.Keys() {
+			for _, val := range key.ValueWithShadows() {
+				if !strings.Contains(val, "%(") {
+					continue
+				}
+				// As many passes as the library makes.
+				for range 99 {
+					ref := reInterpolated.FindString(val)
+					if ref == "" {
+						break
+					}
+					name := ref[2 : len(ref)-2]
+					named, kerr := sec.GetKey(name)
+					if kerr != nil || named == key {
+						if named, _ = f.Section("").GetKey(name); named == nil {
+							break
+						}
+					}
+					grown := len(val) + strings.Count(val, ref)*(len(named.Value())-len(ref))
+					if grown > maxInterpolated {
+						return nil, fmt.Errorf("the value of '%s' fills in to more than %d bytes", key.Name(), maxInterpolated)
+					}
+					val = strings.ReplaceAll(val, ref, named.Value())
+				}
+			}
+		}
+	}
+	return f, nil
 }
 
 func shadowLoad(fsys system.FS, source interface{}, others ...interface{}) (*ini.File, error) {

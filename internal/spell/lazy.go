@@ -52,6 +52,10 @@ type revState struct {
 	needs string // the flags, joined
 }
 
+// maxReverse is the most strings reverseSet follows for one word: affixes
+// that take nothing off give it as many as it has steps to take.
+const maxReverse = 1 << 16
+
 // reverseSet returns word and every string that could be a step on the way
 // to it: what remains after taking an affix's added text off and putting
 // its stripped text back, up to maxAffixOps times, along paths the flags
@@ -76,7 +80,7 @@ func (a *dictConfig) reverseSet(word string, fold bool) map[string]struct{} {
 	for ops := 0; ops < maxAffixOps && len(frontier) > 0; ops++ {
 		var next []revState
 		visit := func(st revState, base string, ref affixRef, r *rule) {
-			if base == "" {
+			if base == "" || len(seen) >= maxReverse {
 				return
 			}
 			if !fold && r.matcher != nil && !r.matcher.MatchString(base) {

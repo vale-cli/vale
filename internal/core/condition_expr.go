@@ -17,6 +17,9 @@ type condEnv struct {
 
 // compileCondition compiles src into a test of one file.
 func compileCondition(src string) (func(FileFields) (bool, error), error) {
+	if err := CheckExpr(src); err != nil {
+		return nil, err
+	}
 	program, err := expr.Compile(fmt.Sprintf("any(Files, {%s})", src),
 		expr.Env(condEnv{}), expr.AsBool(), expr.Patch(missingIsFalse{}))
 	if err != nil {
