@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,26 +39,80 @@ func ReadPipeline(flags *CLIFlags, dry bool) (*Config, error) {
 		return config, err
 	}
 
-	_, err = FromFile(config, dry)
-	if err != nil {
-		return config, err
-	}
-
-	sources, err := pipeConfig(config)
-	if err != nil {
-		return config, err
-	}
-
-	if len(sources) > 0 {
-		config.Flags.Sources = strings.Join(sources, ",")
-
-		_, err = FromFile(config, true)
-		if err != nil {
+	// The fragments `vale sync` left are under the StylesPath, which the
+	// configuration names, so it is read once to find them and once, with
+	// them ahead of it, for its settings.
+	if flags.Sources == "" {
+		if config.fragments, err = findFragments(flags, dry); err != nil {
 			return config, err
 		}
 	}
 
-	return config, nil
+	_, err = FromFile(config, dry)
+	return config, err
+}
+
+// findFragments lists the package configuration under the StylesPath the
+// flags' configuration names, in the order it applies.
+func findFragments(flags *CLIFlags, dry bool) ([]string, error) {
+	scratch := *flags
+	probe, err := NewConfig(&scratch)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := configSources(probe, dry)
+	if err != nil {
+		return nil, nil //nolint:nilerr // the reading that follows reports it
+	}
+	uCfg, err := processSources(probe, sources)
+	if err != nil {
+		return nil, nil //nolint:nilerr // as above
+	}
+	paths := stylesPathsOf(uCfg, probe)
+	if dry && len(paths) > 0 {
+		// A sync reads one file, and installs to the last path.
+		paths = paths[len(paths)-1:]
+	}
+	return fragmentsUnder(probe.FS, paths), nil
+}
+
+// stylesPathsOf is every StylesPath a configuration reads from, the
+// user's before the project's.
+func stylesPathsOf(uCfg *ini.File, probe *Config) []string {
+	if uCfg.Section("").HasKey("StylesPath") {
+		_ = coreOpts["StylesPath"](uCfg.Section(""), probe)
+	}
+	return probe.Paths
+}
+
+// fragmentsUnder lists the package configuration under each StylesPath:
+// one path's packages in the order they apply, then the next path's.
+func fragmentsUnder(fsys system.FS, stylesPaths []string) []string {
+	var frags []string
+	for _, path := range stylesPaths {
+		frags = append(frags, fragmentsIn(fsys, path)...)
+	}
+	return frags
+}
+
+// fragmentsIn lists the files directly in a StylesPath's PipeDir.
+func fragmentsIn(fsys system.FS, stylesPath string) []string {
+	pipeline := filepath.Join(stylesPath, PipeDir)
+	if stylesPath == "" || !fsys.IsDir(pipeline) {
+		return nil
+	}
+	found, err := fsys.Glob(filepath.Join(pipeline, "*"))
+	if err != nil {
+		return nil
+	}
+	var frags []string
+	for _, f := range found {
+		if !fsys.IsDir(f) {
+			frags = append(frags, f)
+		}
+	}
+	sortFragments(frags)
+	return frags
 }
 
 // from updates an existing configuration with values From a user-provided
@@ -140,22 +195,18 @@ func loadStdinSources(src string, priors []string, cfg *Config, dry bool) (*ini.
 		return nil, NewE100("config", err)
 	}
 
-	// The fragments can only be found once StylesPath is known, so a dry
-	// pass resolves it and the sources are then read again with them ahead.
-	if _, perr := processConfig(uCfg, cfg, true); perr == nil {
-		pipeline := filepath.Join(cfg.StylesPath(), PipeDir)
-		if frags, gerr := cfg.FS.Glob(filepath.Join(pipeline, "*")); gerr == nil && len(frags) > 0 {
-			sortFragments(frags)
-			lead := [][]byte{}
-			for _, f := range frags {
-				if b, rerr := cfg.FS.ReadFile(f); rerr == nil {
-					lead = append(lead, b)
-				}
+	// The fragments can only be found once StylesPath is known, so it is
+	// resolved apart and the sources are then read again with them ahead.
+	if probe, perr := NewConfig(&CLIFlags{FS: cfg.FS}); perr == nil {
+		lead := [][]byte{}
+		for _, f := range fragmentsUnder(cfg.FS, stylesPathsOf(uCfg, probe)) {
+			if b, rerr := cfg.FS.ReadFile(f); rerr == nil {
+				lead = append(lead, b)
 			}
-			if len(lead) > 0 {
-				if merged, merr := merge(lead); merr == nil {
-					uCfg = merged
-				}
+		}
+		if len(lead) > 0 {
+			if merged, merr := merge(lead); merr == nil {
+				uCfg = merged
 			}
 		}
 	}
@@ -180,18 +231,29 @@ func loadStdin(src string, cfg *Config, dry bool) (*ini.File, error) {
 }
 
 func loadINI(cfg *Config, dry bool) (*ini.File, error) {
-	var sources []string
-	var uCfg *ini.File
+	sources, err := configSources(cfg, dry)
+	if err != nil {
+		return nil, err
+	}
+	// A package's settings come first, so that the user's and then the
+	// project's are laid over them.
+	sources = append(slices.Clip(cfg.fragments), sources...)
 
-	// NOTE: In v3.0, we now use the user's config directory as the default
-	// location.
-	//
-	// This is different from the other config-defining options (`--config`,
-	// `VALE_CONFIG_PATH`, etc.) in that it's loaded in addition to, rather
-	// than instead of, any other configuration sources.
-	//
-	// In other words, this config file is *always* loaded and is read after
-	// any other sources to allow for project-agnostic customization.
+	uCfg, err := processSources(cfg, sources)
+	if err != nil {
+		return nil, NewE100("config", err)
+	}
+	return processConfig(uCfg, cfg, dry)
+}
+
+// configSources lists the configuration files to read, in order, and
+// records them on cfg.
+func configSources(cfg *Config, dry bool) ([]string, error) {
+	var sources []string
+
+	// The user-level file is read in addition to the project's, where
+	// `--config` and `VALE_CONFIG_PATH` name a file to read in its place,
+	// and before it, so that the project's settings hold.
 	//
 	// A dry run -- i.e., `sync` -- is the exception: it has to run against a
 	// single config file, so we only load this one if it's the only one (see
@@ -227,6 +289,9 @@ func loadINI(cfg *Config, dry bool) (*ini.File, error) {
 		cfg.setRoot(cfg.Flags.Path)
 	} else if fromEnv, hasEnv := os.LookupEnv("VALE_CONFIG_PATH"); hasEnv {
 		// We've been given a value through `VALE_CONFIG_PATH`.
+		if !cfg.FS.Exists(fromEnv) {
+			return nil, NewE100("VALE_CONFIG_PATH", fmt.Errorf("path '%s' does not exist", fromEnv))
+		}
 		sources = append(sources, fromEnv)
 		cfg.AddConfigFile(fromEnv)
 		cfg.setRoot(fromEnv)
@@ -250,12 +315,7 @@ func loadINI(cfg *Config, dry bool) (*ini.File, error) {
 	if base == "" && len(cfg.ConfigFiles) == 0 && !dry {
 		return nil, NewE100(".vale.ini not found", errors.New("no config file found"))
 	}
-
-	uCfg, err = processSources(cfg, sources)
-	if err != nil {
-		return nil, NewE100("config", err)
-	}
-	return processConfig(uCfg, cfg, dry)
+	return sources, nil
 }
 
 // loadConfig finds the project's config file and the directory it was found

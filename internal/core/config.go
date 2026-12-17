@@ -245,6 +245,9 @@ type Config struct {
 	// Command-line configuration
 	Flags *CLIFlags `json:"-"`
 
+	// fragments is the package configuration read ahead of ConfigFiles.
+	fragments []string
+
 	StyleKeys []string `json:"-"`
 	RuleKeys  []string `json:"-"`
 }
@@ -465,29 +468,6 @@ func GetPackages(src string) ([]string, error) {
 
 	core := uCfg.Section("")
 	return core.Key("Packages").Strings(","), nil
-}
-
-func pipeConfig(cfg *Config) ([]string, error) {
-	var sources []string
-
-	pipeline := filepath.Join(cfg.StylesPath(), ".vale-config")
-	if cfg.FS.IsDir(pipeline) && len(cfg.Flags.Sources) == 0 {
-		configs, err := cfg.FS.Glob(filepath.Join(pipeline, "*"))
-		if err != nil {
-			return sources, err
-		}
-
-		for _, config := range configs {
-			if cfg.FS.IsDir(config) {
-				continue
-			}
-			sources = append(sources, config)
-		}
-		sortFragments(sources)
-		sources = append(sources, cfg.ConfigFiles...)
-	}
-
-	return sources, nil
 }
 
 // MockLoad returns the would-be configuration after loading two files, one

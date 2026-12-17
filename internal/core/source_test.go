@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/adrg/xdg"
@@ -158,7 +159,11 @@ func TestFlagBase(t *testing.T) {
 // TestEnvBase tests that we respect the `VALE_CONFIG_PATH` option for setting
 // a base config.
 func TestEnvBase(t *testing.T) {
-	t.Setenv("VALE_CONFIG_PATH", knownConfig)
+	known := filepath.Join(t.TempDir(), ".vale.ini")
+	if err := os.WriteFile(known, []byte("MinAlertLevel = error\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VALE_CONFIG_PATH", known)
 
 	cfg, err := NewConfig(&CLIFlags{})
 	if err != nil {
@@ -178,6 +183,23 @@ func TestEnvBase(t *testing.T) {
 	_, err = FromFile(cfg, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.MinAlertLevel != LevelToInt["error"] {
+		t.Errorf("the file VALE_CONFIG_PATH names was not read")
+	}
+}
+
+// A file VALE_CONFIG_PATH names and that isn't there is an error, as one
+// `--config` names is.
+func TestEnvBaseMissing(t *testing.T) {
+	t.Setenv("VALE_CONFIG_PATH", filepath.Join(t.TempDir(), "nope.ini"))
+
+	cfg, err := NewConfig(&CLIFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = FromFile(cfg, false); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("got %v, want an error that the file is missing", err)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -317,7 +318,7 @@ var syntaxOpts = map[string]func(string, *ini.Section, *Config) error{
 		return nil
 	},
 	"IgnorePatterns": func(label string, sec *ini.Section, cfg *Config) error {
-		cfg.BlockIgnores[label] = sec.Key("IgnorePatterns").Strings(",")
+		cfg.BlockIgnores[label] = patternsWithShadows(sec.Key("IgnorePatterns"))
 		return nil
 	},
 	"BlockIgnores": func(label string, sec *ini.Section, cfg *Config) error {
@@ -343,17 +344,17 @@ var syntaxOpts = map[string]func(string, *ini.Section, *Config) error{
 		return nil
 	},
 	"Transform": func(label string, sec *ini.Section, cfg *Config) error {
-		candidate := sec.Key("Transform").String()
+		candidate := lastValue(sec.Key("Transform"))
 		cfg.Stylesheets[label] = system.DeterminePath(cfg.FS, cfg.ConfigFile(), candidate)
 		return nil
 
 	},
 	"Lang": func(label string, sec *ini.Section, cfg *Config) error {
-		cfg.FormatToLang[label] = sec.Key("Lang").String()
+		cfg.FormatToLang[label] = lastValue(sec.Key("Lang"))
 		return nil
 	},
 	"View": func(label string, sec *ini.Section, cfg *Config) error {
-		name := sec.Key("View").String()
+		name := lastValue(sec.Key("View"))
 
 		path := FindConfigAsset(cfg, name+".yml", ViewDir)
 		if path == "" {
@@ -376,7 +377,7 @@ var globalOpts = map[string]func(*ini.Section, *Config){
 		cfg.Styles = append(cfg.Styles, cfg.GBaseStyles...)
 	},
 	"IgnorePatterns": func(sec *ini.Section, cfg *Config) {
-		cfg.BlockIgnores["*"] = sec.Key("IgnorePatterns").Strings(",")
+		cfg.BlockIgnores["*"] = patternsWithShadows(sec.Key("IgnorePatterns"))
 	},
 	"BlockIgnores": func(sec *ini.Section, cfg *Config) {
 		cfg.BlockIgnores["*"] = patternsWithShadows(sec.Key("BlockIgnores"))
@@ -385,14 +386,14 @@ var globalOpts = map[string]func(*ini.Section, *Config){
 		cfg.TokenIgnores["*"] = patternsWithShadows(sec.Key("TokenIgnores"))
 	},
 	"Lang": func(sec *ini.Section, cfg *Config) {
-		cfg.FormatToLang["*"] = sec.Key("Lang").String()
+		cfg.FormatToLang["*"] = lastValue(sec.Key("Lang"))
 	},
 }
 
 var coreOpts = map[string]func(*ini.Section, *Config) error{
 	// The language of every file a section doesn't set one for.
 	"Lang": func(sec *ini.Section, cfg *Config) error {
-		cfg.FormatToLang["*"] = sec.Key("Lang").String()
+		cfg.FormatToLang["*"] = lastValue(sec.Key("Lang"))
 		return nil
 	},
 	"StylesPath": func(sec *ini.Section, cfg *Config) error {
@@ -438,7 +439,7 @@ var coreOpts = map[string]func(*ini.Section, *Config) error{
 		return nil
 	},
 	"WordTemplate": func(sec *ini.Section, cfg *Config) error {
-		cfg.WordTemplate = sec.Key("WordTemplate").String()
+		cfg.WordTemplate = lastValue(sec.Key("WordTemplate"))
 		return nil
 	},
 	"SkippedScopes": func(sec *ini.Section, cfg *Config) error {
@@ -493,11 +494,15 @@ func expandPaths(file *ini.File, source interface{}) {
 		if filepath.Base(base) == ".config" {
 			base = filepath.Dir(base)
 		}
+		// The key may be written more than once, and each is resolved.
 		var pats []string
-		for _, pat := range splitPatterns(key.Value()) {
-			pats = append(pats, resolveIgnored(pat, base))
+		for _, v := range key.ValueWithShadows() {
+			for _, pat := range splitPatterns(v) {
+				pats = append(pats, resolveIgnored(pat, base))
+			}
 		}
-		key.SetValue(strings.Join(pats, ","))
+		file.Section("").DeleteKey("IgnoredPaths")
+		_, _ = file.Section("").NewKey("IgnoredPaths", strings.Join(pats, ","))
 	}
 
 	switch source.(type) {
@@ -518,9 +523,18 @@ func expandPaths(file *ini.File, source interface{}) {
 		return
 	}
 
+	// A package's files are under the StylesPath it was installed to.
+	from := path
+	if filepath.Base(from) == PipeDir {
+		from = filepath.Dir(from)
+	}
+
 	for _, section := range file.Sections() {
 		for _, key := range section.Keys() {
-			if StringInSlice(key.Name(), pathKeys) {
+			if key.Name() == "Transform" {
+				// Against the file that names it, whichever file's holds.
+				key.SetValue(system.DeterminePath(system.Default, filepath.Join(from, "_"), key.Value()))
+			} else if StringInSlice(key.Name(), pathKeys) {
 				value := key.Value()
 				if !filepath.IsAbs(value) {
 					key.SetValue(filepath.Join(path, value))
@@ -587,9 +601,25 @@ func shadowMerge(primary *ini.File, secondary *ini.File) {
 
 			primaryKey, _ := primarySection.GetKey(keyName)
 			if primaryKey == nil {
-				primarySection.NewKey(keyName, keyValue)
-			} else {
-				primaryKey.AddShadow(keyValue)
+				primaryKey, _ = primarySection.NewKey(keyName, keyValue)
+			}
+			// A later file's values follow an earlier one's. The library
+			// leaves out a value the key already has, which would keep it
+			// at its earlier place: a project's `error` behind a user-level
+			// `warning`, when a package said `error` first. So the key is
+			// written again with the value last.
+			for _, value := range secondaryKey.ValueWithShadows() {
+				held := primaryKey.ValueWithShadows()
+				if at := slices.Index(held, value); at >= 0 && at < len(held)-1 {
+					held = append(slices.Delete(held, at, at+1), value)
+					primarySection.DeleteKey(keyName)
+					primaryKey, _ = primarySection.NewKey(keyName, held[0])
+					for _, v := range held[1:] {
+						_ = primaryKey.AddShadow(v)
+					}
+					continue
+				}
+				_ = primaryKey.AddShadow(value)
 			}
 		}
 	}
@@ -799,12 +829,12 @@ func processConfig(uCfg *ini.File, cfg *Config, dry bool) (*ini.File, error) {
 
 	// Format mappings
 	for _, k := range formats.KeyStrings() {
-		cfg.Formats[k] = formats.Key(k).String()
+		cfg.Formats[k] = lastValue(formats.Key(k))
 	}
 
 	// Asciidoctor attributes
 	for _, k := range adoc.KeyStrings() {
-		cfg.Asciidoctor[k] = adoc.Key(k).String()
+		cfg.Asciidoctor[k] = lastValue(adoc.Key(k))
 	}
 
 	// A Sphinx project's directives and roles
@@ -813,7 +843,7 @@ func processConfig(uCfg *ini.File, cfg *Config, dry bool) (*ini.File, error) {
 			Warn(fmt.Sprintf("'%s' isn't a sphinx option; Vale is ignoring it.", k))
 			continue
 		}
-		cfg.Sphinx[k] = sphinx.Key(k).String()
+		cfg.Sphinx[k] = lastValue(sphinx.Key(k))
 	}
 
 	// Global settings
