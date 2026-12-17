@@ -1,9 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -44,7 +44,9 @@ func fetchJSON(url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return []byte{}, fmt.Errorf("could not fetch '%s' (status code '%d')", url, resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	var buf bytes.Buffer
+	err = readBody(&buf, resp.Body, maxJSON, url)
+	return buf.Bytes(), err
 }
 
 func printJSON(t interface{}) error {

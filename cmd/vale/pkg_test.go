@@ -33,7 +33,7 @@ func TestNoPkgFound(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = readPkg("https://github.com/errata-ai/Microsoft/releases/download/v0.14.x/Microsoft.zip", path, 0)
+	err = readPkg("https://github.com/errata-ai/Microsoft/releases/download/v0.14.x/Microsoft.zip", path)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -50,7 +50,7 @@ func TestLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = readPkg("write-good", path, 0)
+	err = readPkg("write-good", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestLocalZip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = readPkg(zip, path, 0)
+	err = readPkg(zip, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestLocalDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = readPkg(zip, path, 0)
+	err = readPkg(zip, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestLocalComplete(t *testing.T) { //nolint:dupl
 		t.Fatal(err)
 	}
 
-	err = readPkg(zip, path, 0)
+	err = readPkg(zip, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestLocalOnlyStyles(t *testing.T) { //nolint:dupl
 		t.Fatal(err)
 	}
 
-	err = readPkg(zip, path, 0)
+	err = readPkg(zip, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestV3Pkg(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = readPkg(zip, path, 0)
+	err = readPkg(zip, path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -58,7 +58,7 @@ func TestSyncChecksAPinnedDigest(t *testing.T) {
 
 	t.Run("the pinned archive installs", func(t *testing.T) {
 		styles := t.TempDir()
-		got, err := syncPkg(url+"#sha256:"+digest, styles, 0)
+		got, err := syncPkg(url+"#sha256:"+digest, styles)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func TestSyncChecksAPinnedDigest(t *testing.T) {
 
 	t.Run("another archive stops the sync", func(t *testing.T) {
 		styles := t.TempDir()
-		_, err := syncPkg(url+"#sha256:"+zeros, styles, 0)
+		_, err := syncPkg(url+"#sha256:"+zeros, styles)
 		if err == nil || !strings.Contains(err.Error(), "doesn't match the digest") {
 			t.Fatalf("got %v, want a mismatch", err)
 		}
@@ -79,7 +79,7 @@ func TestSyncChecksAPinnedDigest(t *testing.T) {
 	})
 
 	t.Run("an unpinned archive reports its digest", func(t *testing.T) {
-		got, err := syncPkg(url, t.TempDir(), 0)
+		got, err := syncPkg(url, t.TempDir())
 		if err != nil || got != digest {
 			t.Errorf("got (%s, %v), want %s", got, err, digest)
 		}
@@ -95,10 +95,10 @@ func TestSyncChecksAPinnedDigest(t *testing.T) {
 		_, _ = f.ReadFrom(resp.Body)
 		f.Close()
 		resp.Body.Close()
-		if _, err = syncPkg(zip+"#sha256:"+digest, t.TempDir(), 0); err != nil {
+		if _, err = syncPkg(zip+"#sha256:"+digest, t.TempDir()); err != nil {
 			t.Error(err)
 		}
-		if _, err = syncPkg(zip+"#sha256:"+zeros, t.TempDir(), 0); err == nil {
+		if _, err = syncPkg(zip+"#sha256:"+zeros, t.TempDir()); err == nil {
 			t.Error("want a mismatch for a local archive")
 		}
 	})
@@ -108,7 +108,7 @@ func TestSyncChecksAPinnedDigest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = syncPkg(dir+"#sha256:"+digest, t.TempDir(), 0)
+		_, err = syncPkg(dir+"#sha256:"+digest, t.TempDir())
 		if err == nil || !strings.Contains(err.Error(), "only an archive") {
 			t.Errorf("got %v, want a directory error", err)
 		}
@@ -121,7 +121,7 @@ func TestAPinnedArchiveIsNeverSwapped(t *testing.T) {
 	withVersion(t, "3.22.0")
 	srv, digest := served(t, ">=99.0.0")
 	styles := t.TempDir()
-	_, err := syncPkg(srv.URL+"/releases/latest/download/Pkg.zip#sha256:"+digest, styles, 0)
+	_, err := syncPkg(srv.URL+"/releases/latest/download/Pkg.zip#sha256:"+digest, styles)
 	if err == nil || !strings.Contains(err.Error(), "pinned to a digest") {
 		t.Fatalf("got %v, want a refusal", err)
 	}

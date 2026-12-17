@@ -75,11 +75,12 @@ func TestSyncReportsUnreachableLibrary(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	quickRetry(t)
 	old := library
 	library = srv.URL
 	t.Cleanup(func() { library = old })
 
-	_, err := syncPkg("Microsoft", t.TempDir(), 0)
+	_, err := syncPkg("Microsoft", t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "could not look up 'Microsoft' in the package library") {
 		t.Fatalf("expected the library to be named as the failure, got %v", err)
 	}
@@ -137,18 +138,102 @@ func TestDownloadGivesUpOnRepeatedNonstandardStatus(t *testing.T) {
 	}
 }
 
-// A standard error status is not retried.
-func TestDownloadDoesNotRetryServerError(t *testing.T) {
+// A server's own error, or a request to slow down, is worth another try;
+// an answer that would be the same again is not.
+func TestDownloadRetriesOnlyWhatMayChange(t *testing.T) {
+	quickRetry(t)
+
+	for status, want := range map[int]int{
+		http.StatusServiceUnavailable: getAttempts,
+		http.StatusBadGateway:         getAttempts,
+		http.StatusTooManyRequests:    getAttempts,
+		http.StatusNotFound:           1,
+		http.StatusForbidden:          1,
+	} {
+		hits := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hits++
+			w.WriteHeader(status)
+		}))
+		if _, err := fetchJSON(srv.URL); err == nil || hits != want {
+			t.Errorf("%d: got %d attempts (%v), want %d", status, hits, err, want)
+		}
+		srv.Close()
+	}
+}
+
+func TestDownloadRetriesADroppedConnection(t *testing.T) {
 	quickRetry(t)
 
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits++
-		w.WriteHeader(http.StatusServiceUnavailable)
+		if hits == 1 {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				conn.Close()
+			}
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
 	}))
 	defer srv.Close()
 
-	if _, err := fetchJSON(srv.URL); err == nil || hits != 1 {
-		t.Fatalf("expected one attempt and an error, got %d (%v)", hits, err)
+	if b, err := fetchJSON(srv.URL); err != nil || string(b) != "ok" {
+		t.Fatalf("got %q (%v), want the second answer", b, err)
+	}
+}
+
+// Only a server that went quiet is said to have stopped responding.
+func TestDownloadNamesWhatFailed(t *testing.T) {
+	quickRetry(t)
+
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+
+	_, err := fetchJSON(url)
+	if err == nil || strings.Contains(err.Error(), "stopped responding") {
+		t.Fatalf("got %v, want the connection's own error", err)
+	}
+}
+
+func TestDownloadStopsAtItsSizeLimit(t *testing.T) {
+	oldArchive, oldJSON := maxDownload, maxJSON
+	maxDownload, maxJSON = 8, 8
+	t.Cleanup(func() { maxDownload, maxJSON = oldArchive, oldJSON })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", 64)))
+	}))
+	defer srv.Close()
+
+	if _, err := fetchJSON(srv.URL); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("fetchJSON: got %v", err)
+	}
+	if _, err := fetchPinned(srv.URL+"/Style.zip", t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("fetchPinned: got %v", err)
+	}
+}
+
+func TestLibraryIsReadOncePerRun(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`[{"name": "A", "url": "https://example.com/A.zip"}]`))
+	}))
+	defer srv.Close()
+
+	old := library
+	library = srv.URL
+	t.Cleanup(func() { library = old; delete(libraries, srv.URL) })
+
+	for range 3 {
+		if url, err := inLibrary("A", ""); err != nil || url != "https://example.com/A.zip" {
+			t.Fatalf("got %q (%v)", url, err)
+		}
+	}
+	if hits != 1 {
+		t.Errorf("the library was fetched %d times", hits)
 	}
 }

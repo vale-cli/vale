@@ -31,13 +31,13 @@ const (
 const modelsURLVar = "VALE_MODELS_URL"
 
 // syncModels installs the model archive for every language the
-// configuration names, after the packages; idx continues their numbering.
+// configuration names, after the packages.
 //
 // A language prose publishes no model for is a warning, not an error: it may
 // be one Vale segments by rules alone, as Japanese is.
-func syncModels(cfg *core.Config, stylesPath string, idx int, report func(name, detail string)) (int, error) {
+func syncModels(cfg *core.Config, stylesPath string, report func(name, detail string)) (int, error) {
 	synced := 0
-	for i, lang := range cfg.Languages() {
+	for _, lang := range cfg.Languages() {
 		if _, ok := models.Lookup(lang); !ok {
 			pterm.Warning.Printf("No model is published for language '%s'; its text is segmented by punctuation, and rules that need tags will report the missing model.\n", lang)
 			continue
@@ -47,7 +47,7 @@ func syncModels(cfg *core.Config, stylesPath string, idx int, report func(name, 
 		if err != nil {
 			return synced, core.NewE100("sync", err)
 		}
-		if _, err = loadPkg(lang, src, stylesPath, idx+i, ""); err != nil {
+		if _, err = loadPkg(lang, src, stylesPath, ""); err != nil {
 			return synced, err
 		}
 		report(lang, describeModel(stylesPath, lang))
@@ -269,8 +269,8 @@ func isWordByte(b byte) bool {
 }
 
 // syncGrammars installs the grammars the configuration asks for, after the
-// packages and models; idx continues their numbering.
-func syncGrammars(cfg *core.Config, stylesPath string, idx int, report func(name, detail string)) (int, error) {
+// packages and models.
+func syncGrammars(cfg *core.Config, stylesPath string, report func(name, detail string)) (int, error) {
 	names, err := grammarsToSync(cfg)
 	if err != nil {
 		return 0, core.NewE100("sync", err)
@@ -281,7 +281,7 @@ func syncGrammars(cfg *core.Config, stylesPath string, idx int, report func(name
 		if serr != nil {
 			return i, core.NewE100("sync", serr)
 		}
-		if _, lerr := loadPkg(pkg, src, stylesPath, idx+i, ""); lerr != nil {
+		if _, lerr := loadPkg(pkg, src, stylesPath, ""); lerr != nil {
 			return i, lerr
 		}
 		report(pkg, grammarDetail(cfg, name))

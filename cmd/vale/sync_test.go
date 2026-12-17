@@ -423,7 +423,7 @@ func TestSyncRefusesAPathForAName(t *testing.T) {
 			}
 		}
 
-		if _, err := syncPkg(srv.URL+"/a.zip"+tail, styles, 0); err == nil {
+		if _, err := syncPkg(srv.URL+"/a.zip"+tail, styles); err == nil {
 			t.Errorf("%s: installed", tail)
 		}
 		for _, f := range []string{kept, filepath.Join(root, "keep.txt")} {
@@ -451,7 +451,7 @@ func TestSyncKeepsItsOwnDirectories(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, name), os.ModePerm); err != nil {
 			t.Fatal(err)
 		}
-		if err := installPkg(dir, "Pkg", styles, 0); err == nil {
+		if err := installPkg(dir, "Pkg", styles); err == nil {
 			t.Errorf("a style named %s was installed", name)
 		}
 	}
@@ -466,7 +466,7 @@ func TestSyncKeepsItsOwnDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := installPkg(dir, "Pkg", styles, 0); err != nil {
+	if err := installPkg(dir, "Pkg", styles); err != nil {
 		t.Fatal(err)
 	}
 	if system.FileExists(filepath.Join(styles, core.PipeDir, "9-x.ini")) {
@@ -485,7 +485,7 @@ func TestSyncStopsAtNestedDepth(t *testing.T) {
 	}
 	localPkg(t, root, fmt.Sprintf("P%d", maxPkgDepth+1))
 
-	_, err := syncPkg(filepath.Join(root, "P0"), filepath.Join(root, "styles"), 0)
+	_, err := syncPkg(filepath.Join(root, "P0"), filepath.Join(root, "styles"))
 	if err == nil || !strings.Contains(err.Error(), "nested more than") {
 		t.Fatalf("got %v, want a depth error", err)
 	}

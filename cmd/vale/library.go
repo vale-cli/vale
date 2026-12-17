@@ -4,7 +4,14 @@ import "encoding/json"
 
 var library = "https://raw.githubusercontent.com/vale-cli/packages/master/library.json"
 
+// libraries holds each library read in this run, by its URL: a sync asks
+// once for all its packages.
+var libraries = map[string][]Style{}
+
 func getLibrary(_ string) ([]Style, error) {
+	if styles, read := libraries[library]; read {
+		return styles, nil
+	}
 	styles := []Style{}
 
 	resp, err := fetchJSON(library)
@@ -14,7 +21,8 @@ func getLibrary(_ string) ([]Style, error) {
 		return styles, err
 	}
 
-	return styles, err
+	libraries[library] = styles
+	return styles, nil
 }
 
 // inLibrary returns the URL the library lists for name, or "" when it

@@ -104,8 +104,9 @@ func runTests(args []string, flags *core.CLIFlags) error {
 
 // installPackages installs pkgs into styles, as `vale sync` would.
 func installPackages(pkgs []string, styles string) error {
-	for idx, pkg := range pkgs {
-		if err := readPkg(pkg, styles, idx); err != nil {
+	fragments = 0
+	for _, pkg := range pkgs {
+		if err := readPkg(pkg, styles); err != nil {
 			return err
 		}
 	}

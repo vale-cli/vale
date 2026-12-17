@@ -33,17 +33,53 @@ func initPath(cfg *core.Config) error {
 	return nil
 }
 
-func readPkg(pkg, path string, idx int) error {
-	_, err := syncPkg(pkg, path, idx)
+func readPkg(pkg, path string) error {
+	_, err := syncPkg(pkg, path)
 	return err
+}
+
+// fragments counts the configuration fragments a sync has written. A
+// fragment is numbered as it is written, which is after the ones its own
+// `Packages` brought: a package's settings follow its dependencies' and
+// every earlier package's.
+var fragments int
+
+// resolvePkg reads a relative path in `Packages` against base, the
+// directory of the configuration that names it. One found only against
+// the working directory is still read from there.
+func resolvePkg(pkg, base string) string {
+	bare, want, err := splitDigest(pkg)
+	if err != nil || base == "" || filepath.IsAbs(bare) || strings.Contains(bare, "://") {
+		return pkg
+	}
+	at := filepath.Join(base, bare)
+	if _, err = os.Stat(at); err != nil {
+		return pkg
+	}
+	if want != "" {
+		at += digestMark + want
+	}
+	return at
+}
+
+// pkgName is the name a package installs under: a directory's own name,
+// or a file's or URL's without its extension.
+func pkgName(pkg string) string {
+	if system.IsDir(pkg) {
+		return filepath.Base(filepath.Clean(pkg))
+	}
+	return system.FileNameWithoutExt(pkg)
 }
 
 // syncPkg installs one entry of `Packages` and returns the SHA-256 digest
 // of its archive, "" for a directory.
-func syncPkg(pkg, path string, idx int) (string, error) {
+func syncPkg(pkg, path string) (string, error) {
 	pkg, want, err := splitDigest(pkg)
 	if err != nil {
 		return "", err
+	}
+	if system.IsDir(pkg) {
+		pkg = filepath.Clean(pkg)
 	}
 
 	// A package being installed that turns up again in its own `Packages`,
@@ -67,7 +103,7 @@ func syncPkg(pkg, path string, idx int) (string, error) {
 	if core.IsPhrase(pkg) && !system.IsDir(pkg) {
 		entry, lerr := inLibrary(pkg, path)
 		if entry != "" {
-			return download(pkg, entry, path, idx, want)
+			return download(pkg, entry, path, want)
 		}
 		// Without the library a name can't be told from a typo, so the
 		// failure to read it is the error, unless the name is a local file.
@@ -76,7 +112,7 @@ func syncPkg(pkg, path string, idx int) (string, error) {
 				"could not look up '%s' in the package library: %w", pkg, lerr))
 		}
 	}
-	return loadPkg(system.FileNameWithoutExt(pkg), pkg, path, idx, want)
+	return loadPkg(pkgName(pkg), pkg, path, want)
 }
 
 // maxPkgDepth is how far one package's `Packages` may lead into another's.
@@ -91,7 +127,7 @@ func checkPkgName(name string) error {
 	return nil
 }
 
-func loadPkg(name, urlOrPath, styles string, index int, want string) (string, error) {
+func loadPkg(name, urlOrPath, styles, want string) (string, error) {
 	if err := checkPkgName(name); err != nil {
 		return "", err
 	}
@@ -101,7 +137,7 @@ func loadPkg(name, urlOrPath, styles string, index int, want string) (string, er
 				return "", core.NewE100("sync", fmt.Errorf(
 					"'%s' is a directory: only an archive can be pinned to a digest", urlOrPath))
 			}
-			return "", loadLocalPkg(name, urlOrPath, styles, index)
+			return "", loadLocalPkg(name, urlOrPath, styles)
 		}
 		got, derr := fileDigest(urlOrPath)
 		if derr != nil {
@@ -110,16 +146,16 @@ func loadPkg(name, urlOrPath, styles string, index int, want string) (string, er
 		if derr = checkDigest(urlOrPath, want, got); derr != nil {
 			return got, derr
 		}
-		return got, loadLocalZipPkg(name, urlOrPath, styles, index)
+		return got, loadLocalZipPkg(name, urlOrPath, styles)
 	}
-	return download(name, urlOrPath, styles, index, want)
+	return download(name, urlOrPath, styles, want)
 }
 
-func loadLocalPkg(name, pkgPath, styles string, index int) error {
-	return installPkg(filepath.Dir(pkgPath), name, styles, index)
+func loadLocalPkg(name, pkgPath, styles string) error {
+	return installPkg(filepath.Dir(filepath.Clean(pkgPath)), name, styles)
 }
 
-func loadLocalZipPkg(name, pkgPath, styles string, index int) error {
+func loadLocalZipPkg(name, pkgPath, styles string) error {
 	dir, err := os.MkdirTemp("", name)
 	if err != nil {
 		return err
@@ -127,13 +163,13 @@ func loadLocalZipPkg(name, pkgPath, styles string, index int) error {
 	defer os.RemoveAll(dir) // installPkg copies out of it
 
 	if err = system.Unarchive(pkgPath, dir); err != nil {
-		return err
+		return core.NewE100("sync", fmt.Errorf("'%s': %w", pkgPath, err))
 	}
 
-	return installPkg(dir, name, styles, index)
+	return installPkg(dir, name, styles)
 }
 
-func download(name, url, styles string, index int, want string) (string, error) {
+func download(name, url, styles, want string) (string, error) {
 	dir, err := os.MkdirTemp("", name)
 	if err != nil {
 		return "", err
@@ -146,6 +182,9 @@ func download(name, url, styles string, index int, want string) (string, error) 
 			err = fmt.Errorf("'%s' is not a valid URL or the directory doesn't exist", url)
 		}
 		// A digest mismatch is already Vale's own error, and passes through.
+		if !strings.Contains(err.Error(), url) {
+			err = fmt.Errorf("'%s': %w", url, err)
+		}
 		return got, core.NewE100("download", err)
 	}
 
@@ -157,7 +196,7 @@ func download(name, url, styles string, index int, want string) (string, error) 
 				"'%s' needs Vale %s; this is %s, and it's pinned to a digest, so no other release is installed",
 				name, meta.Vale, version))
 		}
-		return got, installPkg(dir, name, styles, index)
+		return got, installPkg(dir, name, styles)
 	}
 
 	// The release that landed may need a newer Vale than this one; see
@@ -170,7 +209,7 @@ func download(name, url, styles string, index int, want string) (string, error) 
 		defer os.RemoveAll(rel)
 	}
 
-	return got, installPkg(rel, name, styles, index)
+	return got, installPkg(rel, name, styles)
 }
 
 // pkgRoot returns the entry in dir that holds the package named name: an
@@ -204,7 +243,7 @@ func pkgRoot(dir, name string) string {
 	return name
 }
 
-func installPkg(dir, name, styles string, index int) error {
+func installPkg(dir, name, styles string) error {
 	name = pkgRoot(dir, name)
 	if err := checkPkgName(name); err != nil {
 		return err
@@ -245,7 +284,9 @@ func installPkg(dir, name, styles string, index int) error {
 			loc1 := filepath.Join(path, dir)
 			if system.IsDir(loc1) {
 				loc2 := filepath.Join(styles, dir)
-				if err := moveDir(loc1, loc2); err != nil {
+				// Merged file by file: two packages may add to one
+				// vocabulary.
+				if err := mergeTree(loc1, loc2, "", nil); err != nil {
 					return err
 				}
 			}
@@ -259,8 +300,8 @@ func installPkg(dir, name, styles string, index int) error {
 			return err
 		}
 
-		for idx, pkg := range pkgs {
-			if err = readPkg(pkg, styles, idx); err != nil {
+		for _, pkg := range pkgs {
+			if err = readPkg(resolvePkg(pkg, root), styles); err != nil {
 				return err
 			}
 		}
@@ -268,7 +309,8 @@ func installPkg(dir, name, styles string, index int) error {
 		// indexed name. We must not rename it in place: for a local directory
 		// package, `root` is the user's actual source directory, so renaming
 		// would clobber their original .vale.ini. See #991 (and #583).
-		dst := filepath.Join(pipe, fmt.Sprintf("%d-%s.ini", index, name))
+		dst := filepath.Join(pipe, fmt.Sprintf("%d-%s.ini", fragments, name))
+		fragments++
 		if system.FileExists(dst) {
 			if err = os.RemoveAll(dst); err != nil {
 				return err
@@ -293,7 +335,9 @@ func moveDir(oldPath, newPath string) error {
 
 	for _, file := range files {
 		// `config` is merged by the caller, and the pipeline is sync's own.
-		if file.Name() == "config" || file.Name() == core.PipeDir {
+		// A style is a directory: a file beside the styles, a README or a
+		// `.gitignore`, is the package's own and stays with it.
+		if !file.IsDir() || file.Name() == "config" || file.Name() == core.PipeDir {
 			continue
 		}
 		if err = moveAsset(file.Name(), oldPath, newPath); err != nil {
@@ -337,4 +381,65 @@ func copyAsset(src, dst string) error {
 		return err
 	}
 	return os.WriteFile(dst, data, info.Mode().Perm()) //nolint:gosec // dst is under the StylesPath that sync writes to
+}
+
+// mergeTree copies every file under src to the same place under dst, over
+// what is there and beside what else is. rel is where dst is under the
+// StylesPath, and each file written is noted in written by that path.
+func mergeTree(src, dst, rel string, written map[string]bool) error {
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		sub, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		to := filepath.Join(dst, sub)
+		if d.IsDir() {
+			return os.MkdirAll(to, os.ModePerm)
+		}
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			return err // a link to a directory is not followed
+		}
+		data, err := os.ReadFile(path) //nolint:gosec // a file of the package being installed
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(filepath.Dir(to), os.ModePerm); err != nil {
+			return err
+		}
+		if written != nil {
+			written[filepath.ToSlash(filepath.Join(rel, sub))] = true
+		}
+		return os.WriteFile(to, data, info.Mode().Perm()) //nolint:gosec // to is under the StylesPath that sync writes to
+	})
+}
+
+// applyStage installs what a sync staged into the StylesPath. A style
+// replaces the one of its name; `config` and the fragments are merged in.
+func applyStage(stage, styles string, written map[string]bool) error {
+	entries, err := os.ReadDir(stage)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		name := e.Name()
+		src, dst := filepath.Join(stage, name), filepath.Join(styles, name)
+		switch {
+		case name == core.PipeDir:
+			err = mergeTree(src, dst, name, nil)
+		case name == "config" || !e.IsDir():
+			err = mergeTree(src, dst, name, written)
+		default:
+			if err = os.RemoveAll(dst); err == nil {
+				err = mergeTree(src, dst, name, written)
+			}
+		}
+		if err != nil {
+			return core.NewE100("sync", err)
+		}
+	}
+	return nil
 }

@@ -93,18 +93,52 @@ func TestSyncIfNeededRunsWithoutStamp(t *testing.T) {
 	}
 }
 
-func TestSyncFailureClearsStamp(t *testing.T) {
+// A sync that can't fetch a package leaves the last one as it was: its
+// styles, its fragments, and its stamp.
+func TestSyncFailureKeepsTheLastSync(t *testing.T) {
 	stylesPath, cfgPath := firstSync(t)
 
-	// The package is gone, so the next sync fails partway.
 	if err := os.RemoveAll(filepath.Join(filepath.Dir(cfgPath), "local-package")); err != nil {
 		t.Fatal(err)
 	}
 	if err := sync(nil, &core.CLIFlags{Path: cfgPath, IgnoreGlobal: true}); err == nil {
 		t.Fatal("expected sync of a missing package to fail")
 	}
-	if _, err := os.Stat(filepath.Join(stylesPath, stampFile)); !os.IsNotExist(err) {
-		t.Fatalf("expected the failed sync to remove the stamp, got %v", err)
+	for _, kept := range []string{stampFile, filepath.Join("TestStyle", "Rule.yml")} {
+		if _, err := os.Stat(filepath.Join(stylesPath, kept)); err != nil {
+			t.Errorf("the failed sync removed %s: %v", kept, err)
+		}
+	}
+	// The package is not what the stamp was written for, so the next
+	// `--if-needed` tries again.
+	if err := sync(nil, &core.CLIFlags{Path: cfgPath, IgnoreGlobal: true, IfNeeded: true}); err == nil {
+		t.Error("expected --if-needed to try the missing package again")
+	}
+}
+
+func TestSyncIfNeededRunsWhenAStyleIsGone(t *testing.T) {
+	stylesPath, cfgPath := firstSync(t)
+
+	if err := os.RemoveAll(filepath.Join(stylesPath, "TestStyle")); err != nil {
+		t.Fatal(err)
+	}
+	if err := sync(nil, &core.CLIFlags{Path: cfgPath, IgnoreGlobal: true, IfNeeded: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(stylesPath, "TestStyle", "Rule.yml")); err != nil {
+		t.Errorf("a removed style was not installed again: %v", err)
+	}
+}
+
+func TestSyncIfNeededRunsWhenALocalPackageChanges(t *testing.T) {
+	stylesPath, cfgPath := firstSync(t)
+
+	added := filepath.Join(filepath.Dir(cfgPath), "local-package", "styles", "TestStyle", "New.yml")
+	if err := os.WriteFile(added, []byte("extends: existence\nmessage: m\ntokens: [y]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !syncIfNeeded(t, cfgPath, stylesPath) {
+		t.Fatal("expected an edited local package to sync")
 	}
 }
 

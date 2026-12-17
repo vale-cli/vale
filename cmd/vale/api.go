@@ -101,7 +101,7 @@ func fetchPinned(src, dst, want string) (string, error) {
 
 	// Write to the local archive, hashing it on the way:
 	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(tmpfile, h), resp.Body)
+	err = readBody(io.MultiWriter(tmpfile, h), resp.Body, maxDownload, src)
 	if err != nil {
 		return "", err
 	} else if err = tmpfile.Close(); err != nil {

@@ -201,17 +201,22 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	}
 	stylesPath := cfg.StylesPath()
 
-	stamp := syncStamp(cfg, pkgs)
-	if flags.IfNeeded && stampMatches(stylesPath, stamp) {
+	base := filepath.Dir(rootINI)
+
+	if flags.IfNeeded && stampMatches(stylesPath, syncStamp(cfg, pkgs, base)) {
 		return nil
 	}
-
-	// A sync that fails partway must not leave the last one's stamp behind.
-	_ = os.Remove(filepath.Join(stylesPath, stampFile))
 	installedStyles = map[string]bool{}
-	if err = initPath(cfg); err != nil {
-		return err
+	fragments = 0
+
+	// Everything is fetched and unpacked beside the StylesPath's own
+	// files, and installed once all of it is there: a package that can't
+	// be reached leaves the last sync as it was.
+	stage, err := os.MkdirTemp("", "vale-sync")
+	if err != nil {
+		return core.NewE100("sync", err)
 	}
+	defer os.RemoveAll(stage)
 
 	// A progress bar is for someone watching it. Redirected into a CI log it
 	// leaves a trail of redrawn frames and, at the end, no record of what was
@@ -228,16 +233,16 @@ func sync(_ []string, flags *core.CLIFlags) error {
 		}
 	}
 
-	for idx, pkg := range pkgs {
-		bare, pinned, _ := splitDigest(pkg)
-		name := system.FileNameWithoutExt(bare)
+	for _, pkg := range pkgs {
+		bare, pinned, _ := splitDigest(resolvePkg(pkg, base))
+		name := pkgName(bare)
 
 		if bar != nil {
 			bar.UpdateTitle("Syncing " + name)
 			bar.Increment()
 		}
 
-		digest, serr := syncPkg(pkg, stylesPath, idx)
+		digest, serr := syncPkg(resolvePkg(pkg, base), stage)
 		if serr != nil {
 			return serr
 		}
@@ -250,6 +255,26 @@ func sync(_ []string, flags *core.CLIFlags) error {
 				fmt.Printf("Synced %s\n", name)
 			}
 		}
+	}
+
+	// A sync that fails from here on must not leave the last one's stamp
+	// behind; what it wrote is kept, to be removed when it's no longer
+	// installed.
+	before, written := readManifest(stylesPath), map[string]bool{}
+	if err = initPath(cfg); err != nil {
+		return err
+	}
+	if err = applyStage(stage, stylesPath, written); err != nil {
+		return err
+	}
+	kept := map[string]bool{}
+	for _, files := range []map[string]bool{before, written} {
+		for name := range files {
+			kept[name] = true
+		}
+	}
+	if err = writeManifest(stylesPath, kept); err != nil {
+		return core.NewE100("sync", err)
 	}
 
 	// The models for the languages the configuration names, after the
@@ -278,14 +303,27 @@ func sync(_ []string, flags *core.CLIFlags) error {
 		}
 	}
 
-	nModels, err := syncModels(cfg, stylesPath, len(pkgs), synced)
+	extras, err := os.MkdirTemp("", "vale-sync")
+	if err != nil {
+		return core.NewE100("sync", err)
+	}
+	defer os.RemoveAll(extras)
+
+	nModels, err := syncModels(cfg, extras, synced)
 	if err != nil {
 		return err
 	}
 
-	nGrammars, err := syncGrammars(cfg, stylesPath, len(pkgs)+nModels, synced)
+	nGrammars, err := syncGrammars(cfg, extras, synced)
 	if err != nil {
 		return err
+	}
+	if err = applyStage(extras, stylesPath, written); err != nil {
+		return err
+	}
+	prune(stylesPath, before, written)
+	if err = writeManifest(stylesPath, written); err != nil {
+		return core.NewE100("sync", err)
 	}
 
 	// A model makes a language's rules work; its spelling needs a
@@ -311,7 +349,8 @@ func sync(_ []string, flags *core.CLIFlags) error {
 			strings.Join(undictionaried, ", "), filepath.Join(stylesPath, core.DictDir))
 	}
 
-	return writeStamp(stylesPath, stamp)
+	// Read with the packages in place, as the next run will read it.
+	return writeStamp(stylesPath, syncStamp(cfg, pkgs, base))
 }
 
 func printConfig(_ []string, flags *core.CLIFlags) error {

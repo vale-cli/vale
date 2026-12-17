@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -12,25 +15,56 @@ import (
 // whole transfer, so a large model on a slow line still finishes.
 var stallTimeout = 30 * time.Second
 
-// getAttempts and getBackoff bound retries of a nonstandard status, such as
-// the 618 GitHub's CDN sends for an expired release redirect.
+// getAttempts and getBackoff bound retries of an answer that may not come
+// twice: a connection that fails, a server's own error, a request to slow
+// down, or a nonstandard status, such as the 618 GitHub's CDN sends for an
+// expired release redirect.
 var (
 	getAttempts = 3
 	getBackoff  = 500 * time.Millisecond
 )
 
 // httpGet is http.Get that gives up on a server that stops answering, and
-// retries a status outside 100-599.
+// asks again for an answer worth a second try.
 func httpGet(url string) (*http.Response, error) {
 	for attempt := 1; ; attempt++ {
 		resp, err := getOnce(url)
-		if err != nil || (resp.StatusCode >= 100 && resp.StatusCode <= 599) || attempt == getAttempts {
+		if attempt == getAttempts || !retryable(resp, err) {
 			return resp, err
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		if resp != nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+			resp.Body.Close()
+		}
 		time.Sleep(time.Duration(attempt) * getBackoff)
 	}
+}
+
+func retryable(resp *http.Response, err error) bool {
+	if err != nil {
+		// A server that went quiet has had its time, and a URL that
+		// can't be asked for fails the same way each time.
+		var stall stallError
+		return !errors.As(err, &stall) && !strings.Contains(err.Error(), "unsupported protocol scheme")
+	}
+	code := resp.StatusCode
+	return code < 100 || code >= 500 || code == http.StatusTooManyRequests || code == http.StatusRequestTimeout
+}
+
+// maxDownload bounds an archive, and maxJSON a response read into memory.
+var (
+	maxDownload int64 = 2 << 30
+	maxJSON     int64 = 32 << 20
+)
+
+// readBody reads at most limit bytes of body into w, and reports one
+// that is longer.
+func readBody(w io.Writer, body io.Reader, limit int64, url string) error {
+	n, err := io.Copy(w, io.LimitReader(body, limit+1))
+	if err == nil && n > limit {
+		err = fmt.Errorf("'%s' is larger than %d MiB", url, limit>>20)
+	}
+	return err
 }
 
 func getOnce(url string) (*http.Response, error) {
@@ -45,9 +79,12 @@ func getOnce(url string) (*http.Response, error) {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
+		// Asked before the cancel below, which would make every failure
+		// look like a server that went quiet.
+		quiet := ctx.Err() != nil
 		timer.Stop()
 		cancel()
-		if ctx.Err() != nil {
+		if quiet {
 			err = stalled(url)
 		}
 		return nil, err
