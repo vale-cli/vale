@@ -74,6 +74,12 @@ var tagToScope = map[string]string{
 func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //nolint:unparam
 	var class, parentClass, attr string
 	var inBlock, inline, skip, skipClass bool
+	// held is the skipped inline element the walk is inside, and how many
+	// of its tag are open.
+	var held struct {
+		tag  string
+		open int
+	}
 	// closedInline records that the previous token closed an inline element.
 	// Only then does the next text node's leading whitespace faithfully
 	// reflect the source, since `walk` trims it away before we see it.
@@ -186,6 +192,25 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 
 		class = getAttribute(tok, "class")
 		skipClass = checkClasses(class, skipClasses)
+
+		// A skipped inline element is skipped to its own end tag, and not
+		// to the first tag inside it: `<code>a<br />b</code>` (#1258).
+		isTag := tokt == html.StartTagToken || tokt == html.EndTagToken
+		switch {
+		case !isTag || core.StringInSlice(txt, voidTags):
+		case !isInline:
+			held.tag, held.open = "", 0
+		case tokt == html.StartTagToken && held.tag == "":
+			if skipClass || core.StringInSlice(txt, skipped) || core.StringInSlice(txt, skipTags) {
+				held.tag, held.open = txt, 1
+			}
+		case txt == held.tag && tokt == html.StartTagToken:
+			held.open++
+		case txt == held.tag:
+			if held.open--; held.open == 0 {
+				held.tag = ""
+			}
+		}
 
 		if tokt == html.StartTagToken && !isInline &&
 			!core.StringInSlice(txt, voidTags) {
@@ -349,7 +374,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 			// ... `vale on` spans -- e.g. `*Note*: <!-- vale off -->TODO<!--
 			// vale on -->`. See #1001.
 			if !inBlock && !f.Comments["off"] && txt != "" {
-				skipClass = checkClasses(parentClass, skipClasses)
+				skipClass = checkClasses(parentClass, skipClasses) || held.tag != ""
 				if walker.isNestedList() && !inline {
 					txt = " " + txt
 				}
