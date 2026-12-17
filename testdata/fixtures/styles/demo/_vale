@@ -4,12 +4,10 @@ MinAlertLevel = suggestion
 [*]
 BasedOnStyles = demo
 
-demo.CheckLinks = NO
 demo.Reading = NO
 demo.Spellcheck = NO
 demo.Filters = NO
 demo.SentenceCase = NO
-demo.TitleCase = NO
 demo.Cap = NO
 demo.ZeroOccurrence = NO
 demo.CustomCap = NO

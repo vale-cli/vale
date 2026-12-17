@@ -136,7 +136,7 @@ func runAudit(args []string, flags *core.CLIFlags) error {
 			return err
 		}
 		if cfg.StylesPath() == "" {
-			return core.NewE100("audit", errors.New("no StylesPath to audit; name a directory"))
+			return core.NewUsageError("audit", errors.New("no StylesPath to audit; name a directory"))
 		}
 		args = []string{cfg.StylesPath()}
 	}
@@ -177,7 +177,7 @@ func runAudit(args []string, flags *core.CLIFlags) error {
 			result["compared"] = compared
 		}
 	} else if flags.Baseline != "" {
-		return core.NewE100("audit", errors.New("--baseline compares over a document; name one with --sample"))
+		return core.NewUsageError("audit", errors.New("--baseline compares over a document; name one with --sample"))
 	}
 
 	out, err := json.MarshalIndent(result, "", "  ")

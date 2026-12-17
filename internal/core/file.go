@@ -3,7 +3,9 @@ package core
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -159,10 +161,27 @@ func (f *File) lineStarts(ctx string) []int {
 // is not a file.
 func NewFile(src string, config *Config) (*File, error) {
 	if config.FS.Exists(src) {
-		fbytes, _ := config.FS.ReadFile(src)
+		fbytes, err := config.FS.ReadFile(src)
+		if err != nil {
+			return nil, NewDocumentError(src, readFailure(err))
+		}
 		return NewFileRead(src, fbytes, config)
 	}
 	return newFile(src, nil, false, config)
+}
+
+// readFailure is err without the path, which the error's context names.
+func readFailure(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return fmt.Errorf("can't be read: %w", pe.Err)
+	}
+	return fmt.Errorf("can't be read: %w", err)
+}
+
+// ReadFailure is the error for a path that couldn't be read or listed.
+func ReadFailure(path string, err error) error {
+	return NewDocumentError(path, readFailure(err))
 }
 
 // NewFileRead is NewFile for a file on disk whose bytes the caller has

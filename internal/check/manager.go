@@ -94,8 +94,75 @@ func NewManager(config *core.Config) (*Manager, error) {
 		}
 	}
 
+	if err = mgr.unknownRule(); err != nil {
+		return &mgr, err
+	}
+
 	mgr.rules, err = filter(&mgr)
 	return &mgr, err
+}
+
+// unknownRules holds the settings already warned about: a run can build
+// more than one Manager from the same configuration.
+var unknownRules sync.Map
+
+// unknownRule is the error for a rule the configuration switches on that
+// no style defines. Switching off a rule its style no longer has is a
+// warning, since a package update can drop one; a style that isn't
+// installed leaves nothing for the setting to act on.
+func (mgr *Manager) unknownRule() error {
+	cfg := mgr.Config
+	for _, chk := range cfg.Checks {
+		style, rest, found := strings.Cut(chk, ".")
+		if !found || mgr.ruleExists(chk, style, rest) {
+			continue
+		}
+		on := cfg.GChecks[chk]
+		for _, sec := range cfg.SChecks {
+			on = on || sec[chk]
+		}
+		if on {
+			return core.NewE201FromKey(cfg, chk,
+				func(string) bool { return true },
+				fmt.Sprintf("The rule '%s' doesn't exist.", chk))
+		}
+		if !mgr.styleExists(style) {
+			continue
+		}
+		if _, seen := unknownRules.LoadOrStore(chk, true); !seen {
+			core.Warn(fmt.Sprintf("The rule '%s' doesn't exist; Vale is ignoring its setting.", chk))
+		}
+	}
+	return nil
+}
+
+func (mgr *Manager) ruleExists(name, style, rest string) bool {
+	if _, ok := mgr.rules[name]; ok {
+		return true
+	}
+	if style == "Vale" {
+		_, ok := defaultRules[rest]
+		return ok || rest == "Spelling" || rest == "Repetition"
+	}
+	stem := filepath.Join(strings.Split(rest, ".")...)
+	for _, p := range mgr.Config.SearchPaths() {
+		if _, ok := core.FindRuleFile(mgr.Config.FS, filepath.Join(p, style, stem)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (mgr *Manager) styleExists(style string) bool {
+	if mgr.hasStyle(style) {
+		return true
+	}
+	for _, p := range mgr.Config.SearchPaths() {
+		if mgr.Config.FS.IsDir(filepath.Join(p, style)) {
+			return true
+		}
+	}
+	return false
 }
 
 // AddRule adds the given rule to the manager.
@@ -368,23 +435,26 @@ func (mgr *Manager) addStyle(path string) error {
 	}
 	wg.Wait()
 
+	// Every rule that fails is reported, so one run names all there is
+	// to fix.
+	var failed []error
 	for i := range results {
 		if results[i].skip {
 			continue
 		}
 		if results[i].err != nil {
-			if mgr.skipBroken(results[i].chkName, results[i].err) {
-				continue
+			if !mgr.skipBroken(results[i].chkName, results[i].err) {
+				failed = append(failed, results[i].err)
 			}
-			return results[i].err
+			continue
 		}
 		if rerr := mgr.registerCheck(
 			results[i].chkName, results[i].rule, results[i].taggedPOS); rerr != nil {
-			return rerr
+			failed = append(failed, rerr)
 		}
 	}
 
-	return nil
+	return core.Join(failed)
 }
 
 func (mgr *Manager) addCheckFile(chkName, path string) error {
@@ -693,6 +763,7 @@ func (mgr *Manager) loadDefaultRules() error {
 func (mgr *Manager) loadStyles(styles []string) error {
 	var found []string
 	var need []string
+	var failed []error
 
 	for _, baseDir := range mgr.Config.SearchPaths() {
 		for _, style := range styles {
@@ -704,10 +775,13 @@ func (mgr *Manager) loadStyles(styles []string) error {
 				need = append(need, style)
 				continue
 			} else if err := mgr.addStyle(p); err != nil {
-				return err
+				failed = append(failed, err)
 			}
 			found = append(found, style)
 		}
+	}
+	if len(failed) > 0 {
+		return core.Join(failed)
 	}
 
 	for _, s := range need {

@@ -300,7 +300,7 @@ func applyPatterns(c *core.Config, exts extensionConfig, content string) (string
 func (l *Linter) lintTxtToHTML(f *core.File) error {
 	html, err := l.Manager.Config.FS.ReadFile(l.Manager.Config.Flags.Built)
 	if err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 	return l.lintHTMLTokens(f, html, 0)
 }

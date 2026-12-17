@@ -124,9 +124,10 @@ func loadVocabulary(root string, cfg *Config) (*Vocabulary, error) {
 	}
 
 	if target == "" {
-		return nil, NewE100("vocab", fmt.Errorf(
-			"'%s' vocabulary not found; searched: %s",
-			root, strings.Join(tried, ", ")))
+		return nil, NewE201FromKey(cfg, "Vocab",
+			func(v string) bool { return v == root },
+			fmt.Sprintf("The vocabulary '%s' doesn't exist; searched: %s",
+				root, strings.Join(tried, ", ")))
 	}
 
 	vocab := &Vocabulary{}
@@ -263,24 +264,25 @@ func valuesAfterNone(key *ini.Key) []string {
 	return mergeValues(values)
 }
 
-func validateLevel(key, val string, levels map[string]string) bool {
+// validateLevel reads a rule's setting: on, off, or on at a level. Any
+// other value is an error at its line.
+func validateLevel(cfg *Config, key, val string, levels map[string]string) (bool, error) {
 	options := []string{"YES", "suggestion", "warning", "error"}
 	switch {
 	case val == "NO":
-		return false
+		return false, nil
 	case !StringInSlice(val, options):
-		// Read as off, as before, but said: a typo here silently disabled
-		// the rule, and a misspelled key was never read at all.
 		if strings.Contains(key, ".") {
-			Warn(fmt.Sprintf("'%s = %s' isn't YES, NO, UNSET, or a level; Vale is switching the rule off.", key, val))
-		} else {
-			Warn(fmt.Sprintf("'%s' isn't a section option; Vale is ignoring it.", key))
+			return false, NewE201FromKey(cfg, key,
+				func(v string) bool { return v == val },
+				fmt.Sprintf("'%s' isn't YES, NO, UNSET, or a level (suggestion, warning, error)", val))
 		}
-		return false
+		Warn(fmt.Sprintf("'%s' isn't a section option; Vale is ignoring it.", key))
+		return false, nil
 	case val != "YES":
 		levels[key] = val
 	}
-	return true
+	return true, nil
 }
 
 var syntaxOpts = map[string]func(string, *ini.Section, *Config) error{
@@ -638,9 +640,31 @@ func loadINISource(fsys system.FS, options ini.LoadOptions, source interface{}) 
 				return nil, err
 			}
 		}
-		return checked(ini.LoadSources(options, b))
+		f, err := checked(ini.LoadSources(options, b))
+		if err != nil {
+			return nil, syntaxError(path, err)
+		}
+		return f, nil
 	}
 	return checked(ini.LoadSources(options, source))
+}
+
+// syntaxError places a parser's error at the line of path it quotes.
+func syntaxError(path string, err error) error {
+	what, line, found := strings.Cut(err.Error(), ": ")
+	line = strings.TrimSpace(line)
+	if !found || line == "" {
+		return NewConfigError(path, err)
+	}
+	switch what {
+	case "unclosed section":
+		what = "This section has no closing ']'."
+	case "key-value delimiter not found":
+		what = "This line has no '='."
+	default:
+		return NewConfigError(path, err)
+	}
+	return NewE201FromTarget(what, line, path)
 }
 
 // maxInterpolated is the longest a value may grow once each `%(name)s` in
@@ -863,7 +887,11 @@ func processConfig(uCfg *ini.File, cfg *Config, dry bool) (*ini.File, error) {
 			// Nothing precedes the global section, so there is nothing to unset.
 			continue
 		} else if !isParam {
-			cfg.GChecks[k] = validateLevel(k, lastValue(global.Key(k)), cfg.RuleToLevel)
+			on, lErr := validateLevel(cfg, k, lastValue(global.Key(k)), cfg.RuleToLevel)
+			if lErr != nil {
+				return nil, lErr
+			}
+			cfg.GChecks[k] = on
 			cfg.Checks = append(cfg.Checks, k)
 		}
 	}
@@ -922,7 +950,11 @@ func processConfig(uCfg *ini.File, cfg *Config, dry bool) (*ini.File, error) {
 				cfg.SUnsets[sec] = append(cfg.SUnsets[sec], k)
 				cfg.Checks = append(cfg.Checks, k)
 			} else if !isParam {
-				syntaxMap[k] = validateLevel(k, lastValue(uCfg.Section(sec).Key(k)), levelMap)
+				on, lErr := validateLevel(cfg, k, lastValue(uCfg.Section(sec).Key(k)), levelMap)
+				if lErr != nil {
+					return nil, lErr
+				}
+				syntaxMap[k] = on
 				cfg.Checks = append(cfg.Checks, k)
 			}
 		}

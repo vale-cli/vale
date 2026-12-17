@@ -48,7 +48,7 @@ func runTests(args []string, flags *core.CLIFlags) error {
 	if err != nil {
 		return core.NewE100("test", err)
 	} else if len(paths) == 0 {
-		return core.NewE100("test", errors.New("no test files found"))
+		return core.NewUsageError("test", errors.New("no test files found"))
 	}
 
 	runner := testsuite.NewRunner(flags)

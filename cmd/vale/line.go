@@ -11,7 +11,7 @@ import (
 )
 
 // PrintLineAlerts prints Alerts in <path>:<line>:<col>:<check>:<message> format.
-func PrintLineAlerts(linted []*core.File, relative bool) bool {
+func PrintLineAlerts(linted []*core.File, relative bool) (bool, error) {
 	var base string
 
 	exeDir, _ := filepath.Abs(filepath.Dir(os.Args[0]))
@@ -19,7 +19,6 @@ func PrintLineAlerts(linted []*core.File, relative bool) bool {
 	// Written through a buffer: a write for each alert was a system call
 	// for each, a third of a second for a hundred thousand.
 	out := bufio.NewWriterSize(os.Stdout, 1<<16)
-	defer out.Flush()
 
 	alertCount := 0
 	for _, f := range linted {
@@ -43,5 +42,5 @@ func PrintLineAlerts(linted []*core.File, relative bool) bool {
 				base, a.Line, a.Span[0], a.Check, a.Message)
 		}
 	}
-	return alertCount != 0
+	return alertCount != 0, outError(0, out.Flush())
 }

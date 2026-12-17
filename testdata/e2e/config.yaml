@@ -163,18 +163,78 @@ cases:
     contains: |
       styles/T/Bad.yml:5:E201:Invalid pattern: missing closing ) in `(unclosed`
 
-  - name: invalid-level-warns
-    about: "a bad level and a misspelled key used to be ignored in silence"
+  - name: misspelled-option-warns
+    about: "a misspelled section option is said, not ignored in silence"
     files:
       .vale.ini: |
         [*.md]
         BasedOnStyle = Vale
-        Vale.Spelling = maybe
     args: --no-color test.md
     exit: 0
     contains: |
       W101 'BasedOnStyle' isn't a section option; Vale is ignoring it.
-      W101 'Vale.Spelling = maybe' isn't YES, NO, UNSET, or a level; Vale is switching the rule off.
+
+  - name: invalid-level
+    about: "a level that isn't one stops the run at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Spelling = maybe
+    args: --output=line test.md
+    exit: 2
+    contains: |
+      .vale.ini:3:E201:'maybe' isn't YES, NO, UNSET, or a level (suggestion, warning, error)
+
+  - name: unknown-rule-on
+    about: "a rule switched on that no style defines is an error at its line"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Speling = error
+      styles/.keep: ""
+    args: --output=line test.md
+    exit: 2
+    contains: |
+      .vale.ini:4:E201:The rule 'Vale.Speling' doesn't exist.
+
+  - name: unknown-rule-off
+    about: "switching off a rule its style doesn't have warns, and the run goes on"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Speling = NO
+    args: --no-color test.md
+    exit: 1
+    contains: |
+      W101 The rule 'Vale.Speling' doesn't exist; Vale is ignoring its setting.
+
+  - name: every-broken-rule
+    about: "each rule that fails to load is reported, not only the first"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.md]
+        BasedOnStyles = T
+      styles/T/A.yml: |
+        extends: existence
+        message: "m"
+        tokens:
+          - '(a'
+      styles/T/B.yml: |
+        extends: script
+        message: "m"
+        script: |
+          matches := []
+          x := nope
+    args: --output=line test.md
+    exit: 2
+    contains: |
+      styles/T/A.yml:4:E201:Invalid pattern: missing closing ) in `(a`
+      styles/T/B.yml:5:E201:Compile Error: unresolved reference 'nope'
 
   - name: level-error
     files:
@@ -198,7 +258,6 @@ cases:
         [*.py]
         BasedOnStyles = vale
 
-        vale.Spelling = NO
     args: test.md
     exit: 0
     want: ""
@@ -212,7 +271,6 @@ cases:
         [*.md]
         BasedOnStyles = vale
 
-        vale.Spelling = NO
 
         [*.py]
         BasedOnStyles = write-good
@@ -233,7 +291,6 @@ cases:
         [*.md]
         BasedOnStyles = vale
 
-        vale.Spelling = NO
 
         [*.py]
         BasedOnStyles = write-good
@@ -254,7 +311,6 @@ cases:
         [*]
         BasedOnStyles = vale
 
-        vale.Spelling = NO
 
         [*.py]
         BasedOnStyles = write-good
@@ -345,7 +401,6 @@ cases:
         BasedOnStyles = vale
 
         write-good.ThereIs = YES
-        vale.Spelling = NO
     args: test.py
     exit: 1
     want: |

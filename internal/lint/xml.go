@@ -21,9 +21,9 @@ func (l *Linter) lintXML(file *core.File) error {
 
 	xsltproc := system.Which([]string{"xsltproc", "xsltproc.exe"})
 	if xsltproc == "" {
-		return core.NewE100(file.Path, errors.New("xsltproc not found; it's needed to read XML"))
+		return core.NewDocumentError(file.Path, errors.New("xsltproc not found; it's needed to read XML"))
 	} else if file.Transform == "" {
-		return core.NewE100(
+		return core.NewDocumentError(
 			file.Path,
 			errors.New("no XSLT transform provided; set Transform in this file's section"))
 	}
@@ -40,9 +40,9 @@ func (l *Linter) lintXML(file *core.File) error {
 
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return core.NewE100(file.Path, fmt.Errorf("xsltproc did not finish within %s", xsltLimit))
+			return core.NewDocumentError(file.Path, fmt.Errorf("xsltproc did not finish within %s", xsltLimit))
 		}
-		return core.NewE100(file.Path, errors.New(eut.String()))
+		return core.NewDocumentError(file.Path, errors.New(eut.String()))
 	}
 
 	return l.lintHTMLTokens(file, out.Bytes(), 0)

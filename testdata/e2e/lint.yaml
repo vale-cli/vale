@@ -2080,7 +2080,7 @@ cases:
     args: doc.xml
     exit: 2
     contains: |
-      E100:runtime error: file
+      E102:runtime error: file
     absent:
       - T.W
 

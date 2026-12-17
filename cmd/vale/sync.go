@@ -20,14 +20,14 @@ func initPath(cfg *core.Config) error {
 	if !system.IsDir(stylesPath) {
 		if err := os.MkdirAll(stylesPath, os.ModePerm); err != nil {
 			e := fmt.Errorf("unable to initialize StylesPath (value = '%s')", stylesPath)
-			return core.NewE100("sync", e)
+			return core.NewSyncError("sync", e)
 		}
 	}
 
 	// Remove any existing .vale-config directory.
 	err := os.RemoveAll(filepath.Join(stylesPath, core.PipeDir))
 	if err != nil {
-		return core.NewE100("sync", err)
+		return core.NewSyncError("sync", err)
 	}
 
 	return nil
@@ -94,7 +94,7 @@ func syncPkg(pkg, path string) (string, error) {
 		return "", nil
 	}
 	if len(syncing) >= maxPkgDepth {
-		return "", core.NewE100("sync", fmt.Errorf(
+		return "", core.NewSyncError("sync", fmt.Errorf(
 			"'%s': packages are nested more than %d deep", pkg, maxPkgDepth))
 	}
 	syncing[key] = true
@@ -108,7 +108,7 @@ func syncPkg(pkg, path string) (string, error) {
 		// Without the library a name can't be told from a typo, so the
 		// failure to read it is the error, unless the name is a local file.
 		if lerr != nil && !system.FileExists(pkg) {
-			return "", core.NewE100("sync", fmt.Errorf(
+			return "", core.NewSyncError("sync", fmt.Errorf(
 				"could not look up '%s' in the package library: %w", pkg, lerr))
 		}
 	}
@@ -122,7 +122,7 @@ const maxPkgDepth = 10
 // name, so `..` would put it beside the StylesPath, in place of what's there.
 func checkPkgName(name string) error {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
-		return core.NewE100("sync", fmt.Errorf("'%s' is not a package name", name))
+		return core.NewSyncError("sync", fmt.Errorf("'%s' is not a package name", name))
 	}
 	return nil
 }
@@ -134,7 +134,7 @@ func loadPkg(name, urlOrPath, styles, want string) (string, error) {
 	if fileInfo, err := os.Stat(urlOrPath); err == nil {
 		if fileInfo.IsDir() {
 			if want != "" {
-				return "", core.NewE100("sync", fmt.Errorf(
+				return "", core.NewSyncError("sync", fmt.Errorf(
 					"'%s' is a directory: only an archive can be pinned to a digest", urlOrPath))
 			}
 			return "", loadLocalPkg(name, urlOrPath, styles)
@@ -163,7 +163,7 @@ func loadLocalZipPkg(name, pkgPath, styles string) error {
 	defer os.RemoveAll(dir) // installPkg copies out of it
 
 	if err = system.Unarchive(pkgPath, dir); err != nil {
-		return core.NewE100("sync", fmt.Errorf("'%s': %w", pkgPath, err))
+		return core.NewSyncError("sync", fmt.Errorf("'%s': %w", pkgPath, err))
 	}
 
 	return installPkg(dir, name, styles)
@@ -185,14 +185,14 @@ func download(name, url, styles, want string) (string, error) {
 		if !strings.Contains(err.Error(), url) {
 			err = fmt.Errorf("'%s': %w", url, err)
 		}
-		return got, core.NewE100("download", err)
+		return got, core.NewSyncError("download", err)
 	}
 
 	if want != "" {
 		// A pinned archive is the one installed: another release would be
 		// other bytes than the ones pinned.
 		if meta := pkgMeta(dir, name); !supportsVale(meta.Vale) {
-			return got, core.NewE100("sync", fmt.Errorf(
+			return got, core.NewSyncError("sync", fmt.Errorf(
 				"'%s' needs Vale %s; this is %s, and it's pinned to a digest, so no other release is installed",
 				name, meta.Vale, version))
 		}
@@ -257,7 +257,7 @@ func installPkg(dir, name, styles string) error {
 	if !system.IsDir(path) && !system.FileExists(cfg) {
 		// A style may not take the name of a directory sync keeps.
 		if name == "config" || name == core.PipeDir {
-			return core.NewE100("sync", fmt.Errorf("'%s' is not a style's name", name))
+			return core.NewSyncError("sync", fmt.Errorf("'%s' is not a style's name", name))
 		}
 		installedStyles[name] = true
 		return moveAsset(name, dir, styles) // style-only
@@ -438,7 +438,7 @@ func applyStage(stage, styles string, written map[string]bool) error {
 			}
 		}
 		if err != nil {
-			return core.NewE100("sync", err)
+			return core.NewSyncError("sync", err)
 		}
 	}
 	return nil

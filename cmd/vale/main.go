@@ -50,7 +50,7 @@ func doLint(args []string, l *lint.Linter, glob string) ([]*core.File, error) {
 		//
 		// $ vale "some text in a string"
 		if looksLikePath(args[0]) {
-			return linted, core.NewE100(
+			return linted, core.NewUsageError(
 				"input",
 				fmt.Errorf("argument '%s' does not exist", args[0]),
 			)
@@ -64,7 +64,7 @@ func doLint(args []string, l *lint.Linter, glob string) ([]*core.File, error) {
 		for _, file := range args {
 			status := looksLikeStdin(file)
 			if status == 1 {
-				return linted, core.NewE100(
+				return linted, core.NewUsageError(
 					"input",
 					fmt.Errorf("argument '%s' does not exist", file),
 				)
@@ -166,7 +166,7 @@ func main() {
 
 			if cmd.NoArgs && argc > 1 {
 				stopProfiling()
-				handleError(core.NewE100(args[0], fmt.Errorf(
+				handleError(core.NewUsageError(args[0], fmt.Errorf(
 					"'vale %s' takes no arguments, and was given '%s'", args[0], args[1])))
 			}
 
@@ -237,7 +237,11 @@ func main() {
 	}
 
 	if config.Flags.Counts && config.Flags.Output == "JSON" {
-		exit(PrintJSONAlertsWithCounts(linted, countAlerts(linter.Manager, linted)))
+		hasErrors, cErr := PrintJSONAlertsWithCounts(linted, countAlerts(linter.Manager, linted))
+		if cErr != nil {
+			handleError(cErr)
+		}
+		exit(hasErrors)
 	}
 
 	hasErrors, err := PrintAlerts(linted, config)

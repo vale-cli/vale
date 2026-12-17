@@ -277,7 +277,7 @@ cases:
     args: ls-metrics a.md nope.md
     exit: 2
     contains: |
-      [ls-metrics]:E100:'nope.md' not found
+      [ls-metrics]:E101:'nope.md' not found
 
   - name: empty-directory
     about: the argument only has to exist, and a directory does -- so one
@@ -290,7 +290,7 @@ cases:
     args: ls-metrics empty
     exit: 2
     contains: |
-      [ls-metrics]:E100:'empty' contains no lintable files
+      [ls-metrics]:E101:'empty' contains no lintable files
 
   - name: formula
     about: "a `metric` rule reads the same counts -- the weighted total spells

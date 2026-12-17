@@ -23,7 +23,7 @@ func (l *Linter) lintBuilt(file *core.File, html []byte) error {
 	case ".dita":
 		return l.lintDITAHTML(file, html)
 	default:
-		return core.NewE100(file.Path, fmt.Errorf(
+		return core.NewDocumentError(file.Path, fmt.Errorf(
 			"'%s' is not read through a converter, so it has no built form", file.NormedExt))
 	}
 }

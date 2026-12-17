@@ -244,7 +244,7 @@ func (l *Linter) Lint(input []string, pat string) ([]*core.File, error) {
 
 	gp, err := glob.NewGlob(pat)
 	if err != nil {
-		return linted, core.NewE100("--glob", err)
+		return linted, core.NewUsageError("--glob", fmt.Errorf("'%s' isn't a valid pattern: %w", pat, err))
 	}
 
 	l.glob = &gp
@@ -325,7 +325,16 @@ func (l *Linter) lintFiles(done <-chan core.File, root string) (<-chan lintResul
 
 		err := l.Manager.Config.FS.Walk(root, func(fp string, info fs.FileInfo, err error) error {
 			if err != nil {
-				return err
+				// What can't be read is that path's error; the rest of
+				// the tree is still linted.
+				select {
+				case filesChan <- lintResult{err: core.ReadFailure(fp, err), path: fp}:
+				case <-done:
+				}
+				if info != nil && info.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
 			}
 
 			switch {
@@ -377,6 +386,25 @@ func (l *Linter) lintFiles(done <-chan core.File, root string) (<-chan lintResul
 	return filesChan, errChan
 }
 
+// crash is a panic as an error that names where it happened, so one file's
+// failure is reported like any other and the run goes on.
+func crash(p any) error {
+	where := ""
+	pcs := make([]uintptr, 16)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	for {
+		fr, more := frames.Next()
+		if !strings.HasPrefix(fr.Function, "runtime.") {
+			where = fmt.Sprintf(" (%s:%d)", filepath.Base(fr.File), fr.Line)
+			break
+		}
+		if !more {
+			break
+		}
+	}
+	return fmt.Errorf("Vale failed on this file%s: %v; please report it at https://github.com/vale-cli/vale/issues", where, p)
+}
+
 // lintFile creates a new `File` from the path `src` and selects a linter based
 // on its format.
 func (l *Linter) lintFile(src string) lintResult {
@@ -391,7 +419,10 @@ func (l *Linter) lintFile(src string) lintResult {
 	// A file found is not built at all: it is its path and its alerts,
 	// which is all that is printed. Building one, to learn which sections
 	// apply to it, was half of a run that linted nothing.
-	raw, _ := cfg.FS.ReadFile(src)
+	raw, err := cfg.FS.ReadFile(src)
+	if err != nil {
+		return lintResult{err: core.ReadFailure(src, err), path: src}
+	}
 	key := l.Cache.key(src, raw)
 	if found := (&core.File{Path: src}); l.Cache.restore(key, found) {
 		return lintResult{file: found}
@@ -427,7 +458,8 @@ func (l *Linter) lintPrepared(file *core.File, built []byte) (res lintResult) {
 		}
 		failed, ok := p.(*regex.MatchError)
 		if !ok {
-			panic(p)
+			res = lintResult{err: core.NewE100(file.Path, crash(p)), path: file.Path}
+			return
 		}
 		res = lintResult{err: core.NewE100(file.Path, failed), path: file.Path}
 	}()
@@ -899,7 +931,9 @@ func (l *Linter) run(r scopedRule, blk nlp.Block, f *core.File) (alerts []core.A
 		}
 		failed, ok := p.(*regex.MatchError)
 		if !ok {
-			panic(p)
+			alerts = nil
+			err = core.NewE100(f.Path, fmt.Errorf("rule '%s': %w", r.name, crash(p)))
+			return
 		}
 		alerts, err = nil, nil
 		if !failed.TimedOut() || !check.PatternTimedOut(r.name, f) {

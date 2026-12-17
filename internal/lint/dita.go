@@ -27,7 +27,7 @@ func (l *Linter) lintDITA(file *core.File) error {
 
 	dita := system.Which([]string{"dita", "dita.bat"})
 	if dita == "" {
-		return core.NewE100(file.Path, errors.New("dita not found; it's needed to read DITA"))
+		return core.NewDocumentError(file.Path, errors.New("dita not found; it's needed to read DITA"))
 	}
 
 	tempDir, err := os.MkdirTemp("", "dita-")
@@ -45,14 +45,14 @@ func (l *Linter) lintDITA(file *core.File) error {
 	} else if s != file.Content {
 		copied, cerr := os.CreateTemp(filepath.Dir(file.Path), ".vale-*.dita")
 		if cerr != nil {
-			return core.NewE100(file.Path, cerr)
+			return core.NewDocumentError(file.Path, cerr)
 		}
 		defer os.Remove(copied.Name())
 		if _, cerr = copied.WriteString(s); cerr != nil {
-			return core.NewE100(file.Path, cerr)
+			return core.NewDocumentError(file.Path, cerr)
 		}
 		if cerr = copied.Close(); cerr != nil {
-			return core.NewE100(file.Path, cerr)
+			return core.NewDocumentError(file.Path, cerr)
 		}
 		input = copied.Name()
 	}
@@ -76,14 +76,14 @@ func (l *Linter) lintDITA(file *core.File) error {
 
 	if err = cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return core.NewE100(file.Path, fmt.Errorf("dita did not finish within %s", ditaLimit))
+			return core.NewDocumentError(file.Path, fmt.Errorf("dita did not finish within %s", ditaLimit))
 		}
 		// dita's own diagnostics are far more useful than the exit status,
 		// but it doesn't always write any
 		if msg := strings.TrimSpace(out.String()); msg != "" {
-			return core.NewE100(file.Path, errors.New(msg))
+			return core.NewDocumentError(file.Path, errors.New(msg))
 		}
-		return core.NewE100(file.Path, err)
+		return core.NewDocumentError(file.Path, err)
 	}
 
 	targetFileName := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input)) + ".html"
@@ -99,7 +99,7 @@ func (l *Linter) lintDITA(file *core.File) error {
 
 	data, err := os.ReadFile(htmlFile)
 	if err != nil {
-		return core.NewE100(htmlFile, err)
+		return core.NewDocumentError(htmlFile, err)
 	}
 	return l.lintDITAHTML(file, data)
 }

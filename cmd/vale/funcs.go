@@ -28,6 +28,27 @@ func newBorderlessTable(w io.Writer, wrap int) *tablewriter.Table {
 	)
 }
 
+// tableFuncs are the template functions that write a table to w, where the
+// rest of the template's output goes.
+func tableFuncs(w io.Writer) template.FuncMap {
+	return template.FuncMap{
+		"newTable": func(wrap bool) *tablewriter.Table {
+			wrapMode := tw.WrapNone
+			if wrap {
+				wrapMode = tw.WrapNormal
+			}
+			return newBorderlessTable(w, wrapMode)
+		},
+		"renderTable": func(t *tablewriter.Table) *tablewriter.Table {
+			fmt.Fprintln(w)
+			t.Render() //nolint:errcheck // w is a buffer
+			fmt.Fprintln(w)
+			t.Reset()
+			return t
+		},
+	}
+}
+
 func init() {
 	funcs["red"] = func(s string) string {
 		return pterm.Red(s)
@@ -41,22 +62,11 @@ func init() {
 	funcs["underline"] = func(s string) string {
 		return pterm.Underscore.Sprint(s)
 	}
-	funcs["newTable"] = func(wrap bool) *tablewriter.Table {
-		wrapMode := tw.WrapNone
-		if wrap {
-			wrapMode = tw.WrapNormal
-		}
-		return newBorderlessTable(os.Stdout, wrapMode)
+	for name, fn := range tableFuncs(os.Stdout) {
+		funcs[name] = fn
 	}
 	funcs["addRow"] = func(t *tablewriter.Table, r []string) *tablewriter.Table {
 		t.Append(r)
-		return t
-	}
-	funcs["renderTable"] = func(t *tablewriter.Table) *tablewriter.Table {
-		fmt.Println()
-		t.Render()
-		fmt.Println()
-		t.Reset()
 		return t
 	}
 	funcs["jsonEscape"] = func(i string) string {

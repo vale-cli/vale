@@ -13,7 +13,7 @@ import (
 func (l *Linter) lintNotebook(f *core.File) error {
 	cells, err := core.ParseNotebook(f)
 	if err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 
 	wholeFile, realExt, normedExt := f.Content, f.RealExt, f.NormedExt

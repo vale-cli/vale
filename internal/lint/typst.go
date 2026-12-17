@@ -76,7 +76,7 @@ func (l *Linter) lintTypst(f *core.File) error {
 		html, err = l.convertTypst(s)
 	}
 	if err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 
 	return l.lintTypstHTML(f, html)

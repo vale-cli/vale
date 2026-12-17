@@ -3,6 +3,7 @@ package check
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
 	rx "github.com/vale-cli/vale/v3/internal/regex"
+	"github.com/vale-cli/vale/v3/internal/system"
 )
 
 // tengoTimeout bounds one execution of a rule's program, for both the `script`
@@ -137,6 +139,52 @@ func ruleError(name, field, path string, err error, timedOut bool, limit ...time
 	return core.NewE201FromTarget(msg, field, path)
 }
 
+// reScriptAt is where Tengo says an error is: a line and column of the
+// source it was given.
+var reScriptAt = regexp.MustCompile(`\s*at \(main\):(\d+):\d+`)
+
+// scriptError places a script's error at the line of the script it names:
+// in the rule, or in the file the rule reads its script from.
+func (s Script) scriptError(msg string) error {
+	m := reScriptAt.FindStringSubmatch(msg)
+	if m == nil {
+		return core.NewE201FromTarget(msg, "script", s.path)
+	}
+	line, _ := strconv.Atoi(m[1])
+	msg = strings.TrimSpace(reScriptAt.ReplaceAllString(msg, ""))
+
+	// The setup is compiled ahead of the script, as one source.
+	key := "script"
+	if s.Setup != "" {
+		if n := strings.Count(s.Setup, "\n") + 1; line <= n {
+			key = "setup"
+		} else {
+			line -= n
+		}
+	}
+	if key == "script" && s.file != "" {
+		return core.NewE201FromPosition(msg, s.file, line)
+	}
+
+	src, err := system.ReadFile(s.path)
+	if err != nil {
+		return core.NewE201FromTarget(msg, key, s.path)
+	}
+	for i, text := range strings.Split(string(src), "\n") {
+		value, found := strings.CutPrefix(text, key+":")
+		if !found {
+			continue
+		}
+		// A block scalar starts on the line after its key.
+		at := i + line
+		if v := strings.TrimSpace(value); strings.HasPrefix(v, "|") || strings.HasPrefix(v, ">") {
+			at++
+		}
+		return core.NewE201FromPosition(msg, s.path, at)
+	}
+	return core.NewE201FromTarget(msg, key, s.path)
+}
+
 // Script is Tango-based script.
 //
 // see https://github.com/d5/tengo.
@@ -166,6 +214,8 @@ type Script struct {
 	compiled *program
 
 	path string
+	// file is the `.tengo` file the script was read from, if it was.
+	file string
 }
 
 // NewScript creates a new `script`-based rule.
@@ -187,6 +237,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 		}
 
 		rule.Script = string(b)
+		rule.file = file
 	}
 
 	rule.path = path
@@ -214,7 +265,7 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 		err = modules.err
 	}
 	if err != nil {
-		return rule, core.NewE201FromTarget(err.Error(), "script", path)
+		return rule, rule.scriptError(err.Error())
 	}
 	rule.compiled = compiled
 
@@ -257,8 +308,11 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 		// One slow file doesn't cost the run what every other rule finds.
 		return alerts, nil
 	}
+	if err != nil && !errors.Is(err, errProgramTimeout) {
+		return alerts, s.scriptError(s.Name + ": " + err.Error())
+	}
 	if err != nil {
-		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout), limit)
+		return alerts, ruleError(s.Name, "script", s.path, err, true, limit)
 	}
 	if said != nil && s.compiled.asked.CompareAndSwap(false, true) && len(said) > 0 {
 		s.compiled.needs.Store(&said)

@@ -57,7 +57,7 @@ func filter(mgr *Manager) (map[string]Rule, error) {
 
 	output, err := runFilter(code, env)
 	if err != nil {
-		return mgr.rules, err
+		return mgr.rules, filterError(filter, err)
 	}
 
 	filtered := map[string]Rule{}

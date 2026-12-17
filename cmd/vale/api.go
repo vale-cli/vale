@@ -118,7 +118,7 @@ func fetchPinned(src, dst, want string) (string, error) {
 
 func install(args []string, flags *core.CLIFlags) error {
 	if len(args) != 2 {
-		return core.NewE100("install", errors.New("a style's name and a URL expected"))
+		return core.NewUsageError("install", errors.New("a style's name and a URL expected"))
 	}
 	cfg, err := core.ReadPipeline(flags, false)
 	if err != nil {

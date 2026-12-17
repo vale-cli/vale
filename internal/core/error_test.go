@@ -56,7 +56,7 @@ func TestNewE201FromKey(t *testing.T) {
 	}
 
 	missing := NewE201FromKey(cfg, "BasedOnStyles", func(v string) bool { return v == "Other" }, "msg").Error()
-	if !strings.HasPrefix(missing, "E100 [BasedOnStyles]") {
-		t.Errorf("want an E100 when no file sets the value, got:\n%s", missing)
+	if !strings.HasPrefix(missing, "E200 [BasedOnStyles]") {
+		t.Errorf("want an E200 when no file sets the value, got:\n%s", missing)
 	}
 }

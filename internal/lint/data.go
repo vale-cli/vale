@@ -51,7 +51,7 @@ func (l *Linter) lintRule(f *core.File) error {
 
 	found, err := view.Apply(f)
 	if err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 	return l.lintScopedValues(f, found)
 }
@@ -137,7 +137,7 @@ func (l *Linter) lintScopedValues(f *core.File, values []core.ScopedValues) erro
 				var found int
 				found, line = findLineBySubstring(wholeFile, v, seen)
 				if found < 0 {
-					return core.NewE100(f.Path, fmt.Errorf("'%s' not found", v))
+					return core.NewDocumentError(f.Path, fmt.Errorf("'%s' not found", v))
 				}
 				i = found
 				seen[line] = i

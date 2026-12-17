@@ -28,7 +28,7 @@ func splitDigest(pkg string) (string, string, error) {
 	}
 	d := strings.ToLower(pkg[i+len(digestMark):])
 	if _, err := hex.DecodeString(d); err != nil || len(d) != sha256.Size*2 {
-		return "", "", core.NewE100("sync",
+		return "", "", core.NewSyncError("sync",
 			fmt.Errorf("'%s': a sha256 digest is %d hexadecimal digits", pkg, sha256.Size*2))
 	}
 	return pkg[:i], d, nil
@@ -53,7 +53,7 @@ func checkDigest(name, want, got string) error {
 	if want == "" || want == got {
 		return nil
 	}
-	return core.NewE100("sync", fmt.Errorf(
+	return core.NewSyncError("sync", fmt.Errorf(
 		"'%s' doesn't match the digest it's pinned to: expected sha256:%s, got sha256:%s",
 		name, want, got))
 }

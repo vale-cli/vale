@@ -26,6 +26,17 @@ func asValeError(err error) *core.Error {
 
 // ShowError displays the given error in the user-specified format.
 func ShowError(err error, style string, out io.Writer) {
+	var many core.Errors
+	if errors.As(err, &many) && len(many) > 0 {
+		if style == "JSON" {
+			// One object, which is what a caller parses.
+			many = many[:1]
+		}
+		for _, one := range many {
+			ShowError(one, style, out)
+		}
+		return
+	}
 	ve := asValeError(err)
 
 	logger.SetOutput(out)
@@ -37,12 +48,16 @@ func ShowError(err error, style string, out io.Writer) {
 			Text string
 			Code string
 			Span int
+			// Context is what a runtime error is about: a path, a flag.
+			Context string `json:",omitempty"`
 		}{
 			Line: ve.Line,
 			Path: filepath.ToSlash(ve.Path),
 			Text: ve.Msg,
 			Code: ve.Code,
 			Span: ve.Span,
+
+			Context: filepath.ToSlash(ve.Context),
 		}))
 	case "line":
 		// One line, as the alerts are: a position when there is one, and
@@ -51,7 +66,7 @@ func ShowError(err error, style string, out io.Writer) {
 		first, _, _ := strings.Cut(ve.Msg, "\n")
 		switch {
 		case ve.Path != "":
-			logger.Println(fmt.Sprintf("%s:%d:%s:%s", filepath.ToSlash(ve.Path), ve.Line, ve.Code, first))
+			logger.Println(fmt.Sprintf("%s:%d:%s:%s", core.DisplayPath(ve.Path), ve.Line, ve.Code, first))
 		case ve.Context != "":
 			logger.Println(fmt.Sprintf("[%s]:%s:%s", ve.Context, ve.Code, first))
 		default:

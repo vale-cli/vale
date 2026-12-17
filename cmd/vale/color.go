@@ -18,7 +18,7 @@ import (
 )
 
 // PrintVerboseAlerts prints Alerts in verbose format.
-func PrintVerboseAlerts(linted []*core.File, wrap bool) bool {
+func PrintVerboseAlerts(linted []*core.File, wrap bool) (bool, error) {
 	var errors, warnings, suggestions int
 	var e, w, s int
 	var symbol string
@@ -56,7 +56,9 @@ func PrintVerboseAlerts(linted []*core.File, wrap bool) bool {
 		warnings += w
 		suggestions += s
 	}
-	out.Flush() //nolint:errcheck // as fmt.Printf was
+	if err := out.Flush(); err != nil {
+		return false, outError(0, err)
+	}
 
 	etotal := fmt.Sprintf("%d %s", errors, pluralize("error", errors))
 	wtotal := fmt.Sprintf("%d %s", warnings, pluralize("warning", warnings))
@@ -70,16 +72,13 @@ func PrintVerboseAlerts(linted []*core.File, wrap bool) bool {
 
 	n := len(linted)
 	if n == 1 && strings.HasPrefix(linted[0].Path, "stdin") {
-		fmt.Printf("%s %s, %s and %s in %s.\n", symbol,
+		return errors != 0, outError(fmt.Printf("%s %s, %s and %s in %s.\n", symbol,
 			pterm.Red(etotal), pterm.Yellow(wtotal),
-			pterm.Blue(stotal), "stdin")
-	} else {
-		fmt.Printf("%s %s, %s and %s in %d %s.\n", symbol,
-			pterm.Red(etotal), pterm.Yellow(wtotal),
-			pterm.Blue(stotal), n, pluralize("file", n))
+			pterm.Blue(stotal), "stdin"))
 	}
-
-	return errors != 0
+	return errors != 0, outError(fmt.Printf("%s %s, %s and %s in %d %s.\n", symbol,
+		pterm.Red(etotal), pterm.Yellow(wtotal),
+		pterm.Blue(stotal), n, pluralize("file", n)))
 }
 
 // printVerboseAlert includes an alert's line, column, level, and message.

@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
 	"runtime"
 	"sort"
 	gosync "sync"
@@ -13,10 +11,9 @@ import (
 )
 
 // PrintJSONAlerts prints Alerts in map[file.path][]Alert form.
-func PrintJSONAlerts(linted []*core.File) bool {
+func PrintJSONAlerts(linted []*core.File) (bool, error) {
 	out, failed := alertsJSON(linted)
-	os.Stdout.Write(append(out, '\n')) //nolint:errcheck // as fmt.Println was
-	return failed
+	return failed, writeOut(append(out, '\n'))
 }
 
 // alertsJSON is each file's alerts under its path, as
@@ -137,7 +134,7 @@ type jsonWithCounts struct {
 // PrintJSONAlertsWithCounts prints alerts alongside per-check counts. The
 // counts reflect the alerts in this output: a check silenced by the alert
 // level still reads 0, which keeps the two halves of the report consistent.
-func PrintJSONAlertsWithCounts(linted []*core.File, counts map[string]int) bool {
+func PrintJSONAlertsWithCounts(linted []*core.File, counts map[string]int) (bool, error) {
 	alertCount := 0
 	out := jsonWithCounts{Files: map[string][]core.Alert{}, Counts: counts}
 	for _, f := range linted {
@@ -148,6 +145,5 @@ func PrintJSONAlertsWithCounts(linted []*core.File, counts map[string]int) bool 
 			out.Files[f.Path] = append(out.Files[f.Path], a)
 		}
 	}
-	fmt.Println(getJSON(out))
-	return alertCount != 0
+	return alertCount != 0, writeOut([]byte(getJSON(out) + "\n"))
 }

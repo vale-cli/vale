@@ -45,7 +45,7 @@ func syncModels(cfg *core.Config, stylesPath string, report func(name, detail st
 
 		src, err := modelSource(lang)
 		if err != nil {
-			return synced, core.NewE100("sync", err)
+			return synced, core.NewSyncError("sync", err)
 		}
 		if _, err = loadPkg(lang, src, stylesPath, ""); err != nil {
 			return synced, err
@@ -273,13 +273,13 @@ func isWordByte(b byte) bool {
 func syncGrammars(cfg *core.Config, stylesPath string, report func(name, detail string)) (int, error) {
 	names, err := grammarsToSync(cfg)
 	if err != nil {
-		return 0, core.NewE100("sync", err)
+		return 0, core.NewSyncError("sync", err)
 	}
 	for i, name := range names {
 		pkg := "grammar-" + name
 		src, serr := grammarSource(pkg)
 		if serr != nil {
-			return i, core.NewE100("sync", serr)
+			return i, core.NewSyncError("sync", serr)
 		}
 		if _, lerr := loadPkg(pkg, src, stylesPath, ""); lerr != nil {
 			return i, lerr

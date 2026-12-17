@@ -841,3 +841,94 @@ cases:
     exit: 2
     contains: |
       one shell expected: bash, zsh, fish, or powershell
+
+  - name: filter-invalid
+    about: "a bad --filter is reported as the user wrote it"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+      a.md: "Some text."
+    args: --output=line --filter='.Nme == "x"' a.md
+    exit: 2
+    want: |
+      [--filter]:E101:'.Nme == "x"' isn't a valid filter: type check.Definition has no field Nme
+
+  - name: filter-incomplete
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+      a.md: "Some text."
+    args: --output=line --filter='.Name ==' a.md
+    exit: 2
+    want: |
+      [--filter]:E101:'.Name ==' isn't a valid filter: the expression is incomplete
+
+  - name: template-fails-whole
+    about: "a template that fails prints its error and none of the report"
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+        [*.md]
+        BasedOnStyles = Vale
+      a.md: "Some txet."
+      t.tmpl: "{{range .Files}}{{.Path}} {{.Nope}}{{end}}"
+    args: --no-color --output=t.tmpl a.md
+    exit: 2
+    want: |
+      E100 [template] Runtime error
+
+      template: t.tmpl:1:28: executing "t.tmpl" at <.Nope>: can't evaluate field Nope in type main.ProcessedFile
+
+      Execution stopped with code 2.
+
+  - name: config-syntax-error
+    about: "a line the INI parser rejects is shown where it is"
+    files:
+      .vale.ini: |
+        [*.md
+        BasedOnStyles = Vale
+      a.md: "Some text."
+    args: --output=line a.md
+    exit: 2
+    contains: |
+      .vale.ini:1:E201:This section has no closing ']'.
+
+  - name: config-missing-equals
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+        nokey
+      a.md: "Some text."
+    args: --output=line a.md
+    exit: 2
+    contains: |
+      .vale.ini:2:E201:This line has no '='.
+
+  - name: vocab-missing
+    about: "a vocabulary that doesn't exist is an error at the line naming it"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        Vocab = Nope
+        [*.md]
+        BasedOnStyles = Vale
+      styles/.keep: ""
+      a.md: "Some text."
+    args: --output=line a.md
+    exit: 2
+    contains: |
+      .vale.ini:2:E201:The vocabulary 'Nope' doesn't exist; searched:
+
+  - name: json-error-context
+    about: "a JSON error says what it is about"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+      a.md: "Some text."
+    args: --output=JSON --glob=[a- a.md
+    exit: 2
+    contains: |
+      "Context": "--glob"

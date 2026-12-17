@@ -82,11 +82,11 @@ type fixedFile struct {
 // apply is never rewritten.
 func applyFixes(paths []string, flags *core.CLIFlags) error {
 	if len(paths) == 0 {
-		return core.NewE100("fix", errors.New("at least one path expected"))
+		return core.NewUsageError("fix", errors.New("at least one path expected"))
 	}
 	for _, p := range paths {
 		if !system.FileExists(p) && !system.IsDir(p) {
-			return core.NewE100("fix", fmt.Errorf("path '%s' does not exist", p))
+			return core.NewUsageError("fix", fmt.Errorf("path '%s' does not exist", p))
 		}
 	}
 

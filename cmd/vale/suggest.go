@@ -28,7 +28,7 @@ const maxCommandDistance = 2
 // the document. Only a single bare word that is a near miss for a command
 // qualifies, which leaves every real use of that form alone.
 func didYouMean(arg string) (string, bool) {
-	if strings.ContainsAny(arg, " \t\n") || system.FileExists(arg) || system.IsDir(arg) {
+	if !reCommandLike.MatchString(arg) || system.FileExists(arg) || system.IsDir(arg) {
 		return "", false
 	}
 

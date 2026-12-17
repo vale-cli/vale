@@ -192,7 +192,7 @@ func loadStdinSources(src string, priors []string, cfg *Config, dry bool) (*ini.
 
 	uCfg, err := merge(nil)
 	if err != nil {
-		return nil, NewE100("config", err)
+		return nil, NewConfigError("config", err)
 	}
 
 	// The fragments can only be found once StylesPath is known, so it is
@@ -215,7 +215,7 @@ func loadStdinSources(src string, priors []string, cfg *Config, dry bool) (*ini.
 
 func validateFlags(cfg *Config) error {
 	if cfg.Flags.Path != "" && !cfg.FS.Exists(cfg.Flags.Path) {
-		return NewE100(
+		return NewUsageError(
 			"--config",
 			fmt.Errorf("path '%s' does not exist", cfg.Flags.Path))
 	}
@@ -225,7 +225,7 @@ func validateFlags(cfg *Config) error {
 func loadStdin(src string, cfg *Config, dry bool) (*ini.File, error) {
 	uCfg, err := shadowLoad(cfg.FS, []byte(src))
 	if err != nil {
-		return nil, NewE100("config", err)
+		return nil, NewConfigError("config", err)
 	}
 	return processConfig(uCfg, cfg, dry)
 }
@@ -241,7 +241,7 @@ func loadINI(cfg *Config, dry bool) (*ini.File, error) {
 
 	uCfg, err := processSources(cfg, sources)
 	if err != nil {
-		return nil, NewE100("config", err)
+		return nil, NewConfigError("config", err)
 	}
 	return processConfig(uCfg, cfg, dry)
 }
@@ -269,7 +269,7 @@ func configSources(cfg *Config, dry bool) ([]string, error) {
 
 	base, root, err := loadConfig(configNames)
 	if err != nil {
-		return nil, NewE100("config", err)
+		return nil, NewConfigError("config", err)
 	}
 	cfg.RootINI = base
 	cfg.RootDir = root
@@ -290,7 +290,7 @@ func configSources(cfg *Config, dry bool) ([]string, error) {
 	} else if fromEnv, hasEnv := os.LookupEnv("VALE_CONFIG_PATH"); hasEnv {
 		// We've been given a value through `VALE_CONFIG_PATH`.
 		if !cfg.FS.Exists(fromEnv) {
-			return nil, NewE100("VALE_CONFIG_PATH", fmt.Errorf("path '%s' does not exist", fromEnv))
+			return nil, NewConfigError("VALE_CONFIG_PATH", fmt.Errorf("path '%s' does not exist", fromEnv))
 		}
 		sources = append(sources, fromEnv)
 		cfg.AddConfigFile(fromEnv)
@@ -313,7 +313,8 @@ func configSources(cfg *Config, dry bool) ([]string, error) {
 	}
 
 	if base == "" && len(cfg.ConfigFiles) == 0 && !dry {
-		return nil, NewE100(".vale.ini not found", errors.New("no config file found"))
+		return nil, NewConfigError(".vale.ini not found", errors.New(
+			"no .vale.ini here or in a directory above; add one, or name one with --config"))
 	}
 	return sources, nil
 }

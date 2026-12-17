@@ -87,7 +87,7 @@ func completion(args []string, _ *core.CLIFlags) error {
 			return nil
 		}
 	}
-	return core.NewE100("completion", errors.New("one shell expected: bash, zsh, fish, or powershell"))
+	return core.NewUsageError("completion", errors.New("one shell expected: bash, zsh, fish, or powershell"))
 }
 
 func names(items []completed, prefix string) string {

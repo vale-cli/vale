@@ -133,7 +133,7 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 	if sels := l.Manager.Selections(); len(sels) > 0 || quotes || blocks {
 		doc, err := markSelectionsTree(raw, sels, quotes, blocks)
 		if err != nil {
-			return core.NewE100(f.Path, err)
+			return core.NewDocumentError(f.Path, err)
 		}
 		tree = doc
 	}

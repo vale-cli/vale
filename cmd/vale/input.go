@@ -28,7 +28,7 @@ func checkFlags(flags *core.CLIFlags) error {
 	}
 
 	if flags.AlertLevel != "" && !core.StringInSlice(flags.AlertLevel, core.AlertLevels) {
-		return core.NewE100("--minAlertLevel", fmt.Errorf(
+		return core.NewUsageError("--minAlertLevel", fmt.Errorf(
 			"'%s' isn't a level; the levels are %s",
 			flags.AlertLevel, strings.Join(core.AlertLevels, ", ")))
 	}

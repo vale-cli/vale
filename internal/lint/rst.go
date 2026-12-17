@@ -65,7 +65,7 @@ func (l *Linter) lintRST(f *core.File) error {
 	// like rewrote: its lines are the file's when it has as many.
 	html, err := l.convertRSTLines(s, strings.Count(s, "\n") == strings.Count(f.Content, "\n"))
 	if err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 
 	return l.lintRSTHTML(f, html)

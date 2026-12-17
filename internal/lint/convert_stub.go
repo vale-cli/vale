@@ -24,4 +24,4 @@ func convertADocLines(_ string, _ map[string]string, _ bool) (string, error) {
 	return "", ErrNoConverter
 }
 
-func (l *Linter) lintOrg(f *core.File) error { return core.NewE100(f.Path, ErrNoConverter) }
+func (l *Linter) lintOrg(f *core.File) error { return core.NewDocumentError(f.Path, ErrNoConverter) }

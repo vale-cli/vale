@@ -92,7 +92,7 @@ func (l *Linter) lintMarkdownWith(f *core.File, md goldmark.Markdown) error {
 		markSourceLines(doc, src, f.Content)
 	}
 	if err = md.Renderer().Render(&buf, src, doc); err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 
 	if md == goldMdx {

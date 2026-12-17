@@ -50,7 +50,7 @@ func (l *Linter) lintCommentBlock(f *core.File, blk nlp.Block, lines, pad int) e
 
 	blks, err := f.NLP.Compute(&blk, true)
 	if err != nil {
-		return core.NewE100(f.Path, err)
+		return core.NewDocumentError(f.Path, err)
 	}
 
 	for _, b := range blks {

@@ -163,7 +163,7 @@ func fix(args []string, flags *core.CLIFlags) error {
 	}
 
 	if len(args) != 1 {
-		return core.NewE100("fix", errors.New("one argument expected"))
+		return core.NewUsageError("fix", errors.New("one argument expected"))
 	}
 
 	alert := args[0]
@@ -200,7 +200,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	// reports itself rather than the empty path it leaves behind.
 	rootINI, noRoot := cfg.Root()
 	if noRoot != nil {
-		return core.NewE100("sync", noRoot)
+		return core.NewSyncError("sync", noRoot)
 	}
 
 	pkgs, err := core.GetPackages(rootINI)
@@ -222,7 +222,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	// be reached leaves the last sync as it was.
 	stage, err := os.MkdirTemp("", "vale-sync")
 	if err != nil {
-		return core.NewE100("sync", err)
+		return core.NewSyncError("sync", err)
 	}
 	defer os.RemoveAll(stage)
 
@@ -282,7 +282,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 		}
 	}
 	if err = writeManifest(stylesPath, kept); err != nil {
-		return core.NewE100("sync", err)
+		return core.NewSyncError("sync", err)
 	}
 
 	// The models for the languages the configuration names, after the
@@ -313,7 +313,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 
 	extras, err := os.MkdirTemp("", "vale-sync")
 	if err != nil {
-		return core.NewE100("sync", err)
+		return core.NewSyncError("sync", err)
 	}
 	defer os.RemoveAll(extras)
 
@@ -331,7 +331,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	}
 	prune(stylesPath, before, written)
 	if err = writeManifest(stylesPath, written); err != nil {
-		return core.NewE100("sync", err)
+		return core.NewSyncError("sync", err)
 	}
 
 	// A model makes a language's rules work; its spelling needs a
@@ -376,11 +376,11 @@ func printConfig(_ []string, flags *core.CLIFlags) error {
 // keys alerts. `--glob` chooses the files under a directory. See #1223.
 func printMetrics(args []string, flags *core.CLIFlags) error {
 	if len(args) == 0 {
-		return core.NewE100("ls-metrics", errors.New("a file or directory expected"))
+		return core.NewUsageError("ls-metrics", errors.New("a file or directory expected"))
 	}
 	for _, arg := range args {
 		if !system.FileExists(arg) {
-			return core.NewE100("ls-metrics", fmt.Errorf("'%s' not found", arg))
+			return core.NewUsageError("ls-metrics", fmt.Errorf("'%s' not found", arg))
 		}
 	}
 
@@ -412,7 +412,7 @@ func printMetrics(args []string, flags *core.CLIFlags) error {
 	// lintable file lints to nothing. Reporting that is better than printing
 	// `{}`, which already means "a file Vale read and found no metrics in".
 	if len(linted) == 0 {
-		return core.NewE100("ls-metrics", fmt.Errorf(
+		return core.NewUsageError("ls-metrics", fmt.Errorf(
 			"'%s' contains no lintable files", strings.Join(args, "', '")))
 	}
 
@@ -443,7 +443,7 @@ func roundedMetrics(f *core.File) map[string]interface{} {
 // runTag tags a file with the language's model: `vale tag <file> <lang>`.
 func runTag(args []string, flags *core.CLIFlags) error {
 	if len(args) != 2 {
-		return core.NewE100("tag", errors.New("a file and a language expected"))
+		return core.NewUsageError("tag", errors.New("a file and a language expected"))
 	}
 
 	text, err := os.ReadFile(args[0])
@@ -475,7 +475,7 @@ func runTag(args []string, flags *core.CLIFlags) error {
 
 func compileRule(args []string, _ *core.CLIFlags) error {
 	if len(args) != 1 {
-		return core.NewE100("compile", errors.New("one argument expected"))
+		return core.NewUsageError("compile", errors.New("one argument expected"))
 	}
 
 	cfg, err := core.NewConfig(&core.CLIFlags{})
@@ -502,7 +502,7 @@ func compileRule(args []string, _ *core.CLIFlags) error {
 
 func runRule(args []string, _ *core.CLIFlags) error {
 	if len(args) != 2 {
-		return core.NewE100("run", errors.New("two arguments expected"))
+		return core.NewUsageError("run", errors.New("two arguments expected"))
 	}
 
 	cfg, err := core.NewConfig(&core.CLIFlags{})
@@ -529,8 +529,8 @@ func runRule(args []string, _ *core.CLIFlags) error {
 		return err
 	}
 
-	PrintJSONAlerts(linted)
-	return nil
+	_, err = PrintJSONAlerts(linted)
+	return err
 }
 
 func printVars(_ []string, flags *core.CLIFlags) error {
@@ -591,7 +591,7 @@ func printDirs(_ []string, flags *core.CLIFlags) error {
 
 func transform(args []string, flags *core.CLIFlags) error {
 	if len(args) != 1 {
-		return core.NewE100("transform", errors.New("one argument expected"))
+		return core.NewUsageError("transform", errors.New("one argument expected"))
 	} else if !system.FileExists(args[0]) {
 		return fmt.Errorf("file not found: %s", args[0])
 	}
@@ -634,7 +634,7 @@ func pathInfo(_ []string, flags *core.CLIFlags) error {
 
 func loadConfigs(args []string, _ *core.CLIFlags) error {
 	if len(args) != 2 {
-		return core.NewE100("run", errors.New("two arguments expected"))
+		return core.NewUsageError("run", errors.New("two arguments expected"))
 	}
 
 	cfg, err := core.NewConfig(&core.CLIFlags{})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,7 +35,7 @@ func PrintCustomAlerts(linted []*core.File, cfg *core.Config) (bool, error) {
 		path = core.FindAsset(cfg, path)
 	}
 	if path == "" {
-		return false, core.NewE100("--output", fmt.Errorf(
+		return false, core.NewUsageError("--output", fmt.Errorf(
 			"'%s' isn't %s, or a template file that exists",
 			cfg.Flags.Output, strings.Join(outputs, ", ")))
 	}
@@ -45,7 +46,11 @@ func PrintCustomAlerts(linted []*core.File, cfg *core.Config) (bool, error) {
 	}
 	text := string(b)
 
-	t, err := template.New(filepath.Base(path)).Funcs(templateFuncs()).Funcs(funcs).Parse(text)
+	// Rendered whole before any of it is printed, so a template that fails
+	// leaves no half of a report behind.
+	var out bytes.Buffer
+	t, err := template.New(filepath.Base(path)).
+		Funcs(templateFuncs()).Funcs(funcs).Funcs(tableFuncs(&out)).Parse(text)
 	if err != nil {
 		return false, core.NewE100("template", err)
 	}
@@ -78,5 +83,8 @@ func PrintCustomAlerts(linted []*core.File, cfg *core.Config) (bool, error) {
 	}
 
 	data.Files = formatted
-	return alertCount != 0, t.Execute(os.Stdout, data)
+	if err = t.Execute(&out, data); err != nil {
+		return false, core.NewE100("template", err)
+	}
+	return alertCount != 0, writeOut(out.Bytes())
 }
