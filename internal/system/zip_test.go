@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -112,7 +113,8 @@ func TestUnarchiveWritesPlainFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode := info.Mode(); mode&^0o644 != 0 {
+	// Windows has no group or other bits to hold back.
+	if mode := info.Mode(); runtime.GOOS != "windows" && mode&^0o644 != 0 {
 		t.Fatalf("got mode %v, want no more than 0644", mode)
 	}
 }
