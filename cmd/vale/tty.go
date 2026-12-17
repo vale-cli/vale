@@ -21,11 +21,25 @@ func isTTY(f *os.File) bool {
 // before the flags are parsed so that a usage message printed during parsing
 // is already plain.
 //
-// `NO_COLOR` is honored a layer down, by pterm.
+// `NO_COLOR` is honored a layer down, by pterm. `FORCE_COLOR` and
+// `CLICOLOR_FORCE` keep the styling where there is no terminal, for a log
+// that shows it.
 func init() {
-	if !isTTY(os.Stdout) {
+	if !isTTY(os.Stdout) && !colorForced() {
 		pterm.DisableColor()
 	}
+}
+
+func colorForced() bool {
+	if os.Getenv("NO_COLOR") != "" {
+		return false
+	}
+	for _, name := range []string{"FORCE_COLOR", "CLICOLOR_FORCE"} {
+		if v := os.Getenv(name); v != "" && v != "0" {
+			return true
+		}
+	}
+	return false
 }
 
 // configureColor applies the flags, once they are known.

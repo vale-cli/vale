@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -54,12 +55,36 @@ func didYouMean(arg string) (string, bool) {
 	return best, true
 }
 
+// reCommandLike is a word shaped as a command is: `lint`, `ls-files`.
+var reCommandLike = regexp.MustCompile(`^[a-z][a-z-]*$`)
+
+// unknownCommand reports whether a lone argument that names no file was
+// meant as a command, and the command it is nearest to, if any.
+//
+// `vale version` and `vale check` linted the word and reported a clean
+// run of something that never ran. Text to lint has a space or a capital
+// in it, or is piped.
+func unknownCommand(arg string) (string, bool) {
+	if suggestion, near := didYouMean(arg); near {
+		return suggestion, true
+	}
+	if system.FileExists(arg) || system.IsDir(arg) {
+		return "", false
+	}
+	return "", reCommandLike.MatchString(arg)
+}
+
 // reportUnknownCommand explains a mistyped command and how to recover.
 func reportUnknownCommand(arg, suggestion string) {
 	fmt.Fprintf(os.Stderr, "%s unknown command %s\n\n",
 		pterm.Red("Error:"), pterm.Bold.Sprint(arg))
 
-	fmt.Fprintf(os.Stderr, "Did you mean %s?\n\n", pterm.Bold.Sprint(suggestion))
+	if suggestion != "" {
+		fmt.Fprintf(os.Stderr, "Did you mean %s?\n\n", pterm.Bold.Sprint(suggestion))
+	} else {
+		fmt.Fprintf(os.Stderr, "To lint the word itself, pipe it: %s\n\n",
+			toCodeStyle("echo "+arg+" | vale"))
+	}
 
 	names := make([]string, 0, len(commands))
 	for name, cmd := range commands {

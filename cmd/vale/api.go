@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -116,6 +117,9 @@ func fetchPinned(src, dst, want string) (string, error) {
 }
 
 func install(args []string, flags *core.CLIFlags) error {
+	if len(args) != 2 {
+		return core.NewE100("install", errors.New("a style's name and a URL expected"))
+	}
 	cfg, err := core.ReadPipeline(flags, false)
 	if err != nil {
 		return err

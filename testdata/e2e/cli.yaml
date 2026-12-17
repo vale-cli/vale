@@ -775,3 +775,69 @@ cases:
       Vale 3.30.0: 1 fix for 1 rule.
       Vale 3.24.0: 1 fix for 1 rule.
       The package declares Vale >=3.30.0; the upgrades need Vale >= 3.32.0.
+
+  - name: stdin-dash
+    about: "`vale -` reads standard input; it used to lint the dash."
+    args: "--ext=md -"
+    stdin: test.md
+    exit: 0
+    contains: |
+      stdin.md:3:1:vale.Annotations:'NOTE' left in text
+
+  - name: bare-word-is-not-text
+    about: "a word shaped as a command that names none is an error; it used to be linted, and reported as a clean run."
+    args: version
+    exit: 2
+    contains: |
+      unknown command version
+
+  - name: quoted-text-is-linted
+    args: "'A NOTE to lint.'"
+    exit: 0
+    contains: |
+      'NOTE' left in text
+
+  - name: help-for-unknown-command
+    args: help synk
+    exit: 2
+    contains: |
+      Did you mean sync?
+
+  - name: command-given-arguments-it-does-not-take
+    args: sync extra
+    exit: 2
+    contains: |
+      'vale sync' takes no arguments, and was given 'extra'
+
+  - name: install-without-arguments
+    args: install
+    exit: 2
+    contains: |
+      a style's name and a URL expected
+
+  - name: unknown-flag-is-short
+    about: "the mistake and where to look, without the whole listing after it."
+    args: --bogus test.txt
+    exit: 2
+    want: |
+      Error: unknown flag: --bogus
+
+      Run vale --help for the flags.
+
+  - name: help-states-exit-codes
+    args: --help
+    exit: 0
+    contains: |
+      Exit codes:
+
+  - name: completion-script
+    args: completion bash
+    exit: 0
+    contains: |
+      complete -o filenames -F _vale vale
+
+  - name: completion-unknown-shell
+    args: completion tcsh
+    exit: 2
+    contains: |
+      one shell expected: bash, zsh, fish, or powershell

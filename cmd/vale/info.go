@@ -149,8 +149,16 @@ func PrintUsage(w io.Writer) {
 	}
 	section(w, "Commands:", listing)
 
-	fmt.Fprintf(w, "Run %s for a command's own help.\n\n",
+	fmt.Fprintf(w, "Run %s for a command's own help.\n",
 		toCodeStyle("vale <command> --help"))
+
+	fmt.Fprintln(w, pterm.Bold.Sprint("\nExit codes:"))
+	fmt.Fprint(w, `
+ 0  No alert at the error level.
+ 1  At least one alert at the error level (see --no-exit).
+ 2  Vale could not run: a flag, the configuration, or a file is at fault.
+
+`)
 }
 
 // PrintCommandUsage writes one command's help.

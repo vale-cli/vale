@@ -53,6 +53,10 @@ type command struct {
 	// Hidden keeps a command out of the listing and out of the suggestions,
 	// without making it any less reachable for whoever knows the name.
 	Hidden bool
+
+	// NoArgs is a command that takes none: one it is given is a mistake,
+	// not something to run without.
+	NoArgs bool
 }
 
 // commands are the available CLI commands.
@@ -61,6 +65,7 @@ var commands = map[string]command{
 		Run:     printConfig,
 		Summary: "Print the current configuration to stdout.",
 		Usage:   "ls-config",
+		NoArgs:  true,
 		Detail: "Resolves the configuration the way a lint run would -- every\n" +
 			"source, in order -- and prints the result. This is the fastest way\n" +
 			"to see which styles and rules a directory actually has in scope.",
@@ -78,18 +83,21 @@ var commands = map[string]command{
 		Run:     printDirs,
 		Summary: "Print the default configuration directories to stdout.",
 		Usage:   "ls-dirs",
+		NoArgs:  true,
 		Detail:  "Shows where Vale looks for a StylesPath and a `.vale.ini`,\nand whether each one is there.",
 	},
 	"ls-vars": {
 		Run:     printVars,
 		Summary: "Print the supported environment variables to stdout.",
 		Usage:   "ls-vars",
+		NoArgs:  true,
 		Detail:  "Lists every variable Vale reads, what it does, and its current value.",
 	},
 	"sync": {
 		Run:     sync,
 		Summary: "Download and install external configuration sources.",
 		Usage:   "sync",
+		NoArgs:  true,
 		Detail: "Reads the `Packages` key of the active configuration and installs\n" +
 			"each entry into the StylesPath. Run this after adding a package,\n" +
 			"and in CI before linting.\n\n" +

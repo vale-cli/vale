@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/pterm/pterm"
 	"github.com/spf13/pflag"
 
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -37,6 +38,11 @@ func looksLikeStdin(s string) int {
 func doLint(args []string, l *lint.Linter, glob string) ([]*core.File, error) {
 	var linted []*core.File
 	var err error
+
+	// `vale -` reads standard input, as it does for most tools.
+	if len(args) == 1 && args[0] == "-" {
+		args = nil
+	}
 
 	length := len(args)
 	if length == 1 && looksLikeStdin(args[0]) == 1 { //nolint:gocritic
@@ -94,8 +100,9 @@ func main() {
 	stopProfiling := startProfiling()
 
 	if err := pflag.CommandLine.Parse(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		PrintUsage(os.Stderr)
+		// The mistake and where to look, not the whole listing over it.
+		fmt.Fprintf(os.Stderr, "%s %s\n\nRun %s for the flags.\n",
+			pterm.Red("Error:"), err, toCodeStyle("vale --help"))
 		stopProfiling()
 		os.Exit(2)
 	}
@@ -125,6 +132,10 @@ func main() {
 				stopProfiling()
 				os.Exit(0)
 			}
+			suggestion, _ := didYouMean(args[1])
+			reportUnknownCommand(args[1], suggestion)
+			stopProfiling()
+			os.Exit(2)
 		}
 		PrintUsage(os.Stdout)
 		stopProfiling()
@@ -138,7 +149,7 @@ func main() {
 		// Linting it as one reported "0 errors ... in stdin" and exited 0,
 		// which reads as a clean run of something that never ran.
 		if !exists && argc == 1 {
-			if suggestion, ok := didYouMean(args[0]); ok {
+			if suggestion, ok := unknownCommand(args[0]); ok {
 				reportUnknownCommand(args[0], suggestion)
 				stopProfiling()
 				os.Exit(2)
@@ -151,6 +162,12 @@ func main() {
 				PrintCommandUsage(os.Stdout, args[0], cmd)
 				stopProfiling()
 				os.Exit(0)
+			}
+
+			if cmd.NoArgs && argc > 1 {
+				stopProfiling()
+				handleError(core.NewE100(args[0], fmt.Errorf(
+					"'vale %s' takes no arguments, and was given '%s'", args[0], args[1])))
 			}
 
 			err := cmd.Run(args[1:], &Flags)
