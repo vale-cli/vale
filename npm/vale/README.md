@@ -42,7 +42,7 @@ const defaults = await dirs();            // vale ls-dirs
 ```
 
 Every call takes `cwd`, `config`, `args`, and `env`. A runtime error, such as a
-missing config file, rejects with a `ValeError` whose `code` is Vale's (`E100`,
+missing config file, rejects with a `ValeError` whose `code` is Vale's (`E101`,
 `E201`).
 
 `binaryPath()` returns the path to the binary. Set `VALE_BINARY`, in the

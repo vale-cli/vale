@@ -30,7 +30,7 @@ export interface TextOptions extends Options {
 }
 
 export declare class ValeError extends Error {
-	/** Vale's error code (E100, E201), or one of the wrapper's own (EUNSUPPORTED, ENOTINSTALLED, EINPUT, EOUTPUT, EFIX, EVALE). */
+	/** Vale's error code (E101, E201), or one of the wrapper's own (EUNSUPPORTED, ENOTINSTALLED, EINPUT, EOUTPUT, EFIX, EVALE). */
 	code: string;
 	path?: string;
 	line?: number;

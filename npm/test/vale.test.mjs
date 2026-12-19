@@ -315,7 +315,7 @@ describe('API with Vale', { skip: !process.env.VALE_TEST_BINARY && 'VALE_TEST_BI
 		assert.ok('StylesPath' in (await vale.dirs(opts())));
 	});
 
-	test('a missing config rejects with E100', async () => {
-		await assert.rejects(vale.lint('doc.md', { ...opts(), config: path.join(dir, 'nope.ini') }), { code: 'E100' });
+	test('a missing config rejects with E101', async () => {
+		await assert.rejects(vale.lint('doc.md', { ...opts(), config: path.join(dir, 'nope.ini') }), { code: 'E101' });
 	});
 });
