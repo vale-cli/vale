@@ -250,6 +250,17 @@ func TestSyncInstallsFromTheReleaseManifest(t *testing.T) {
 		}
 	})
 
+	t.Run("a URL the manifest lists is installed as asked", func(t *testing.T) {
+		withVersion(t, "3.22.0")
+		styles := t.TempDir()
+		if _, err := download("Pkg", srv.URL+"/archive/three.zip", styles, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := installed(t, styles); got != "0.3.0" {
+			t.Errorf("installed %s, want 0.3.0", got)
+		}
+	})
+
 	t.Run("nothing fitting installs the latest, as before", func(t *testing.T) {
 		withVersion(t, "2.0.0")
 		styles := t.TempDir()

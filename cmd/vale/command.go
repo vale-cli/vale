@@ -215,6 +215,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 		return nil
 	}
 	installedStyles = map[string]bool{}
+	claims = map[string]claim{}
 	fragments = 0
 
 	// Everything is fetched and unpacked beside the StylesPath's own

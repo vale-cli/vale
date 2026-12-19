@@ -81,6 +81,8 @@ func supportedRelease(name, url, dir string) (string, error) {
 	// a GitHub latest-release URL has a feed to walk.
 	var candidates []Release
 	switch {
+	case namedRelease(url, meta.Releases):
+		// A URL that names one release is installed as asked.
 	case len(meta.Releases) > 0:
 		for _, rel := range sortedReleases(meta.Releases) {
 			if supportsVale(rel.Vale) && rel.URL != "" && rel.URL != url {
@@ -130,6 +132,20 @@ func supportedRelease(name, url, dir string) (string, error) {
 	// as it always was, and the user knows what it needs.
 	pterm.Warning.Println(need + ".")
 	return dir, nil
+}
+
+// namedRelease reports whether url is one release's own: a GitHub
+// release-download URL, or one the package's manifest lists.
+func namedRelease(url string, releases []Release) bool {
+	if strings.Contains(url, "/releases/download/") {
+		return true
+	}
+	for _, rel := range releases {
+		if rel.URL == url {
+			return true
+		}
+	}
+	return false
 }
 
 // releaseTags lists a package's releases, newest first, from its Atom feed.

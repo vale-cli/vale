@@ -27,6 +27,11 @@ type Style struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 
+	// Deprecated names the package that replaces this one.
+	Deprecated *struct {
+		By string `json:"by"`
+	} `json:"deprecated"`
+
 	// Generated fields.
 	HasUpdate bool `json:"has_update"`
 	InLibrary bool `json:"in_library"`

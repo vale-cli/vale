@@ -1,14 +1,22 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/pterm/pterm"
+
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
+
+// syncWarn prints a warning from a sync that goes on.
+var syncWarn = func(format string, a ...any) { pterm.Warning.Printfln(format, a...) }
 
 // syncing holds the packages being installed right now, outermost first.
 var syncing = map[string]bool{}
@@ -101,15 +109,26 @@ func syncPkg(pkg, path string) (string, error) {
 	defer delete(syncing, key)
 
 	if core.IsPhrase(pkg) && !system.IsDir(pkg) {
-		entry, lerr := inLibrary(pkg, path)
-		if entry != "" {
-			return download(pkg, entry, path, want)
+		entry, lerr := libraryEntry(pkg, path)
+		if entry.URL != "" {
+			if entry.Deprecated != nil && entry.Deprecated.By != "" {
+				syncWarn("'%s' is deprecated: list '%s' under Packages in its place.",
+					pkg, entry.Deprecated.By)
+			}
+			return download(pkg, entry.URL, path, want)
 		}
-		// Without the library a name can't be told from a typo, so the
-		// failure to read it is the error, unless the name is a local file.
-		if lerr != nil && !system.FileExists(pkg) {
-			return "", core.NewSyncError("sync", fmt.Errorf(
-				"could not look up '%s' in the package library: %w", pkg, lerr))
+		if !system.FileExists(pkg) {
+			// Without the library a name can't be told from a typo, so the
+			// failure to read it is the error.
+			if lerr != nil {
+				return "", core.NewSyncError("sync", fmt.Errorf(
+					"could not look up '%s' in the package library: %w", pkg, lerr))
+			}
+			msg := fmt.Sprintf("'%s' is not in the package library, and no file or directory has that name", pkg)
+			if near := nearestInLibrary(pkg, path); near != "" {
+				msg += fmt.Sprintf("; did you mean '%s'?", near)
+			}
+			return "", core.NewSyncError("sync", errors.New(msg))
 		}
 	}
 	return loadPkg(pkgName(pkg), pkg, path, want)
@@ -260,6 +279,7 @@ func installPkg(dir, name, styles string) error {
 			return core.NewSyncError("sync", fmt.Errorf("'%s' is not a style's name", name))
 		}
 		installedStyles[name] = true
+		claimStyle(name, name, root)
 		return moveAsset(name, dir, styles) // style-only
 	}
 
@@ -269,6 +289,7 @@ func installPkg(dir, name, styles string) error {
 			for _, e := range entries {
 				if e.IsDir() && e.Name() != "config" {
 					installedStyles[e.Name()] = true
+					claimStyle(name, e.Name(), filepath.Join(path, e.Name()))
 				}
 			}
 		}
@@ -325,6 +346,42 @@ func installPkg(dir, name, styles string) error {
 	}
 
 	return nil
+}
+
+// A claim is the package a style came from in this sync, and a digest of
+// the style's files.
+type claim struct{ pkg, digest string }
+
+// claims holds each style the running sync has installed.
+var claims = map[string]claim{}
+
+// claimStyle notes that pkg installs the style at dir, and warns when
+// another package already installed a different style of that name: the
+// later one replaces it.
+func claimStyle(pkg, style, dir string) {
+	digest := treeDigest(dir)
+	if prior, ok := claims[style]; ok && prior.pkg != pkg && prior.digest != digest {
+		syncWarn(
+			"'%s' and '%s' each install a style named '%s', and they differ: the one from '%s' is installed.",
+			prior.pkg, pkg, style, pkg)
+	}
+	claims[style] = claim{pkg: pkg, digest: digest}
+}
+
+// treeDigest is a digest of every file under dir, by path and content.
+func treeDigest(dir string) string {
+	h := sha256.New()
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil //nolint:nilerr // what can't be read is left out
+		}
+		rel, _ := filepath.Rel(dir, path)
+		data, _ := os.ReadFile(path) //nolint:gosec // a file of the package being installed
+		fmt.Fprintf(h, "%s\x00%d\x00", filepath.ToSlash(rel), len(data))
+		h.Write(data)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func moveDir(oldPath, newPath string) error {
