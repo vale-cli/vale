@@ -501,6 +501,75 @@ cases:
       unflagged.txt:3:1:Conv.BreakingBang:A 'BREAKING CHANGE:' footer needs a '!' in the subject.
       unmarked.txt:1:1:Conv.BreakingFooter:A '!' in the subject needs a 'BREAKING CHANGE:' footer.
 
+  - name: across-values-typed
+    about: "#1260 -- a value read as Markdown is searched for front matter of
+      its own, which dropped the View's scopes: an `in` read after it found
+      nothing"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.txt]
+        BasedOnStyles = Conv
+        View = Commit
+      styles/config/views/Commit.yml: |
+        engine: textfsm
+        template: |
+          Value Subject (.+)
+          Value List Body (.*)
+          Value List Trailer (.+: .+)
+
+          Start
+            ^${Subject} -> Body
+
+          Body
+            ^${Trailer}
+            ^${Body}
+        scopes:
+          - name: subject
+            expr: Subject
+          - name: body
+            expr: Body
+            type: md
+          - name: trailer
+            expr: Trailer
+      styles/Conv/BreakingBang.yml: |
+        extends: conditional
+        message: "A 'BREAKING CHANGE:' footer needs a '!' in the subject."
+        level: error
+        scope: trailer
+        first: '^BREAKING CHANGE: '
+        second: '^\w+!:'
+        in: subject
+      styles/Conv/Ticket.yml: |
+        extends: conditional
+        message: "'%s' isn't in the subject."
+        level: error
+        scope: trailer
+        first: '\b[A-Z]+-\d+\b'
+        second: '\b([A-Z]+-\d+)\b'
+        in: subject
+      marked.txt: |
+        feat!: drop the flag for AB-1
+
+        The flag is gone.
+
+        BREAKING CHANGE: the flag is gone
+        Refs: AB-1
+      unmarked.txt: |
+        feat: drop the flag for AB-1
+
+        The flag is gone.
+
+        BREAKING CHANGE: the flag is gone
+        Refs: AB-2
+    args: marked.txt unmarked.txt
+    exit: 1
+    want: |
+      unmarked.txt:5:1:Conv.BreakingBang:A 'BREAKING CHANGE:' footer needs a '!' in the subject.
+      unmarked.txt:6:7:Conv.Ticket:'AB-2' isn't in the subject.
+
   - name: across-values-unknown
     about: "an `in` that no View defines is an error at load"
     files:

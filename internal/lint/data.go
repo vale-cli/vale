@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 
@@ -92,12 +93,16 @@ func (l *Linter) lintScopedValues(f *core.File, values []core.ScopedValues) erro
 	// The file's comments were placed already; only the values' alerts move.
 	last := len(f.Alerts)
 
-	f.Scoped = make(map[string][]string, len(values))
+	// Added to what is there: a value read as Markdown has its own front
+	// matter looked for, which must not take the View's scopes away.
+	scoped := make(map[string][]string, len(f.Scoped)+len(values))
+	maps.Copy(scoped, f.Scoped)
 	for _, match := range values {
 		for _, sv := range match.Values {
-			f.Scoped[match.Scope] = append(f.Scoped[match.Scope], sv.Text)
+			scoped[match.Scope] = append(scoped[match.Scope], sv.Text)
 		}
 	}
+	f.Scoped = scoped
 
 	// Whether a line holds an escaped newline, asked once a line: a file
 	// written on one line has every value on it.
@@ -165,6 +170,8 @@ func (l *Linter) lintScopedValues(f *core.File, values []core.ScopedValues) erro
 				line = ""
 			}
 			f.SetNormedExt(match.Format)
+			// What a value adds, such as its own anchors, is its own.
+			f.Scoped = maps.Clone(scoped)
 
 			switch {
 			case v == "":
@@ -214,6 +221,7 @@ func (l *Linter) lintScopedValues(f *core.File, values []core.ScopedValues) erro
 	// The values were linted in the file's place; put the file back, so the
 	// `raw` scope that runs next reads the document and not the last value.
 	f.RestoreText(wholeFile)
+	f.Scoped = scoped
 	page.apply(f)
 	return err
 }
