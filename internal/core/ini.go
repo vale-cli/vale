@@ -276,19 +276,26 @@ func ignoredKey(cfg *Config, key, kind string) error {
 }
 
 // validateLevel reads a rule's setting: on, off, or on at a level. Any
-// other value is an error at its line.
+// other value switches the rule off with a warning, or with `--no-skip` is
+// an error at its line.
 func validateLevel(cfg *Config, key, val string, levels map[string]string) (bool, error) {
 	options := []string{"YES", "suggestion", "warning", "error"}
 	switch {
 	case val == "NO":
 		return false, nil
 	case !StringInSlice(val, options):
-		if strings.Contains(key, ".") {
+		if !strings.Contains(key, ".") {
+			return false, ignoredKey(cfg, key, "a section")
+		}
+		if cfg.NoSkip() {
 			return false, NewE201FromKey(cfg, key,
 				func(v string) bool { return v == val },
 				fmt.Sprintf("'%s' isn't YES, NO, UNSET, or a level (suggestion, warning, error)", val))
 		}
-		return false, ignoredKey(cfg, key, "a section")
+		Warn(fmt.Sprintf(
+			"'%s = %s' isn't YES, NO, UNSET, or a level (suggestion, warning, error); Vale is switching the rule off.",
+			key, val))
+		return false, nil
 	case val != "YES":
 		levels[key] = val
 	}

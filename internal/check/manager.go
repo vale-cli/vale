@@ -107,10 +107,9 @@ func NewManager(config *core.Config) (*Manager, error) {
 // more than one Manager from the same configuration.
 var unknownRules sync.Map
 
-// unknownRule is the error for a rule the configuration switches on that
-// no style defines. Switching off a rule its style no longer has is a
-// warning, since a package update can drop one, and a style that isn't
-// installed leaves nothing for the setting to act on. With `--no-skip`
+// unknownRule warns about a setting for a rule no style defines, since a
+// package update can drop one. Switching off a rule of a style that isn't
+// installed says nothing: there is nothing for it to act on. With `--no-skip`
 // each of those is an error, and so is a parameter for such a rule.
 func (mgr *Manager) unknownRule() error {
 	cfg := mgr.Config
@@ -122,11 +121,7 @@ func (mgr *Manager) unknownRule() error {
 		if !found || mgr.ruleExists(chk, style, rest) {
 			continue
 		}
-		on := cfg.GChecks[chk]
-		for _, sec := range cfg.SChecks {
-			on = on || sec[chk]
-		}
-		if on || cfg.NoSkip() {
+		if cfg.NoSkip() {
 			if !named[chk] {
 				named[chk] = true
 				unknown = append(unknown, core.NewE201FromKey(cfg, chk,
@@ -135,7 +130,11 @@ func (mgr *Manager) unknownRule() error {
 			}
 			continue
 		}
-		if !mgr.styleExists(style) {
+		on := cfg.GChecks[chk]
+		for _, sec := range cfg.SChecks {
+			on = on || sec[chk]
+		}
+		if !on && !mgr.styleExists(style) {
 			continue
 		}
 		if _, seen := unknownRules.LoadOrStore(chk, true); !seen {

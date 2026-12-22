@@ -175,30 +175,54 @@ cases:
       W101 'BasedOnStyle' isn't a section option; Vale is ignoring it.
 
   - name: invalid-level
-    about: "a level that isn't one stops the run at its line"
+    about: "a level that isn't one switches the rule off with a warning, and the run goes on"
     files:
       .vale.ini: |
         [*.md]
         BasedOnStyles = Vale
         Vale.Spelling = maybe
-    args: --output=line test.md
+    args: --no-color test.md
+    exit: 0
+    contains: |
+      W101 'Vale.Spelling = maybe' isn't YES, NO, UNSET, or a level (suggestion, warning, error); Vale is switching the rule off.
+
+  - name: no-skip-invalid-level
+    about: "with `--no-skip`, a level that isn't one is an error at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Spelling = maybe
+    args: --output=line --no-skip test.md
     exit: 2
     contains: |
       .vale.ini:3:E201:'maybe' isn't YES, NO, UNSET, or a level (suggestion, warning, error)
 
   - name: unknown-rule-on
-    about: "a rule switched on that no style defines is an error at its line"
+    about: "switching on a rule that no style defines warns, and the run goes on"
     files:
       .vale.ini: |
-        StylesPath = styles
         [*.md]
         BasedOnStyles = Vale
         Vale.Speling = error
-      styles/.keep: ""
-    args: --output=line test.md
+        Other.Rule = YES
+    args: --no-color test.md
+    exit: 1
+    contains: |
+      W101 The rule 'Vale.Speling' doesn't exist; Vale is ignoring its setting.
+      W101 The rule 'Other.Rule' doesn't exist; Vale is ignoring its setting.
+
+  - name: no-skip-unknown-rule-on
+    about: "with `--no-skip`, switching on a rule that no style defines is an error at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Speling = error
+    args: --output=line --no-skip test.md
     exit: 2
     contains: |
-      .vale.ini:4:E201:The rule 'Vale.Speling' doesn't exist.
+      .vale.ini:3:E201:The rule 'Vale.Speling' doesn't exist.
 
   - name: unknown-rule-off
     about: "switching off a rule its style doesn't have warns, and the run goes on"
