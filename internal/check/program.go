@@ -505,8 +505,9 @@ func withinLimit(methods *tengo.ImmutableMap, size int) *tengo.ImmutableMap {
 const (
 	// maxScript is the largest script read, and maxScriptNesting how deep
 	// its brackets, or a run of its operators, may go: the parser takes
-	// stack for each level, and running out of it ends the process.
-	maxScript        = 1 << 20
+	// stack for each level, and running out of it ends the process. A
+	// module can be a table of words: Harper's largest is over 3 MiB.
+	maxScript        = 16 << 20
 	maxScriptNesting = 1000
 )
 

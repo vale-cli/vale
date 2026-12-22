@@ -65,7 +65,7 @@ func TestScriptShape(t *testing.T) {
 		"x := " + strings.Repeat("(", 1000000) + "1" + strings.Repeat(")", 1000000),
 		"x := " + strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
 		"x := " + strings.Repeat("!", 5000) + "true",
-		"x := `" + strings.Repeat("a", 2<<20) + "`",
+		"x := `" + strings.Repeat("a", maxScript) + "`",
 	} {
 		if _, err := compileProgram([]byte(src), nil, nil); err == nil {
 			t.Errorf("%.20s: not refused", src)
@@ -74,6 +74,12 @@ func TestScriptShape(t *testing.T) {
 	ok := "x := " + strings.Repeat("(", 50) + "1" + strings.Repeat(")", 50) + "\nmatches := []\n"
 	if _, err := compileProgram([]byte(ok), nil, nil); err != nil {
 		t.Errorf("an ordinary script: %v", err)
+	}
+
+	// A module that is a table of words, as large as a package ships.
+	table := "x := {\n" + strings.Repeat("\"abandonment\": \"N\",\n", 200000) + "\"last\": \"N\"}\nmatches := []\n"
+	if _, err := compileProgram([]byte(table), nil, nil); err != nil {
+		t.Errorf("a table of %d bytes: %v", len(table), err)
 	}
 }
 
