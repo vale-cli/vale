@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 
@@ -17,13 +16,13 @@ import (
 // first group is the directive and its second, where it has one, the name.
 type directiveForm struct {
 	kind string
-	re   *regexp.Regexp
+	re   sifted
 	// kindOf, where set, is the kind by the name.
 	kindOf func(name string) string
 }
 
 func directive(kind, pattern string) directiveForm {
-	return directiveForm{kind: kind, re: regexp.MustCompile(`(?m)` + pattern)}
+	return directiveForm{kind: kind, re: sift(`(?m)` + pattern)}
 }
 
 // liquidKind is what a Liquid tag is, by its name.
@@ -42,7 +41,7 @@ func liquidKind(name string) string {
 // markdownDirectives are what a site generator reads in a Markdown page.
 // None is Markdown's own, so each is known by how it is written.
 var markdownDirectives = []directiveForm{
-	{re: regexp.MustCompile(`(\{%-?[ \t]*(\w+)[^%\n]*%\})`), kindOf: liquidKind},
+	{re: sift(`(\{%-?[ \t]*(\w+)[^%\n]*%\})`), kindOf: liquidKind},
 	directive("tag", `(\{\{[<%][ \t]*/?[ \t]*([\w./-]+)[^}\n]*[>%]\}\})`),
 	directive("tag", `^[ \t]*(</?([A-Za-z][\w.-]*)(?:[ \t][^<>\n]*)?/?>)[ \t]*$`),
 }

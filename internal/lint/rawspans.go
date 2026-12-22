@@ -15,7 +15,7 @@ import (
 // written under.
 type spanForm struct {
 	scope  string
-	re     *regexp.Regexp
+	re     sifted
 	groups []string
 	// also is a second scope it is read by: a footnote written where it is
 	// referred to is defined there too.
@@ -33,7 +33,7 @@ const (
 )
 
 func form(scope, pattern string, groups ...string) spanForm {
-	return spanForm{scope: scope, re: regexp.MustCompile(`(?m)` + pattern), groups: groups}
+	return spanForm{scope: scope, re: sift(`(?m)` + pattern), groups: groups}
 }
 
 // note is a footnote written where it is referred to, and so defined there.
@@ -109,7 +109,7 @@ var spanForms = map[string][]spanForm{
 	".rst": {
 		form("footnote.definition", `^(\.\. \[(?:#[\w-]*|\*|\d+)\][^\n]*(?:\n[ \t]+[^\n]*)*)`),
 		form("link.definition", `^(\.\. (_[^:\n]+):[ \t]*([^\n]*))$`, "label", "url"),
-		{scope: "comment", re: regexp.MustCompile(`(?m)^(\.\.(?:[ \t]+[^_\[|\s][^\n]*|[ \t]*$)(?:\n[ \t]+[^\n]*)*)`), keep: rstComment},
+		{scope: "comment", re: sift(`(?m)^(\.\.(?:[ \t]+[^_\[|\s][^\n]*|[ \t]*$)(?:\n[ \t]+[^\n]*)*)`), keep: rstComment},
 		form("code", before+held("``")+after),
 		form("math", "(:math:`[^`\\n]*`)"),
 		form("footnote.reference", `(\[(?:#[\w-]*|\*|\d+)\]_)`),
@@ -135,7 +135,7 @@ var spanForms = map[string][]spanForm{
 		form("footnote.reference", `(\[fn:[\w-]+\])`),
 		form("html", `(@@html:[^\n]*?@@)`),
 		form("link.definition", `(?i)^([ \t]*#\+link:[ \t]+(\S+)[ \t]+(\S[^\n]*))$`, "label", "url"),
-		{scope: "link.full", re: regexp.MustCompile(`(?m)(\[\[([A-Za-z][\w-]*):[^\]\n]*\](?:\[[^\]\n]*\])?\])`), groups: []string{"label"}, keep: orgAbbreviated},
+		{scope: "link.full", re: sift(`(?m)(\[\[([A-Za-z][\w-]*):[^\]\n]*\](?:\[[^\]\n]*\])?\])`), groups: []string{"label"}, keep: orgAbbreviated},
 		form("link.autolink", autolink),
 		form("link.inline", `(\[\[([^\]\n]+)\](?:\[[^\]\n]*\])?\])`, "url"),
 		form("strong", before+held("*")+after),
