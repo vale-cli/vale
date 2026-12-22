@@ -13,7 +13,8 @@ import (
 // on a subject that does. The two are asked only where they agree: a
 // subject of plain ASCII (see plainASCII).
 //
-// Its answers are checked against the backtracking engine: each one while a
+// The question is put to a table (see dfa.go) while the pattern's fits. Its
+// answers are checked against the backtracking engine: each one while a
 // pattern is timed, and one "no match" in every linearCheck after.
 
 // lazyLinear is a pattern compiled for the standard library on first use;
@@ -22,6 +23,10 @@ type lazyLinear struct {
 	once sync.Once
 	expr string
 	re   *regexp.Regexp
+
+	// table answers whether a subject matches at all; nil when the pattern
+	// is too large for one.
+	table *dfa
 
 	// size is about how many states the pattern compiles to.
 	size int
@@ -129,6 +134,7 @@ func (l *lazyLinear) get() *regexp.Regexp {
 			return
 		}
 		l.re = re
+		l.table = newDFA(tree)
 		l.nonEmpty = minLength(tree) > 0
 		l.size = states(tree)
 		if reUngreedy.MatchString(l.expr) {
@@ -136,6 +142,16 @@ func (l *lazyLinear) get() *regexp.Regexp {
 		}
 	})
 	return l.re
+}
+
+// matches reports whether s, which must be ASCII, holds a match.
+func (l *lazyLinear) matches(s string) bool {
+	if l.table != nil {
+		if matched, ok := l.table.match(s); ok {
+			return matched
+		}
+	}
+	return l.re.MatchString(s)
 }
 
 // eligible reports whether s is a subject the two engines agree on, long
@@ -153,7 +169,7 @@ func (re *Regexp) ruledOut(s string) (bool, bool) {
 		return false, false
 	}
 	re.linear.get()
-	if re.linear.re == nil || re.linear.tooMuch(s) || timed(re, s, func() bool { return re.linear.re.MatchString(s) }) {
+	if re.linear.re == nil || re.linear.tooMuch(s) || timed(re, s, func() bool { return re.linear.matches(s) }) {
 		return false, false
 	}
 	if re.linear.asked.Add(1)%linearCheck == 0 {
@@ -204,8 +220,12 @@ func (re *Regexp) trying(s string) (time.Duration, bool, bool) {
 	if re.linear.re == nil || re.linear.tooMuch(s) {
 		return 0, false, false
 	}
+	if re.linear.table != nil {
+		// The states s needs are built once, so they are not in its time.
+		re.linear.table.match(s)
+	}
 	start := time.Now()
-	matched := timed(re, s, func() bool { return re.linear.re.MatchString(s) })
+	matched := timed(re, s, func() bool { return re.linear.matches(s) })
 	return time.Since(start), matched, true
 }
 
