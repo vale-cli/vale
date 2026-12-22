@@ -475,8 +475,12 @@ var skippedRules sync.Map
 
 // skipBroken reports whether a rule that failed to compile can be left out
 // with a warning: one from a synced package, which may need a newer Vale.
-// A broken rule in the user's own styles still stops the run.
+// A broken rule in the user's own styles still stops the run, and with
+// `--no-skip` so does a package's.
 func (mgr *Manager) skipBroken(chkName string, err error) bool {
+	if mgr.Config.NoSkip() {
+		return false
+	}
 	if mgr.synced == nil {
 		mgr.synced = mgr.Config.SyncedStyles()
 	}

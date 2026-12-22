@@ -36,6 +36,8 @@ func init() {
 		"With `vale sync`: skip the sync when nothing has changed since the last one.")
 	pflag.BoolVar(&Flags.Wrap, "no-wrap", false, "Don't wrap CLI output.")
 	pflag.BoolVar(&Flags.NoExit, "no-exit", false, "Don't return a nonzero exit code on errors.")
+	pflag.BoolVar(&Flags.NoSkip, "no-skip", false,
+		"Fail when a rule can't run, instead of skipping it with a warning.")
 	pflag.BoolVar(&Flags.Counts, "counts", false,
 		"Include per-check alert counts, zeros included, in JSON output.")
 	pflag.BoolVar(&Flags.Cache, "cache", false,

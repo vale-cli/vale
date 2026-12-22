@@ -2021,6 +2021,39 @@ cases:
       W101 Skipped Pkg.Bad, which doesn't compile on this Vale; its package may need a newer one: Invalid pattern: missing closing ) in `(unclosed`
       test.md:1:11:Pkg.Good:Avoid 'very'.
 
+  - name: no-skip-broken-rule
+    about: "#1261 -- with `--no-skip`, a package rule that doesn't compile
+      stops the run as one of the user's own does, and each is named"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.md]
+        BasedOnStyles = Pkg
+      styles/.vale-config/sync/stamp: |
+        0000
+        Pkg
+      styles/Pkg/Bad.yml: |
+        extends: existence
+        message: "'%s'"
+        tokens:
+          - '(unclosed'
+      styles/Pkg/Worse.yml: |
+        extends: existence
+        message: "'%s'"
+        tokens:
+          - '[unclosed'
+      styles/Pkg/Good.yml: |
+        extends: existence
+        message: "Avoid '%s'."
+        tokens:
+          - very
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      styles/Pkg/Bad.yml:4:E201:Invalid pattern: missing closing ) in `(unclosed`
+      styles/Pkg/Worse.yml:4:E201:Invalid pattern: unterminated [] set in `[unclosed`
+
   - name: local-broken-rule-still-fatal
     about: "a style sync didn't install is the user's own, and its broken
       rule still stops the run"

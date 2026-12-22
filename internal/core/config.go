@@ -167,6 +167,7 @@ type CLIFlags struct {
 	Baseline      string
 	Local         bool
 	NoExit        bool
+	NoSkip        bool
 	NoColor       bool
 	PlainProgress bool
 	IfNeeded      bool

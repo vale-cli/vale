@@ -304,7 +304,7 @@ func (s Script) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.Alert
 	deadlines.Store(scope, time.Now().Add(limit))
 	defer deadlines.Delete(scope)
 	out, err := s.compiled.run(limit, set, "matches")
-	if errors.Is(err, errProgramTimeout) && f != nil && skipTimedOut(s.Name, f, limit) {
+	if errors.Is(err, errProgramTimeout) && f != nil && !cfg.NoSkip() && skipTimedOut(s.Name, f, limit) {
 		// One slow file doesn't cost the run what every other rule finds.
 		return alerts, nil
 	}
