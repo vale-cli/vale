@@ -325,6 +325,7 @@ func TestEditPipeline(t *testing.T) {
 		{"THE API", []string{"lower"}, "the api"},
 		{"a title here", []string{"title"}, "A Title Here"},
 		{"A Title Here", []string{"sentence"}, "A title here"},
+		{"Questions & Answers For $100", []string{"sentence"}, "Questions & answers for $100"},
 		{"FooBar", []string{"simple"}, "foo bar"},
 		{"FooBar", []string{"kebab"}, "foo-bar"},
 		{"FooBar", []string{"snake"}, "foo_bar"},
