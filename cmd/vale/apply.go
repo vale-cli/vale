@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/vale-cli/vale/v3/internal/check"
@@ -528,16 +529,29 @@ func insertion(raw []byte, begin, end int, text string) (int, int, string) {
 
 // widenRemoval takes one adjacent space along with a removed match, so
 // deleting a word does not leave two spaces behind: the one after it when
-// there is one, otherwise the one before.
+// nothing before it needs the space, otherwise the one before, when nothing
+// after it does. A match against a word, `Wait... what`, leaves the space.
 func widenRemoval(raw []byte, begin, end int) (int, int) {
 	if end < len(raw) && raw[end] == ' ' {
-		return begin, end + 1
+		before := bytes.TrimRight(raw[:begin], removalMarks)
+		r, _ := utf8.DecodeLastRune(before)
+		if len(before) == 0 || unicode.IsSpace(r) || strings.ContainsRune("([{<“‘—–-/", r) {
+			return begin, end + 1
+		}
+		return begin, end
 	}
 	if begin > 0 && raw[begin-1] == ' ' {
-		return begin - 1, end
+		after := bytes.TrimLeft(raw[end:], removalMarks)
+		r, _ := utf8.DecodeRune(after)
+		if len(after) == 0 || unicode.IsSpace(r) || strings.ContainsRune(".,;:!?)]}>”’…—–", r) {
+			return begin - 1, end
+		}
 	}
 	return begin, end
 }
+
+// removalMarks open or close text alike, so what is past them decides.
+const removalMarks = "*_\"'`"
 
 // byteSpan maps an alert's line and character columns onto the bytes of the
 // file as it sits on disk, refusing the mapping unless those bytes are the

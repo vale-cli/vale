@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vale-cli/vale/v3/internal/core"
@@ -195,6 +196,26 @@ func TestWidenRemoval(t *testing.T) {
 	}
 	if b, e := widenRemoval([]byte("x-y"), 0, 1); b != 0 || e != 1 {
 		t.Errorf("no space: [%d:%d]", b, e)
+	}
+}
+
+func TestWidenRemovalKeepsWordsApart(t *testing.T) {
+	for _, tc := range []struct{ text, match, want string }{
+		{"Wait... what", "...", "Wait what"},
+		{"*Wait*... what", "...", "*Wait* what"},
+		{"Wait ...what", "...", "Wait what"},
+		{"a very good one", "very", "a good one"},
+		{"Very good", "Very", "good"},
+		{"(very good)", "very", "(good)"},
+		{"is *very good*", "very", "is *good*"},
+		{"is good, very.", "very", "is good,."},
+		{"is good very", "very", "is good"},
+	} {
+		at := strings.Index(tc.text, tc.match)
+		b, e := widenRemoval([]byte(tc.text), at, at+len(tc.match))
+		if got := tc.text[:b] + tc.text[e:]; got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.text, got, tc.want)
+		}
 	}
 }
 
