@@ -59,8 +59,8 @@ func (l *Linter) lintFragments(f *core.File) error {
 
 	comments, err := code.GetComments([]byte(f.Content), lang)
 	if err != nil {
-		if !grammarMissing(err) {
-			return err
+		if missing, gErr := l.grammarMissing(err); !missing {
+			return gErr
 		}
 		// Read by their delimiters until the grammar is installed.
 		patterns := core.CommentsByNormedExt[f.RealExt]

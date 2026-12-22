@@ -11,7 +11,8 @@ import (
 // of its own, since every file directly in PipeDir is read as configuration.
 const SyncFile = ".vale-config/sync/stamp"
 
-// NoSkip reports whether a rule that can't run is an error: `--no-skip`.
+// NoSkip reports whether a rule that can't run, or a setting that names
+// nothing, is an error: `--no-skip`.
 func (c *Config) NoSkip() bool {
 	return c != nil && c.Flags != nil && c.Flags.NoSkip
 }

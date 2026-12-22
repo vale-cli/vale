@@ -212,6 +212,127 @@ cases:
     contains: |
       W101 The rule 'Vale.Speling' doesn't exist; Vale is ignoring its setting.
 
+  - name: no-skip-unknown-rule
+    about: "with `--no-skip`, each rule switched off that its style doesn't have is an error at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Speling = NO
+        Vale.Repitition = NO
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:3:E201:The rule 'Vale.Speling' doesn't exist.
+      .vale.ini:4:E201:The rule 'Vale.Repitition' doesn't exist.
+
+  - name: no-skip-section-option
+    about: "with `--no-skip`, a misspelled section option is an error at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyle = Vale
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:2:E201:'BasedOnStyle' isn't a section option.
+
+  - name: no-skip-core-option
+    about: "with `--no-skip`, a misspelled core option is an error at its line"
+    files:
+      .vale.ini: |
+        MinAlertLevels = error
+        [*.md]
+        BasedOnStyles = Vale
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:1:E201:'MinAlertLevels' isn't a core option.
+
+  - name: no-skip-sphinx-option
+    about: "with `--no-skip`, a misspelled sphinx option is an error at its line"
+    files:
+      .vale.ini: |
+        [sphinx]
+        ProseRole = x
+        [*.md]
+        BasedOnStyles = Vale
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:2:E201:'ProseRole' isn't a sphinx option.
+
+  - name: no-skip-style-not-installed
+    about: "with `--no-skip`, a setting for a style that isn't installed is an error at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Other.Rule = NO
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:3:E201:The rule 'Other.Rule' doesn't exist.
+
+  - name: no-skip-unknown-rule-parameter
+    about: "with `--no-skip`, a parameter for a rule that doesn't exist is an error at its line"
+    files:
+      .vale.ini: |
+        [*.md]
+        BasedOnStyles = Vale
+        Vale.Speling[timeout] = 1
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:3:E201:The rule 'Vale.Speling' doesn't exist.
+
+  - name: no-skip-vocabulary-rule
+    about: "a section's vocabulary has both of its rules, though it lists no rejected words"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.md]
+        BasedOnStyles = Vale
+        Vocab = Docs
+        Vale.Spelling = NO
+        Vale.Docs.Terms = NO
+        Vale.Docs.Avoid = YES
+      styles/config/vocabularies/Docs/accept.txt: |
+        sentence
+    args: --output=line --no-skip test.md
+    exit: 0
+    want: ""
+
+  - name: no-skip-package-not-synced
+    about: "with `--no-skip`, each package that was never installed is named"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        Packages = House, https://example.com/Other.zip
+        [*.md]
+        BasedOnStyles = Vale
+      styles/.keep: ""
+    args: --output=line --no-skip test.md
+    exit: 2
+    contains: |
+      .vale.ini:2:E201:The package 'House' isn't installed; run 'vale sync'.
+      .vale.ini:2:E201:The package 'https://example.com/Other.zip' isn't installed; run 'vale sync'.
+
+  - name: no-skip-missing-grammar
+    about: "with `--no-skip`, a grammar that isn't installed stops the run"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.py]
+        BasedOnStyles = Vale
+      styles/.keep: ""
+    env:
+      VALE_GRAMMARS_PATH: none
+    args: --output=line --no-skip test.py
+    exit: 2
+    contains: |
+      grammar "python" is not installed
+
   - name: every-broken-rule
     about: "each rule that fails to load is reported, not only the first"
     files:

@@ -264,6 +264,17 @@ func valuesAfterNone(key *ini.Key) []string {
 	return mergeValues(values)
 }
 
+// ignoredKey warns about a key nothing reads. With `--no-skip` it's an error
+// at the key's line.
+func ignoredKey(cfg *Config, key, kind string) error {
+	msg := fmt.Sprintf("'%s' isn't %s option", key, kind)
+	if cfg.NoSkip() {
+		return NewE201FromKey(cfg, key, func(string) bool { return true }, msg+".")
+	}
+	Warn(msg + "; Vale is ignoring it.")
+	return nil
+}
+
 // validateLevel reads a rule's setting: on, off, or on at a level. Any
 // other value is an error at its line.
 func validateLevel(cfg *Config, key, val string, levels map[string]string) (bool, error) {
@@ -277,8 +288,7 @@ func validateLevel(cfg *Config, key, val string, levels map[string]string) (bool
 				func(v string) bool { return v == val },
 				fmt.Sprintf("'%s' isn't YES, NO, UNSET, or a level (suggestion, warning, error)", val))
 		}
-		Warn(fmt.Sprintf("'%s' isn't a section option; Vale is ignoring it.", key))
-		return false, nil
+		return false, ignoredKey(cfg, key, "a section")
 	case val != "YES":
 		levels[key] = val
 	}
@@ -846,8 +856,9 @@ func processConfig(uCfg *ini.File, cfg *Config, dry bool) (*ini.File, error) {
 			//
 			// It's a warning rather than an error because a config that has
 			// carried a stale key for years still lints exactly as it did.
-			Warn(fmt.Sprintf(
-				"'%s' isn't a core option; Vale is ignoring it.", k))
+			if err := ignoredKey(cfg, k, "a core"); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -864,7 +875,9 @@ func processConfig(uCfg *ini.File, cfg *Config, dry bool) (*ini.File, error) {
 	// A Sphinx project's directives and roles
 	for _, k := range sphinx.KeyStrings() {
 		if !StringInSlice(k, sphinxKeys) {
-			Warn(fmt.Sprintf("'%s' isn't a sphinx option; Vale is ignoring it.", k))
+			if err := ignoredKey(cfg, k, "a sphinx"); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		cfg.Sphinx[k] = lastValue(sphinx.Key(k))

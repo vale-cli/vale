@@ -358,6 +358,10 @@ func sync(_ []string, flags *core.CLIFlags) error {
 			strings.Join(undictionaried, ", "), filepath.Join(stylesPath, core.DictDir))
 	}
 
+	if err = writePackages(stylesPath, pkgs); err != nil {
+		return core.NewSyncError("sync", err)
+	}
+
 	// Read with the packages in place, as the next run will read it.
 	return writeStamp(stylesPath, syncStamp(cfg, pkgs, base))
 }

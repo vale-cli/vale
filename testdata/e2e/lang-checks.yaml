@@ -69,6 +69,17 @@ cases:
       - "Checks.Title:"
       - "Checks.Readability:"
 
+  - name: no-skip-spelling-without-dictionary
+    dir: ../lang-nodict
+    about: "with `--no-skip`, a language with no dictionary stops the run"
+    args: --output=line --no-skip test.md
+    sync: true
+    env:
+      VALE_MODELS_URL: ../models
+    exit: 2
+    contains: |
+      Vale.Spelling has no dictionary for 'de'
+
   - name: spelling-without-dictionary
     dir: ../lang-nodict
     about: "with no German dictionary, Vale.Spelling skips the file and says

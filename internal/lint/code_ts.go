@@ -45,21 +45,25 @@ var missingGrammars sync.Map
 // a build that has no grammar runtime at all, warning the first time. The
 // file is still read, by its comment delimiters, so a project that never
 // asked for grammars lints as it did.
-func grammarMissing(err error) bool {
+//
+// With `--no-skip` a grammar that can be installed and isn't is an error.
+func (l *Linter) grammarMissing(err error) (bool, error) {
 	if errors.Is(err, tsw.ErrNotBuilt) {
 		if _, seen := missingGrammars.LoadOrStore("", true); !seen {
 			core.Warn(err.Error() + "; comments are read by their delimiters")
 		}
-		return true
+		return true, nil
 	}
 	var missing *code.NotInstalledError
 	if !errors.As(err, &missing) {
-		return false
+		return false, err
+	} else if l.Manager.Config.NoSkip() {
+		return false, core.NewConfigError("Grammars", missing)
 	}
 	if _, seen := missingGrammars.LoadOrStore(missing.Name, true); !seen {
 		core.Warn(missing.Error() + "; until then, comments are read by their delimiters")
 	}
-	return true
+	return true, nil
 }
 
 // languageFor returns the tree-sitter grammar for a file. When the file's own
@@ -90,10 +94,11 @@ func (l *Linter) lintCode(f *core.File) error {
 
 	comments, err := code.GetComments([]byte(f.Content), lang)
 	if err != nil {
-		if grammarMissing(err) {
+		missing, gErr := l.grammarMissing(err)
+		if missing {
 			return l.lintCodeOld(f)
 		}
-		return err
+		return gErr
 	}
 	wholeFile := f.Content
 

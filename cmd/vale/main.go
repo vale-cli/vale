@@ -197,6 +197,11 @@ func main() {
 	if err != nil {
 		handleError(err)
 	}
+	if config.NoSkip() {
+		if err = checkSynced(config); err != nil {
+			handleError(err)
+		}
+	}
 
 	linter, err := lint.NewLinter(config)
 	if err != nil {

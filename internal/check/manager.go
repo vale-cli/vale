@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -108,10 +109,14 @@ var unknownRules sync.Map
 
 // unknownRule is the error for a rule the configuration switches on that
 // no style defines. Switching off a rule its style no longer has is a
-// warning, since a package update can drop one; a style that isn't
-// installed leaves nothing for the setting to act on.
+// warning, since a package update can drop one, and a style that isn't
+// installed leaves nothing for the setting to act on. With `--no-skip`
+// each of those is an error, and so is a parameter for such a rule.
 func (mgr *Manager) unknownRule() error {
 	cfg := mgr.Config
+
+	var unknown []error
+	named := map[string]bool{}
 	for _, chk := range cfg.Checks {
 		style, rest, found := strings.Cut(chk, ".")
 		if !found || mgr.ruleExists(chk, style, rest) {
@@ -121,10 +126,14 @@ func (mgr *Manager) unknownRule() error {
 		for _, sec := range cfg.SChecks {
 			on = on || sec[chk]
 		}
-		if on {
-			return core.NewE201FromKey(cfg, chk,
-				func(string) bool { return true },
-				fmt.Sprintf("The rule '%s' doesn't exist.", chk))
+		if on || cfg.NoSkip() {
+			if !named[chk] {
+				named[chk] = true
+				unknown = append(unknown, core.NewE201FromKey(cfg, chk,
+					func(string) bool { return true },
+					fmt.Sprintf("The rule '%s' doesn't exist.", chk)))
+			}
+			continue
 		}
 		if !mgr.styleExists(style) {
 			continue
@@ -133,7 +142,21 @@ func (mgr *Manager) unknownRule() error {
 			core.Warn(fmt.Sprintf("The rule '%s' doesn't exist; Vale is ignoring its setting.", chk))
 		}
 	}
-	return nil
+
+	if cfg.NoSkip() {
+		for _, name := range slices.Sorted(maps.Keys(cfg.RuleToParams)) {
+			style, rest, found := strings.Cut(name, ".")
+			if !found || named[name] || mgr.ruleExists(name, style, rest) {
+				continue
+			}
+			for _, param := range slices.Sorted(maps.Keys(cfg.RuleToParams[name])) {
+				unknown = append(unknown, core.NewE201FromKey(cfg, name+"["+param+"]",
+					func(string) bool { return true },
+					fmt.Sprintf("The rule '%s' doesn't exist.", name)))
+			}
+		}
+	}
+	return core.Join(unknown)
 }
 
 func (mgr *Manager) ruleExists(name, style, rest string) bool {
@@ -141,8 +164,13 @@ func (mgr *Manager) ruleExists(name, style, rest string) bool {
 		return true
 	}
 	if style == "Vale" {
-		_, ok := defaultRules[rest]
-		return ok || rest == "Spelling" || rest == "Repetition"
+		if _, ok := defaultRules[rest]; ok || rest == "Spelling" || rest == "Repetition" {
+			return true
+		}
+		// A section's vocabulary has both rules, whichever list it fills.
+		vocab, rule, _ := strings.Cut(rest, ".")
+		return (rule == "Terms" || rule == "Avoid") &&
+			core.StringInSlice(vocab, mgr.Config.SectionVocabs())
 	}
 	stem := filepath.Join(strings.Split(rest, ".")...)
 	for _, p := range mgr.Config.SearchPaths() {
