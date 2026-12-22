@@ -198,6 +198,52 @@ cases:
     contains: |
       .vale.ini:3:E201:'maybe' isn't YES, NO, UNSET, or a level (suggestion, warning, error)
 
+  - name: bare-replace
+    about: "a `replace` with nothing to put in warns, and its rule still reports"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Bare.yml: |
+        extends: existence
+        message: "Don't use '%s'."
+        level: error
+        tokens:
+          - foo
+        action:
+          name: replace
+      foo.md: |
+        A foo here.
+    args: --no-color foo.md
+    exit: 1
+    contains: |
+      W101 'replace' in T.Bare needs a parameter; Vale is reporting its alerts without a suggestion.
+
+  - name: no-skip-bare-replace
+    about: "with `--no-skip`, a `replace` with nothing to put in is an error at its line"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Bare.yml: |
+        extends: existence
+        message: "Don't use '%s'."
+        level: error
+        tokens:
+          - foo
+        action:
+          name: replace
+      foo.md: |
+        A foo here.
+    args: --output=line --no-skip foo.md
+    exit: 2
+    contains: |
+      styles/T/Bare.yml:6:E201:'replace' needs a parameter
+
   - name: unknown-rule-on
     about: "switching on a rule that no style defines warns, and the run goes on"
     files:

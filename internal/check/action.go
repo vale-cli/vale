@@ -155,6 +155,10 @@ func resolveFix(a *core.Alert, cfg *core.Config) error {
 	return nil
 }
 
+// emptyReplaces holds the rules already warned about: a run can build more
+// than one Manager from the same styles.
+var emptyReplaces sync.Map
+
 // checkAction reports what is wrong with a rule's action before any alert
 // depends on it: an unknown name, the wrong number of parameters, or a
 // script that is not on disk or does not compile.
@@ -168,7 +172,13 @@ func checkAction(cfg *core.Config, rule Rule) error {
 	case "replace":
 		// Other rules can fill in the replacement themselves.
 		if _, plain := rule.(Existence); plain && len(params) == 0 {
-			return errors.New("'replace' needs a parameter")
+			if cfg.NoSkip() {
+				return errors.New("'replace' needs a parameter")
+			}
+			// The rule still finds its matches.
+			if _, seen := emptyReplaces.LoadOrStore(info.Name, true); !seen {
+				core.Warn(fmt.Sprintf("'replace' in %s needs a parameter; Vale is reporting its alerts without a suggestion.", info.Name))
+			}
 		}
 	case "remove":
 		return nil

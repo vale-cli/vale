@@ -112,7 +112,7 @@ func TestCheckAction(t *testing.T) {
 	}{
 		{"none", core.Action{}, ""},
 		{"replace", core.Action{Name: "replace", Params: []string{"x"}}, ""},
-		{"replace bare", core.Action{Name: "replace"}, "'replace' needs a parameter"},
+		{"replace bare", core.Action{Name: "replace"}, ""}, // a warning
 		{"remove", core.Action{Name: "remove"}, ""},
 		{"unknown", core.Action{Name: "nothing"}, "unknown action 'nothing'"},
 		{"convert", core.Action{Name: "convert", Params: []string{"simple"}}, ""},
@@ -142,6 +142,12 @@ func TestCheckAction(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
+	}
+	strict := &core.Config{Flags: &core.CLIFlags{NoSkip: true}}
+	err := checkAction(strict, Existence{Definition: Definition{
+		Name: "RedHat.Rule", Action: core.Action{Name: "replace"}}})
+	if err == nil || err.Error() != "'replace' needs a parameter" {
+		t.Errorf("replace bare with --no-skip: got %v", err)
 	}
 }
 
