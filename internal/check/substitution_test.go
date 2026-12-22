@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -170,6 +171,56 @@ func TestHoistKeepsReplacements(t *testing.T) {
 	}
 	if len(alerts) != 0 {
 		t.Fatalf("matched without the auxiliary: %+v", alerts)
+	}
+}
+
+// A term that opens with a flag is run apart like any other, and the flag
+// reaches no other term.
+func TestLeadingFlagSplits(t *testing.T) {
+	swap := map[string]string{
+		`(?i)[a-z]{2,}'?s`: "plural",
+		"alpha":            "one",
+		"beta":             "two",
+		"gamma":            "three",
+		"delta":            "four",
+	}
+	rule, err := makeSubstitution(baseCheck{"swap": swap, "ignorecase": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rule.split == nil {
+		t.Fatal("the terms were not split")
+	}
+
+	joined := *rule
+	joined.split = nil
+	for _, text := range []string{
+		"The alpha and the Beta of GAMMAS, then deltas.",
+		"URLs and APIS: gamma, Gamma, delta.",
+		"alpha beta",
+		"none here",
+	} {
+		blk := nlp.NewBlock("", text, "text")
+		got, by := rule.matches(blk)
+		want, wantBy := joined.matches(blk)
+		if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(by, wantBy) {
+			t.Errorf("%q: got %v %v, want %v %v", text, got, by, want, wantBy)
+		}
+	}
+}
+
+func TestScopeFlags(t *testing.T) {
+	for in, want := range map[string]string{
+		`(?i)abc`:   `(?i:abc)`,
+		`(?i-s)a|b`: `(?i-s:a|b)`,
+		`(?i:abc)`:  `(?i:abc)`,
+		`a(?i)bc`:   `a(?i)bc`,
+		`(?=a)b`:    `(?=a)b`,
+		`abc`:       `abc`,
+	} {
+		if got := scopeFlags(in); got != want {
+			t.Errorf("scopeFlags(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

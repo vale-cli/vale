@@ -108,7 +108,7 @@ func NewSubstitution(cfg *core.Config, generic baseCheck, path string) (Substitu
 			tokens.WriteByte('|')
 		}
 		tokens.WriteString(`(` + regexstr + `)`)
-		parts = append(parts, regexstr)
+		parts = append(parts, scopeFlags(regexstr))
 		replacements = append(replacements, replacement)
 	}
 
@@ -134,6 +134,19 @@ func NewSubstitution(cfg *core.Config, generic baseCheck, path string) (Substitu
 		rule.split = newTokenSplit(template, parts)
 	}
 	return rule, nil
+}
+
+// reLeadingFlags matches the bare inline flags a term opens with.
+var reLeadingFlags = regexp.MustCompile(`^\(\?([ims-]+)\)`)
+
+// scopeFlags writes `(?i)term` as `(?i:term)`. The two are the same for a
+// term in a group of its own, and only the second can be split from the rest.
+func scopeFlags(term string) string {
+	m := reLeadingFlags.FindStringSubmatch(term)
+	if m == nil {
+		return term
+	}
+	return "(?" + m[1] + ":" + term[len(m[0]):] + ")"
 }
 
 // sharedLookaround returns a leading lookaround every term begins with.
