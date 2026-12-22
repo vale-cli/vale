@@ -21,7 +21,7 @@ func needsOf(pattern string) needs {
 }
 
 func clausesOf(re *syntax.Regexp) needs {
-	switch re.Op {
+	switch re.Op { //nolint:exhaustive // nothing else holds a literal
 	case syntax.OpLiteral:
 		if re.Flags&syntax.FoldCase == 0 {
 			return needs{{string(re.Rune)}}

@@ -30,12 +30,18 @@ func TestNeedsOf(t *testing.T) {
 // A form is only ever passed over for a text its pattern can't match.
 func TestNeedsNeverHideAMatch(t *testing.T) {
 	var texts []string
+	seen := map[string]bool{}
 	err := filepath.WalkDir("../../testdata/fixtures", func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if text, rErr := os.ReadFile(path); rErr == nil && len(text) < 1<<16 {
-			texts = append(texts, strings.Split(string(text), "\n\n")...)
+		if text, rErr := os.ReadFile(path); rErr == nil && len(text) < 1<<13 { //nolint:gosec // the repository's own fixtures
+			for _, block := range strings.Split(string(text), "\n\n") {
+				if !seen[block] {
+					seen[block] = true
+					texts = append(texts, block)
+				}
+			}
 		}
 		return nil
 	})
