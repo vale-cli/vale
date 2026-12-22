@@ -49,7 +49,7 @@ var isolationProbes = map[string]string{
 	"occurrence":     "extends: occurrence\nmessage: m\nlevel: suggestion\nmax: 1\ntoken: '[A-Za-z]{4,}'\n",
 	"spelling":       "extends: spelling\nmessage: m\nlevel: suggestion\n",
 	"sequence":       "extends: sequence\nmessage: m\nlevel: suggestion\ntokens:\n  - tag: NN|NNS|NNP\n",
-	"script":         "extends: script\nmessage: m\nlevel: suggestion\nscript: |\n  text := import(\"text\")\n  matches := []\n  for m in text.re_find(`[A-Za-z]{4,}`, scope, -1) {\n    matches = append(matches, {begin: m[0].begin, end: m[0].end})\n  }\n",
+	"script":         "extends: script\nmessage: m\nlevel: suggestion\ntimeout: 60\nscript: |\n  text := import(\"text\")\n  matches := []\n  for m in text.re_find(`[A-Za-z]{4,}`, scope, -1) {\n    matches = append(matches, {begin: m[0].begin, end: m[0].end})\n  }\n",
 }
 
 // isolationKinds is isolationProbes' names in a fixed order.

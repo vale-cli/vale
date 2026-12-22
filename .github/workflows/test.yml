@@ -60,7 +60,7 @@ jobs:
           echo "$PWD/dita-ot-3.6/bin" >> "$GITHUB_PATH"
 
       # The built modules, which change only with what builds them.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: grammars
         with:
           path: grammars/dist
@@ -81,6 +81,13 @@ jobs:
         run: grammars/build.sh
         shell: bash
 
+      # Saved here, so a failing test doesn't lose them.
+      - uses: actions/cache/save@v4
+        if: steps.grammars.outputs.cache-hit != 'true'
+        with:
+          path: grammars/dist
+          key: ${{ steps.grammars.outputs.cache-primary-key }}
+
       - name: Build
         run: make build os=${{ matrix.goos }} exe=vale
 
@@ -90,8 +97,16 @@ jobs:
           VALE_E2E_STRICT: "1" # every converter above must really be present
 
   windows:
-    name: Test (Windows)
+    name: Test (${{ matrix.name }})
     runs-on: windows-latest
+    # The end-to-end suite has a runner of its own: beside the other tests it
+    # slows them past a rule's time limit.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, packages: "$(go list ./... | grep -v /internal/e2e)" }
+          - { name: Windows e2e, packages: ./internal/e2e }
     defaults:
       run:
         shell: bash # use the runner's Git bash for all steps
@@ -124,7 +139,7 @@ jobs:
           echo "$GITHUB_WORKSPACE\\dita-ot-3.6\\bin" >> "$GITHUB_PATH"
 
       # The built modules, which change only with what builds them.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: grammars
         with:
           path: grammars/dist
@@ -145,11 +160,18 @@ jobs:
         run: grammars/build.sh
         shell: bash
 
+      # Saved here, so a failing test doesn't lose them.
+      - uses: actions/cache/save@v4
+        if: steps.grammars.outputs.cache-hit != 'true'
+        with:
+          path: grammars/dist
+          key: ${{ steps.grammars.outputs.cache-primary-key }}
+
       - name: Build
         run: go build -o bin/vale.exe ./cmd/vale
 
       - name: Test
-        run: go test ./...
+        run: go test ${{ matrix.packages }}
         env:
           # Fail rather than skip if a converter above didn't install, so a
           # gap in the toolchain can't pass for coverage.
@@ -199,7 +221,7 @@ jobs:
           node-version: "22"
 
       # The built modules, which change only with what builds them.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: grammars
         with:
           path: grammars/dist
@@ -219,6 +241,13 @@ jobs:
       - name: Build a grammar
         if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/build.sh javascript
+
+      # Saved here, so a failing test doesn't lose them.
+      - uses: actions/cache/save@v4
+        if: steps.grammars.outputs.cache-hit != 'true'
+        with:
+          path: grammars/dist
+          key: ${{ steps.grammars.outputs.cache-primary-key }}
 
       - name: Build and test the wasm module
         run: make test-wasm
