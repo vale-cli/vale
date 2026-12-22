@@ -111,13 +111,14 @@ func TestCheckAction(t *testing.T) {
 		want   string
 	}{
 		{"none", core.Action{}, ""},
-		{"replace", core.Action{Name: "replace"}, ""},
+		{"replace", core.Action{Name: "replace", Params: []string{"x"}}, ""},
+		{"replace bare", core.Action{Name: "replace"}, "'replace' needs a parameter"},
 		{"remove", core.Action{Name: "remove"}, ""},
 		{"unknown", core.Action{Name: "nothing"}, "unknown action 'nothing'"},
 		{"convert", core.Action{Name: "convert", Params: []string{"simple"}}, ""},
 		{"convert bare", core.Action{Name: "convert"}, "'convert' takes one parameter: simple"},
 		{"suggest script", core.Action{Name: "suggest", Params: []string{"Present.tengo"}}, ""},
-		{"suggest spellings", core.Action{Name: "suggest", Params: []string{"spellings"}}, ""},
+		{"suggest spellings", core.Action{Name: "suggest", Params: []string{"spellings"}}, "'spellings' needs a rule that extends 'spelling'"},
 		{"suggest bare", core.Action{Name: "suggest"}, "'suggest' takes one parameter"},
 		{"suggest missing", core.Action{Name: "suggest", Params: []string{"Absent.tengo"}}, "script 'Absent.tengo' not found"},
 		{"edit trim", core.Action{Name: "edit", Params: []string{"trim_right", ".?!"}}, ""},
@@ -126,6 +127,7 @@ func TestCheckAction(t *testing.T) {
 		{"edit arity", core.Action{Name: "edit", Params: []string{"regex", "a"}}, "'regex' takes 2 parameter(s)"},
 		{"edit bad regex", core.Action{Name: "edit", Params: []string{"regex", "(", "x"}}, "error parsing regexp: missing closing ) in `(`"},
 		{"edit bad index", core.Action{Name: "edit", Params: []string{"split", " ", "one"}}, "'split' index 'one' is not a number"},
+		{"edit negative index", core.Action{Name: "edit", Params: []string{"split", " ", "-1"}}, "'split' index '-1' is negative"},
 		{"edit pipeline", core.Action{Name: "edit", Params: []string{"trim_right", "!", "lower", "wrap", "`"}}, ""},
 		{"edit pipeline short", core.Action{Name: "edit", Params: []string{"lower", "wrap"}}, "'wrap' takes 1 parameter(s)"},
 		{"edit pipeline unknown", core.Action{Name: "edit", Params: []string{"lower", "shout"}}, "unknown edit 'shout'"},
@@ -458,6 +460,94 @@ func TestSuggestScriptIsNamedInsideItsStyle(t *testing.T) {
 		got, err := FixAlert(actionTestAlert(name), actionTestConfig(t, stylesPath))
 		if err == nil {
 			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+func TestRuleLoadRejectsBrokenActionScript(t *testing.T) {
+	mgr, sp := managerWithStyles(t, map[string]string{
+		"T/Broken.yml": "extends: existence\nmessage: x\naction:\n  name: suggest\n" +
+			"  params:\n    - Broken.tengo\ntokens:\n  - foo\n",
+		"T/Broken.tengo": "suggestions := [",
+	})
+
+	err := mgr.AddRuleFromFile("T.Broken", filepath.Join(sp, "T", "Broken.yml"))
+	if err == nil || !strings.Contains(err.Error(), "E201") ||
+		!strings.Contains(err.Error(), "script 'Broken.tengo'") {
+		t.Errorf("got %v, want an E201 naming the script", err)
+	}
+}
+
+// An action that has no answer for one match leaves that alert without a
+// suggestion; asked for the fix alone, it says why.
+func TestMatchWithNoFixIsStillReported(t *testing.T) {
+	stylesPath := t.TempDir()
+	path := filepath.Join(stylesPath, "T", "Fails.tengo")
+	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("parts := [match]\nsuggestions := [parts[1].x + 1]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := actionTestConfig(t, stylesPath)
+
+	for _, action := range []core.Action{
+		{Name: "edit", Params: []string{"split", ", ", "1"}},
+		{Name: "suggest", Params: []string{"Fails.tengo"}},
+	} {
+		def := Definition{Name: "T.R", Message: "'%s'", Action: action}
+		a, err := alertFor(def, []int{0, 3}, "foo", cfg)
+		if err != nil || a.Match != "foo" || len(a.Suggestions) != 0 {
+			t.Errorf("%v: got %+v, %v", action, a, err)
+		}
+		if _, err = FixAlert(a, cfg); err == nil {
+			t.Errorf("%v: FixAlert gave no reason", action)
+		}
+	}
+}
+
+func TestFixAlertWithoutAction(t *testing.T) {
+	got, err := FixAlert(core.Alert{Match: "x"}, nil)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Errorf("got %v, %v, want an empty list", got, err)
+	}
+}
+
+// A replacement a rule fills in is text, dollars and all: the alert, asked
+// for its fix again, gives the one it was reported with.
+func TestFilledReplacementKeepsDollars(t *testing.T) {
+	bare, sp := managerWithStyles(t, map[string]string{
+		"T/Swap.yml": "extends: substitution\nmessage: \"'%s' not '%s'\"\naction:\n  name: replace\n" +
+			"swap:\n  five bucks: $5\n",
+		"T/Title.yml": "extends: capitalization\nmessage: \"'%s' '%s'\"\naction:\n  name: replace\n" +
+			"match: $title\n",
+		"T/Explicit.yml": "extends: substitution\nmessage: \"'%s' not '%s'\"\n" +
+			"action:\n  name: replace\n  params:\n    - <$0>\nswap:\n  five bucks: x\n",
+	})
+	mgr, err := NewManager(bare.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ rule, text, want string }{
+		{"Swap", "five bucks", "$5"},
+		{"Title", "Pay $100 Per Month", "Pay $100 per Month"},
+		{"Explicit", "five bucks", "<five bucks>"},
+	} {
+		if err = mgr.AddRuleFromFile("T."+tc.rule, filepath.Join(sp, "T", tc.rule+".yml")); err != nil {
+			t.Fatal(err)
+		}
+		alerts, runErr := mgr.Rules()["T."+tc.rule].Run(nlp.NewBlock("", tc.text, ""), &core.File{}, mgr.Config)
+		if runErr != nil || len(alerts) != 1 {
+			t.Fatalf("%s: got %v, %v", tc.rule, alerts, runErr)
+		}
+		again, fixErr := FixAlert(alerts[0], mgr.Config)
+		if fixErr != nil {
+			t.Fatal(fixErr)
+		}
+		want := []string{tc.want}
+		if !reflect.DeepEqual(alerts[0].Suggestions, want) || !reflect.DeepEqual(again, want) {
+			t.Errorf("%s: reported %q, fixed %q, want %q", tc.rule, alerts[0].Suggestions, again, want)
 		}
 	}
 }

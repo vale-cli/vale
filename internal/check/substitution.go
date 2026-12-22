@@ -288,7 +288,8 @@ func (s Substitution) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core
 		if !same && !isMatch(s.exceptRe, observed) && !withinPhrase(s.phraseRe, txt, loc) &&
 			!vocab.accepts(observed, txt, loc) {
 			action := s.Fields().Action
-			if action.Name == "replace" && len(action.Params) == 0 {
+			filled := action.Name == "replace" && len(action.Params) == 0
+			if filled {
 				action.Params = getOptions(expected)
 				if s.Capitalize && observed == core.CapFirst(observed) {
 					cased := []string{}
@@ -322,10 +323,10 @@ func (s Substitution) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core
 
 			a.Message, a.Description = formatMessages(s.Message,
 				s.Description, expected, observed)
-			a.Action = action
-			if action.Name == "replace" {
+			if filled {
 				a.Suggestions = action.Params
-			} else if s.terms && expected != observed && literalTerm(expected) {
+				a.Action.Params = literalParams(action.Params)
+			} else if s.terms && expected != observed && literalTerm(expected) && action.Name != "replace" {
 				a.Action = core.Action{Name: "replace", Params: []string{keepWrap(expected, observed)}}
 				a.Suggestions = a.Action.Params
 			}

@@ -60,6 +60,19 @@ func TestNewEditOperations(t *testing.T) {
 		{"minus seven", []string{"digits"}, "-7"},
 		{"first light", []string{"digits"}, "first light"},
 		{"several", []string{"digits"}, "several"},
+		{"nineteen hundred", []string{"digits"}, "1900"},
+		{"two thousand and five", []string{"digits"}, "2005"},
+		{"and", []string{"digits"}, "and"},
+		{"minus", []string{"digits"}, "minus"},
+		{"one two", []string{"digits"}, "one two"},
+		{"twenty twenty", []string{"digits"}, "twenty twenty"}, //nolint:dupword
+		{"nineteen eighty", []string{"digits"}, "nineteen eighty"},
+		{"five and six", []string{"digits"}, "five and six"},
+		{"one hundred and", []string{"digits"}, "one hundred and"},
+		{"one hundred and and five", []string{"digits"}, "one hundred and and five"}, //nolint:dupword
+		{"one thousand two million", []string{"digits"}, "one thousand two million"},
+		{"-9223372036854775808", []string{"words"}, "-9223372036854775808"},
+		{"foo", []string{"remove", "fo", "truncate", ""}, ""},
 	}
 	for _, tc := range cases {
 		got, err := FixAlert(core.Alert{Match: tc.match,

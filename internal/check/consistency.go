@@ -234,7 +234,7 @@ func (o Consistency) runFirst(s step, matches [][]int, blk nlp.Block, f *core.Fi
 			if as, ok := o.written[kept]; ok && len(def.Action.Params) > 0 {
 				def.Action.Params = slices.Clone(def.Action.Params)
 				for i, param := range def.Action.Params {
-					def.Action.Params[i] = strings.ReplaceAll(param, "$kept", as)
+					def.Action.Params[i] = strings.ReplaceAll(param, "$kept", literalParams([]string{as})[0])
 				}
 			}
 			a, err := makeAlert(def, []int{submat[idx], submat[idx+1]}, blk, cfg)

@@ -222,7 +222,7 @@ func (c Conditional) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.
 					// it has it in another case; without one there is none.
 					def.Action = core.Action{}
 					if as != "" {
-						def.Action = core.Action{Name: "replace", Params: []string{as}, Exact: c.Action.Exact}
+						def.Action = core.Action{Name: "replace", Params: literalParams([]string{as}), Exact: c.Action.Exact}
 					}
 				}
 				a, erra := makeAlert(def, loc, blk, cfg)

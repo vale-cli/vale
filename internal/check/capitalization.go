@@ -198,7 +198,7 @@ func (c Capitalization) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]co
 		if action.Name == "replace" && len(action.Params) == 0 {
 			// We can only do this for non-regex case styles:
 			if c.Match == "$title" || c.Match == "$sentence" {
-				action.Params = []string{expected}
+				action.Params = literalParams([]string{expected})
 			}
 		}
 		pos := []int{0, nlp.StrLen(blk.Text)}
@@ -215,7 +215,9 @@ func (c Capitalization) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]co
 		// to match the text it is correcting would undo the correction.
 		a.Action = action
 		if action.Name == "replace" {
-			a.Suggestions = action.Params
+			if err = resolveFix(&a, cfg); err != nil {
+				return alerts, err
+			}
 		}
 
 		anchor(&a, blk)

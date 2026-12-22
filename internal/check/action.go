@@ -101,9 +101,38 @@ func ParseAlert(s string, cfg *core.Config) (Solution, error) {
 	return resp, nil
 }
 
-// FixAlert resolves the alert's action to its suggestions.
+// A noFixError is an action that works, but not on this match: the alert
+// stands without a suggestion, and the run goes on.
+type noFixError struct{ error }
+
+func (e noFixError) Unwrap() error { return e.error }
+
+// literalParams escapes text an action should use as it is, rather than read
+// for `$N` references.
+func literalParams(texts []string) []string {
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		out[i] = strings.ReplaceAll(text, "$", "$$")
+	}
+	return out
+}
+
+// lintFix is FixAlert while linting, where a match with no fix is no error.
+func lintFix(alert core.Alert, cfg *core.Config) ([]string, error) {
+	fixed, err := FixAlert(alert, cfg)
+	if none := (noFixError{}); errors.As(err, &none) {
+		return nil, nil
+	}
+	return fixed, err
+}
+
+// FixAlert resolves the alert's action to its suggestions: none, for an alert
+// with no action.
 func FixAlert(alert core.Alert, cfg *core.Config) ([]string, error) {
 	action := alert.Action.Name
+	if action == "" {
+		return []string{}, nil
+	}
 	if f, found := fixers[action]; found {
 		return f(alert, cfg)
 	}
@@ -117,7 +146,7 @@ func resolveFix(a *core.Alert, cfg *core.Config) error {
 		return nil
 	}
 
-	fixed, err := FixAlert(*a, cfg)
+	fixed, err := lintFix(*a, cfg)
 	if err != nil {
 		return fmt.Errorf("%s: %w", a.Check, err)
 	}
@@ -128,7 +157,7 @@ func resolveFix(a *core.Alert, cfg *core.Config) error {
 
 // checkAction reports what is wrong with a rule's action before any alert
 // depends on it: an unknown name, the wrong number of parameters, or a
-// script that is not on disk.
+// script that is not on disk or does not compile.
 func checkAction(cfg *core.Config, rule Rule) error {
 	info := rule.Fields()
 	action, params := info.Action, info.Action.Params
@@ -136,7 +165,12 @@ func checkAction(cfg *core.Config, rule Rule) error {
 	switch action.Name {
 	case "":
 		return nil
-	case "replace", "remove":
+	case "replace":
+		// Other rules can fill in the replacement themselves.
+		if _, plain := rule.(Existence); plain && len(params) == 0 {
+			return errors.New("'replace' needs a parameter")
+		}
+	case "remove":
 		return nil
 	case "suggest":
 		// A spelling rule's bare `suggest` has always meant its dictionaries.
@@ -146,8 +180,18 @@ func checkAction(cfg *core.Config, rule Rule) error {
 		if len(params) != 1 {
 			return errors.New("'suggest' takes one parameter")
 		}
-		if params[0] != "spellings" && scriptPath(cfg, params[0], info.Name) == "" {
+		if params[0] == "spellings" {
+			if _, spells := rule.(Spelling); !spells {
+				return errors.New("'spellings' needs a rule that extends 'spelling'")
+			}
+			return nil
+		}
+		file := scriptPath(cfg, params[0], info.Name)
+		if file == "" {
 			return fmt.Errorf("script '%s' not found", params[0])
+		}
+		if _, err := compileAction(file, cfg.FS); err != nil {
+			return fmt.Errorf("script '%s': %w", params[0], err)
 		}
 	case "convert":
 		if len(params) != 1 || params[0] != "simple" {
@@ -165,8 +209,12 @@ func checkAction(cfg *core.Config, rule Rule) error {
 					return err
 				}
 			case "split":
-				if _, err = strconv.Atoi(step[2]); err != nil {
+				index, nErr := strconv.Atoi(step[2])
+				if nErr != nil {
 					return fmt.Errorf("'split' index '%s' is not a number", step[2])
+				}
+				if index < 0 {
+					return fmt.Errorf("'split' index '%s' is negative", step[2])
 				}
 			}
 		}
@@ -232,7 +280,7 @@ func script(name string, alert core.Alert, cfg *core.Config) ([]string, error) {
 	if err = run.RunContext(ctx); errors.Is(err, context.DeadlineExceeded) {
 		return suggestions, fmt.Errorf("script '%s' did not finish within %s", name, actionTimeout)
 	} else if err != nil {
-		return suggestions, err
+		return suggestions, noFixError{fmt.Errorf("script '%s': %w", name, err)}
 	}
 
 	for _, s := range run.Get("suggestions").Array() {
@@ -445,6 +493,9 @@ func editStep(match string, step []string) (string, error) {
 	case "trim":
 		return strings.Trim(match, step[1]), nil
 	case "truncate":
+		if match == "" {
+			return "", nil
+		}
 		return strings.Split(match, step[1])[0], nil
 	case "split":
 		index, err := strconv.Atoi(step[2])
@@ -452,8 +503,8 @@ func editStep(match string, step []string) (string, error) {
 			return "", err
 		}
 		parts := strings.Split(match, step[1])
-		if index >= len(parts) {
-			return "", errors.New("index out of range")
+		if index < 0 || index >= len(parts) {
+			return "", noFixError{fmt.Errorf("'split' has no piece %d", index)}
 		}
 		return parts[index], nil
 	case "wrap":

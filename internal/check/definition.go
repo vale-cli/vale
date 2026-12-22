@@ -352,7 +352,7 @@ func alertWithGroups(chk Definition, loc []int, match string, groups []string, c
 	if chk.Action.Name != "" {
 		repl := match
 
-		fixed, fixError := FixAlert(a, cfg)
+		fixed, fixError := lintFix(a, cfg)
 		if fixError != nil {
 			return core.Alert{}, fmt.Errorf("%s: %w", chk.Name, fixError)
 		}

@@ -401,11 +401,8 @@ func parseMatches(a []interface{}, text string) []map[string]interface{} {
 				}
 			}
 		}
-		for i, fix := range fixes {
-			fixes[i] = strings.ReplaceAll(fix, "$", "$$")
-		}
 		if len(fixes) > 0 {
-			match["fix"] = fixes
+			match["fix"] = literalParams(fixes)
 		}
 		if args, ok := m["args"].([]interface{}); ok {
 			parts := make([]string, len(args))

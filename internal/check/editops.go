@@ -1,6 +1,7 @@
 package check
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -204,7 +205,8 @@ func numberToWords(s string) string {
 	plain := strings.ReplaceAll(s, ",", "")
 
 	if cardinal.MatchString(plain) {
-		if n, err := strconv.ParseInt(plain, 10, 64); err == nil {
+		// The smallest integer has no positive form to spell.
+		if n, err := strconv.ParseInt(plain, 10, 64); err == nil && n != math.MinInt64 {
 			return cardinalWords(n)
 		}
 	}
@@ -263,41 +265,63 @@ func wordsToNumber(s string) string {
 
 	var total, current int64
 	negative, ordinal := false, false
+	if fields[0] == "minus" {
+		negative = true
+		fields = fields[1:]
+	}
+
+	// next is what the last word leaves room for: a value under it. A scale
+	// has to be under the one before.
+	next, scale := int64(100), int64(math.MaxInt64)
+	prev := int64(-1)
 	for i, field := range fields {
+		last := i == len(fields)-1
 		if field == "and" {
-			continue
-		}
-		if field == "minus" && i == 0 {
-			negative = true
+			// Only inside a number: `one hundred and five`.
+			if prev < 100 || last {
+				return s
+			}
+			prev = 0
 			continue
 		}
 
 		word, ok := numberWords[field]
-		if !ok || (ordinal && !word.ordinal) {
+		if !ok || (word.ordinal && !last) {
 			return s
 		}
-		if word.ordinal {
-			if i != len(fields)-1 {
+		ordinal = word.ordinal
+
+		switch v := word.value; {
+		case v == 0:
+			if len(fields) != 1 {
 				return s
 			}
-			ordinal = true
-		}
-
-		switch {
-		case word.value == 100:
-			if current == 0 {
-				current = 1
+		case v == 100:
+			if current >= 100 || (current == 0 && i != 0) {
+				return s
 			}
-			current *= 100
-		case word.value >= 1000:
-			if current == 0 {
-				current = 1
+			current = max(current, 1) * 100
+			next = 100
+		case v >= 1000:
+			if v >= scale || (current == 0 && i != 0) {
+				return s
 			}
-			total += current * word.value
-			current = 0
+			total += max(current, 1) * v
+			current, next, scale = 0, 100, v
 		default:
-			current += word.value
+			if v >= next {
+				return s
+			}
+			current += v
+			next = 0
+			if v >= 20 {
+				next = 10
+			}
 		}
+		prev = word.value
+	}
+	if len(fields) == 0 {
+		return s
 	}
 
 	n := total + current
