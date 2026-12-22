@@ -6,8 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/coregx/coregex"
 )
 
 // A pattern the standard library compiles is first asked there, in linear
@@ -15,8 +13,7 @@ import (
 // on a subject that does. The two are asked only where they agree: a
 // subject of plain ASCII (see plainASCII).
 //
-// The question is put to a DFA (coregex) where it takes the pattern. Its
-// answers are checked against the backtracking engine: each one while a
+// Its answers are checked against the backtracking engine: each one while a
 // pattern is timed, and one "no match" in every linearCheck after.
 
 // lazyLinear is a pattern compiled for the standard library on first use;
@@ -31,10 +28,6 @@ type lazyLinear struct {
 
 	// nonEmpty is whether the pattern always matches something.
 	nonEmpty bool
-
-	// quick answers whether a subject matches at all: the DFA where it has
-	// a form of the pattern, and the standard library where it hasn't.
-	quick interface{ MatchString(string) bool }
 
 	// asked counts the subjects ruled out, for the ones that are checked.
 	asked atomic.Uint64
@@ -135,10 +128,7 @@ func (l *lazyLinear) get() *regexp.Regexp {
 			l.all.mode.Store(linearOff)
 			return
 		}
-		l.re, l.quick = re, re
-		if dfa, derr := coregex.Compile(l.expr); derr == nil {
-			l.quick = dfa
-		}
+		l.re = re
 		l.nonEmpty = minLength(tree) > 0
 		l.size = states(tree)
 		if reUngreedy.MatchString(l.expr) {
@@ -163,7 +153,7 @@ func (re *Regexp) ruledOut(s string) (bool, bool) {
 		return false, false
 	}
 	re.linear.get()
-	if re.linear.quick == nil || re.linear.tooMuch(s) || timed(re, s, func() bool { return re.linear.quick.MatchString(s) }) {
+	if re.linear.re == nil || re.linear.tooMuch(s) || timed(re, s, func() bool { return re.linear.re.MatchString(s) }) {
 		return false, false
 	}
 	if re.linear.asked.Add(1)%linearCheck == 0 {
@@ -211,11 +201,11 @@ func (re *Regexp) trying(s string) (time.Duration, bool, bool) {
 		return 0, false, false
 	}
 	re.linear.get()
-	if re.linear.quick == nil || re.linear.tooMuch(s) {
+	if re.linear.re == nil || re.linear.tooMuch(s) {
 		return 0, false, false
 	}
 	start := time.Now()
-	matched := timed(re, s, func() bool { return re.linear.quick.MatchString(s) })
+	matched := timed(re, s, func() bool { return re.linear.re.MatchString(s) })
 	return time.Since(start), matched, true
 }
 

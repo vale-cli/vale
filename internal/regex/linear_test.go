@@ -1,7 +1,10 @@
 package regex
 
 import (
+	"fmt"
+	"math/rand"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -117,9 +120,6 @@ func TestEnginesAgree(t *testing.T) {
 			if quick := std.MatchString(s); quick != slow {
 				t.Errorf("%q on %q: standard library says %v, backtracking %v", expr, s, quick, slow)
 			}
-			if quick := re.linear.quick.MatchString(s); quick != slow {
-				t.Errorf("%q on %q: the DFA says %v, backtracking %v", expr, s, quick, slow)
-			}
 			if !re.linear.nonEmpty || re.linear.all.mode.Load() == linearOff {
 				continue
 			}
@@ -130,5 +130,47 @@ func TestEnginesAgree(t *testing.T) {
 				t.Errorf("%q on %q: standard library finds %v, backtracking %v", expr, s, got, want)
 			}
 		}
+	}
+}
+
+// A "no match" drops alerts when it is wrong, so what a pattern is asked
+// first has to be right on every list of words a rule may hold.
+func TestLinearMissesNoWord(t *testing.T) {
+	check := func(expr, s string) {
+		t.Helper()
+		re, err := Compile(expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slow, err := re.MatchString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		re.linear.ask.mode.Store(linearOn)
+		if got := re.MatchStringStd(s); got != slow {
+			t.Errorf("%q on %q: asked first, it says %v; backtracking says %v", expr, s, got, slow)
+		}
+	}
+	check(`(?m)\b(?:OK button|okay|ok)\b`, `the node's status from "disabled" to "okay". Example of this`)
+	check(`(?m)\b(?:set|in)\b`, `a long enough line (" set`)
+
+	words := []string{"ok", "okay", "OK button", "in", "in order", "in order to", "log", "login", "log in", "e.g", "A", "AB", "ab c", "set up", "setup", "set", "x-y", "foo", "food", "to", "top"}
+	between := []string{"the", "\"", "\" ", ". ", ", ", " ", "\n", "zz", "'s ", "(", ")", "9", "_"}
+	templates := []string{`(?m)\b(?:%s)\b`, `(?i)(?m)\b(?:%s)\b`, `(?m)(?:%s)`}
+	rnd := rand.New(rand.NewSource(1)) //nolint:gosec // a fixed seed, so a failure repeats
+	for i := range 6000 {
+		var terms []string
+		for range 2 + rnd.Intn(4) {
+			terms = append(terms, regexp.QuoteMeta(words[rnd.Intn(len(words))]))
+		}
+		var text strings.Builder
+		for text.Len() < linearMin+rnd.Intn(20) {
+			if rnd.Intn(6) == 0 {
+				text.WriteString(words[rnd.Intn(len(words))])
+			} else {
+				text.WriteString(between[rnd.Intn(len(between))])
+			}
+		}
+		check(fmt.Sprintf(templates[i%len(templates)], strings.Join(terms, "|")), text.String())
 	}
 }
