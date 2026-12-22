@@ -15,6 +15,9 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          # Off a tag this job builds nothing, and it finishes first: the
+          # cache it saved was empty, and every Linux job read it.
+          cache: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       - name: Setup release environment
         run: |-

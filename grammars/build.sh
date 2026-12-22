@@ -82,9 +82,15 @@ build() {
   printf '%-11s %5.2f MB\n' "$name" "$(awk "BEGIN{print $(wc -c <"$OUT/$name.wasm")/1e6}")"
 }
 
+pids=()
 while IFS='|' read -r name symbol dir; do
   [ -z "$name" ] && continue
   wanted "$name" || continue
   build "$name" "$symbol" "$dir" &
+  pids+=($!)
 done <<<"$TABLE"
-wait
+
+# A bare `wait` succeeds whatever the builds did.
+failed=0
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+exit "$failed"

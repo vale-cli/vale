@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ZIG_VERSION: 0.16.0
+
 jobs:
   # Linux and macOS differ only in where xsltproc comes from, so they share a
   # job. Windows is separate: its runner image has no `make`.
@@ -33,6 +36,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          # Jobs with the same files here share a cache, and the first to
+          # finish writes it. The tests need more than a build leaves.
+          cache-dependency-path: |
+            go.sum
+            grammars/tools/go.sum
 
       - uses: actions/setup-java@v4
         with:
@@ -51,14 +59,25 @@ jobs:
           unzip -q dita-ot-3.6.zip
           echo "$PWD/dita-ot-3.6/bin" >> "$GITHUB_PATH"
 
-      - uses: mlugg/setup-zig@v2
+      # The built modules, which change only with what builds them.
+      - uses: actions/cache@v4
+        id: grammars
         with:
-          version: 0.16.0
+          path: grammars/dist
+          key: grammars-${{ runner.os }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('grammars/*.sh', 'grammars/shim.c', 'grammars/tools/*') }}
+
+      - uses: mlugg/setup-zig@v2
+        if: steps.grammars.outputs.cache-hit != 'true'
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false # it grows with every run, and costs more than it saves
 
       - name: Install binaryen
+        if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/setup-binaryen.sh
 
       - name: Build the grammars
+        if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/build.sh
         shell: bash
 
@@ -104,14 +123,25 @@ jobs:
           # A Windows path: this shell's $PWD is a POSIX one PATH can't use.
           echo "$GITHUB_WORKSPACE\\dita-ot-3.6\\bin" >> "$GITHUB_PATH"
 
-      - uses: mlugg/setup-zig@v2
+      # The built modules, which change only with what builds them.
+      - uses: actions/cache@v4
+        id: grammars
         with:
-          version: 0.16.0
+          path: grammars/dist
+          key: grammars-${{ runner.os }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('grammars/*.sh', 'grammars/shim.c', 'grammars/tools/*') }}
+
+      - uses: mlugg/setup-zig@v2
+        if: steps.grammars.outputs.cache-hit != 'true'
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false # it grows with every run, and costs more than it saves
 
       - name: Install binaryen
+        if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/setup-binaryen.sh
 
       - name: Build the grammars
+        if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/build.sh
         shell: bash
 
@@ -160,20 +190,34 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            cmd/valew/mod.sh
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - uses: mlugg/setup-zig@v2
+      # The built modules, which change only with what builds them.
+      - uses: actions/cache@v4
+        id: grammars
         with:
-          version: 0.16.0
+          path: grammars/dist
+          key: grammars-${{ runner.os }}-javascript-zig${{ env.ZIG_VERSION }}-${{ hashFiles('grammars/*.sh', 'grammars/shim.c', 'grammars/tools/*') }}
+
+      - uses: mlugg/setup-zig@v2
+        if: steps.grammars.outputs.cache-hit != 'true'
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false # it grows with every run, and costs more than it saves
 
       - name: Install binaryen
+        if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/setup-binaryen.sh
 
       # The smoke test adds a grammar through the API; one is enough.
       - name: Build a grammar
+        if: steps.grammars.outputs.cache-hit != 'true'
         run: grammars/build.sh javascript
 
       - name: Build and test the wasm module
