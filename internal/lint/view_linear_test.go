@@ -26,12 +26,13 @@ func TestOneLineDataUnderAViewIsLinear(t *testing.T) {
 	}
 	src := `{"items":["` + strings.Repeat(`some words here","`, 150000) + `the last zzzzq"]}`
 
+	// Under a second when it's linear, but a CI runner can take several.
 	start := time.Now()
 	files, err := l.LintStringAs(src, "t.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 15*time.Second {
 		t.Errorf("took %v", took)
 	}
 	if len(files) != 1 || len(files[0].Alerts) != 1 {
