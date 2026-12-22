@@ -19,7 +19,7 @@ func TestBacktrack_CatastrophicTimeout(t *testing.T) {
 	t.Logf("code dump: %v", r.code.Dump())
 	const subject = "Do you think you found the problem string!"
 
-	const earlyAllowance = 10 * time.Millisecond
+	earlyAllowance := clockPeriod // A late tick leaves the clock behind when the deadline is set
 	var lateAllowance = clockPeriod + 500*time.Millisecond // Large allowance in case machine is slow
 
 	for _, timeout := range []time.Duration{
