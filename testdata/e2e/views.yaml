@@ -732,3 +732,56 @@ cases:
     want: |
       v.yml:3:3:Page.Blk:block h2
       v.yml:5:34:Page.Anchors:No id 'gone' on this page.
+
+  - name: map-order
+    about: "a selector that walks a map gives its values in the file's
+      order, at every run: a rule that depends on what it read before, as
+      one that wants an abbreviation defined first does, reports the same
+      alerts each time, with either dialect of selector"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [a.yml]
+        BasedOnStyles = Order
+        View = Search
+
+        [b.yml]
+        BasedOnStyles = Order
+        View = All
+      styles/config/views/Search.yml: |
+        engine: dasel
+        scopes:
+          - name: message
+            expr: search(true)
+      styles/config/views/All.yml: |
+        engine: dasel
+        scopes:
+          - name: message
+            expr: all()
+      styles/Order/Abbr.yml: |
+        extends: conditional
+        message: "%s has no definition"
+        level: error
+        first: \b([A-Z]{3,5})\b
+        second: (?:\b[A-Z][a-z]+ )+\(([A-Z]{3,5})\)
+      a.yml: &ordered |
+        one: Use the WHO rules.
+        two: The World Health Organization (WHO) wrote them.
+        three: Call NASA.
+        four: The National Aeronautics Space Administration (NASA).
+        five: Ask the FBI.
+        six: Federal Bureau Investigation (FBI).
+        seven: The Central Intelligence Agency (CIA) first.
+        eight: Then the CIA.
+      b.yml: *ordered
+    args: --output=line a.yml b.yml
+    exit: 1
+    want: |
+      a.yml:1:14:Order.Abbr:WHO has no definition
+      a.yml:3:13:Order.Abbr:NASA has no definition
+      a.yml:5:15:Order.Abbr:FBI has no definition
+      b.yml:1:14:Order.Abbr:WHO has no definition
+      b.yml:3:13:Order.Abbr:NASA has no definition
+      b.yml:5:15:Order.Abbr:FBI has no definition

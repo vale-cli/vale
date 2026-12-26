@@ -5,6 +5,7 @@ package core
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -438,6 +439,31 @@ func TestApplyAliasesEnd(t *testing.T) {
 		case <-done:
 		case <-time.After(20 * time.Second):
 			t.Fatalf("did not end: %.20q", src)
+		}
+	}
+}
+
+// A map is walked in a different order each time; the values are not.
+func TestApplyGivesValuesInDocumentOrder(t *testing.T) {
+	content := "b: second\na: first\nd: [fourth, fifth]\nc: third\nf: {y: seventh, x: sixth}\n"
+	want := []string{"second", "first", "fourth", "fifth", "third", "seventh", "sixth"}
+	for _, expr := range []string{"search(typeOf($this) == \"string\")", "all()"} {
+		view := &View{Engine: "dasel", Scopes: []Scope{{Name: "s", Expr: expr}}}
+		if expr == "all()" {
+			want = []string{"second", "first", "third"}
+		}
+		for range 50 {
+			found, err := view.Apply(&File{Content: content, RealExt: ".yml"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, v := range found[0].Values {
+				got = append(got, v.Text)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s: got %v, want %v", expr, got, want)
+			}
 		}
 	}
 }

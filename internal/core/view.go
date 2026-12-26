@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -352,6 +353,7 @@ func (b *View) Apply(f *File) ([]ScopedValues, error) {
 				values = append(values, sv)
 			}
 		}
+		inDocumentOrder(values)
 		found = append(found, ScopedValues{
 			Scope:  s.Name,
 			Values: values,
@@ -360,6 +362,26 @@ func (b *View) Apply(f *File) ([]ScopedValues, error) {
 	}
 
 	return found, nil
+}
+
+// inDocumentOrder sorts a scope's values by where they are in the file. A
+// selector that walks a map gives them in a different order at each run,
+// and a rule may depend on what it read before.
+func inDocumentOrder(values []ScopedValue) {
+	sort.SliceStable(values, func(i, j int) bool {
+		a, b := values[i], values[j]
+		// One with no place of its own follows the ones that have one.
+		if placed := a.Line > 0; placed != (b.Line > 0) {
+			return placed
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		if a.Column != b.Column {
+			return a.Column < b.Column
+		}
+		return a.Text < b.Text
+	})
 }
 
 // selectStrings returns the strings a selector lands on; anything else it
