@@ -1,6 +1,6 @@
 module github.com/vale-cli/vale/v3
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/Masterminds/semver/v3 v3.3.1
@@ -23,9 +23,9 @@ require (
 	github.com/tomwright/dasel/v3 v3.11.2
 	github.com/vale-cli/tengo/v2 v2.17.1-0.20261216224225-154d81a71932
 	github.com/yuin/goldmark v1.8.6
-	golang.org/x/net v0.62.0
-	golang.org/x/sys v0.49.0
-	golang.org/x/text v0.43.0
+	golang.org/x/net v0.65.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v2 v2.4.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -48,7 +48,7 @@ require (
 	github.com/olekukonko/ll v0.1.6 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8 // indirect
-	golang.org/x/term v0.47.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20190902080502-41f04d3bba15 // indirect
 	gopkg.in/neurosnap/sentences.v1 v1.0.7 // indirect
 )
