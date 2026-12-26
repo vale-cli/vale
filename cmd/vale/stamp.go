@@ -120,7 +120,7 @@ func prune(stylesPath string, before, now map[string]bool) {
 			continue
 		}
 		path := filepath.Join(stylesPath, filepath.FromSlash(name))
-		if os.Remove(path) != nil {
+		if outsideGit(filepath.Dir(path)) != nil || system.IsGitDir(filepath.Base(path)) || os.Remove(path) != nil {
 			continue
 		}
 		for dir := filepath.Dir(path); dir != stylesPath && len(dir) > len(stylesPath); dir = filepath.Dir(dir) {

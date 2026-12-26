@@ -24,6 +24,9 @@ var syncing = map[string]bool{}
 func initPath(cfg *core.Config) error {
 	// The first entry is always the default `StylesPath`.
 	stylesPath := cfg.StylesPath()
+	if err := outsideGit(stylesPath); err != nil {
+		return core.NewSyncError("sync", fmt.Errorf("StylesPath = '%s': %w", stylesPath, err))
+	}
 
 	if !system.IsDir(stylesPath) {
 		if err := os.MkdirAll(stylesPath, os.ModePerm); err != nil {
@@ -140,7 +143,7 @@ const maxPkgDepth = 10
 // checkPkgName refuses a name that is a path. A package installs under its
 // name, so `..` would put it beside the StylesPath, in place of what's there.
 func checkPkgName(name string) error {
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+	if name == "" || name == "." || name == ".." || system.IsGitDir(name) || strings.ContainsAny(name, `/\`) {
 		return core.NewSyncError("sync", fmt.Errorf("'%s' is not a package name", name))
 	}
 	return nil
@@ -287,7 +290,7 @@ func installPkg(dir, name, styles string) error {
 	if system.IsDir(path) {
 		if entries, err := os.ReadDir(path); err == nil {
 			for _, e := range entries {
-				if e.IsDir() && e.Name() != "config" {
+				if e.IsDir() && e.Name() != "config" && !system.IsGitDir(e.Name()) {
 					installedStyles[e.Name()] = true
 					claimStyle(name, e.Name(), filepath.Join(path, e.Name()))
 				}
@@ -394,7 +397,7 @@ func moveDir(oldPath, newPath string) error {
 		// `config` is merged by the caller, and the pipeline is sync's own.
 		// A style is a directory: a file beside the styles, a README or a
 		// `.gitignore`, is the package's own and stays with it.
-		if !file.IsDir() || file.Name() == "config" || file.Name() == core.PipeDir {
+		if !file.IsDir() || file.Name() == "config" || file.Name() == core.PipeDir || system.IsGitDir(file.Name()) {
 			continue
 		}
 		if err = moveAsset(file.Name(), oldPath, newPath); err != nil {
@@ -442,7 +445,8 @@ func copyAsset(src, dst string) error {
 
 // mergeTree copies every file under src to the same place under dst, over
 // what is there and beside what else is. rel is where dst is under the
-// StylesPath, and each file written is noted in written by that path.
+// StylesPath, and each file written is noted in written by that path. A
+// `.git` in src, such as a package's own, is left out.
 func mergeTree(src, dst, rel string, written map[string]bool) error {
 	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -453,6 +457,15 @@ func mergeTree(src, dst, rel string, written map[string]bool) error {
 			return err
 		}
 		to := filepath.Join(dst, sub)
+		if path != src && system.IsGitDir(d.Name()) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if err = outsideGit(to); err != nil {
+			return fmt.Errorf("'%s': %w", to, err)
+		}
 		if d.IsDir() {
 			return os.MkdirAll(to, os.ModePerm)
 		}
@@ -476,7 +489,9 @@ func mergeTree(src, dst, rel string, written map[string]bool) error {
 
 // applyStage installs what a sync staged into the StylesPath. A style
 // replaces the one of its name; `config` and the fragments are merged in.
-func applyStage(stage, styles string, written map[string]bool) error {
+//
+// project is the directory being synced, which no style may replace.
+func applyStage(stage, styles, project string, written map[string]bool) error {
 	entries, err := os.ReadDir(stage)
 	if err != nil {
 		return err
@@ -489,6 +504,8 @@ func applyStage(stage, styles string, written map[string]bool) error {
 			err = mergeTree(src, dst, name, nil)
 		case name == "config" || !e.IsDir():
 			err = mergeTree(src, dst, name, written)
+		case holds(dst, project):
+			err = fmt.Errorf("the style '%s' would replace '%s', which holds the project", name, dst)
 		default:
 			if err = os.RemoveAll(dst); err == nil {
 				err = mergeTree(src, dst, name, written)

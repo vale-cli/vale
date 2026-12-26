@@ -51,6 +51,13 @@ func extract(file *zip.File, dest string, left *int64) (err error) {
 		return fmt.Errorf("invalid file path: %s", file.Name)
 	}
 
+	// A `.git` is never a package's to bring.
+	for _, part := range strings.Split(filepath.ToSlash(filepath.Clean(file.Name)), "/") {
+		if IsGitDir(part) {
+			return nil
+		}
+	}
+
 	if file.FileInfo().IsDir() {
 		return Mkdir(destPath)
 	}

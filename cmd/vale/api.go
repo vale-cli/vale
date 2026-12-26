@@ -130,6 +130,13 @@ func install(args []string, flags *core.CLIFlags) error {
 		return err
 	}
 
+	if err = checkPkgName(args[0]); err != nil {
+		return err
+	}
+	if err = outsideGit(cfg.StylesPath()); err != nil {
+		return core.NewSyncError("install", fmt.Errorf("StylesPath = '%s': %w", cfg.StylesPath(), err))
+	}
+
 	style := filepath.Join(cfg.StylesPath(), args[0])
 	if system.IsDir(style) {
 		os.RemoveAll(style) // Remove existing version

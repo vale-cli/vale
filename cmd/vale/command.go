@@ -273,7 +273,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	if err = initPath(cfg); err != nil {
 		return err
 	}
-	if err = applyStage(stage, stylesPath, written); err != nil {
+	if err = applyStage(stage, stylesPath, base, written); err != nil {
 		return err
 	}
 	kept := map[string]bool{}
@@ -327,7 +327,7 @@ func sync(_ []string, flags *core.CLIFlags) error {
 	if err != nil {
 		return err
 	}
-	if err = applyStage(extras, stylesPath, written); err != nil {
+	if err = applyStage(extras, stylesPath, base, written); err != nil {
 		return err
 	}
 	prune(stylesPath, before, written)
