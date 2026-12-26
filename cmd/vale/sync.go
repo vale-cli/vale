@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,6 +200,10 @@ func download(name, url, styles, want string) (string, error) {
 	}
 	defer os.RemoveAll(dir) // installPkg copies out of it
 
+	if want == "" && unprotected(url) {
+		syncWarn("'%s' is fetched over plain HTTP, where what arrives can't be checked: use https://, or pin it to a digest.", url)
+	}
+
 	got, err := fetchPinned(url, dir, want)
 	if err != nil {
 		if strings.Contains(err.Error(), "unsupported protocol scheme") {
@@ -232,6 +238,19 @@ func download(name, url, styles, want string) (string, error) {
 	}
 
 	return got, installPkg(rel, name, styles)
+}
+
+// unprotected reports whether raw is an http:// URL of another machine.
+func unprotected(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	host := u.Hostname()
+	if ip := net.ParseIP(host); ip != nil {
+		return !ip.IsLoopback()
+	}
+	return !strings.EqualFold(host, "localhost")
 }
 
 // pkgRoot returns the entry in dir that holds the package named name: an

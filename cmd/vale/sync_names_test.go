@@ -143,3 +143,41 @@ func TestSyncReportsANameTheLibraryDoesNotList(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncWarnsOfAPackageOverPlainHTTP(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"http://example.com/Pkg.zip":   true,
+		"HTTP://example.com/Pkg.zip":   true,
+		"http://10.0.0.5/Pkg.zip":      true,
+		"https://example.com/Pkg.zip":  false,
+		"http://localhost:8080/P.zip":  false,
+		"http://127.0.0.1:8080/P.zip":  false,
+		"http://[::1]:8080/P.zip":      false,
+		"Pkg.zip":                      false,
+		"../pkgs/Pkg":                  false,
+		"C:\\pkgs\\Pkg.zip":            false,
+		"file:///tmp/Pkg.zip":          false,
+		"http://localhost.example.com": true,
+	} {
+		if got := unprotected(raw); got != want {
+			t.Errorf("unprotected(%q) = %v, want %v", raw, got, want)
+		}
+	}
+
+	attempts := getAttempts
+	getAttempts = 1
+	t.Cleanup(func() { getAttempts = attempts })
+
+	// Nothing answers at either; the warning comes before the asking.
+	got := warnings(t)
+	_, _ = download("Pkg", "http://pkg.invalid/Pkg.zip", t.TempDir(), "")
+	if len(*got) != 1 || !strings.Contains((*got)[0], "plain HTTP") {
+		t.Errorf("warnings: %q", *got)
+	}
+	*got = nil
+	_, _ = download("Pkg", "http://pkg.invalid/Pkg.zip", t.TempDir(), strings.Repeat("a", 64))
+	_, _ = download("Pkg", "https://pkg.invalid/Pkg.zip", t.TempDir(), "")
+	if len(*got) != 0 {
+		t.Errorf("warnings: %q", *got)
+	}
+}
