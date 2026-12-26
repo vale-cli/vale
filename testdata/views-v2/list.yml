@@ -1,0 +1,5 @@
+- {role: user, content: asked, type: text}
+- {role: assistant, content: answered, n: 3}
+- [{match: [one, two]}, {match: [three]}]
+- plain
+- 7

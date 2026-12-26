@@ -101,6 +101,7 @@ linters:
       # Other people's code, kept as its authors wrote it: see each
       # tree's VALE.md.
       - internal/regex/regexp2
+      - internal/dasel2
       - internal/adocgo
       - internal/rstgo
       - internal/goorg
@@ -116,6 +117,7 @@ formatters:
       # Other people's code, kept as its authors wrote it: see each
       # tree's VALE.md.
       - internal/regex/regexp2
+      - internal/dasel2
       - internal/adocgo
       - internal/rstgo
       - internal/goorg

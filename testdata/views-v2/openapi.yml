@@ -1,0 +1,15 @@
+openapi: 3.1.0
+info: {title: Pets, description: A pet store., summary: Pets API}
+tags:
+  - {name: pets, description: Everything about pets}
+  - {name: store}
+paths:
+  /pets:
+    get: {summary: List pets, description: Lists all the pets., parameters: [{in: query, name: limit, description: The limit., schema: {type: integer}}]}
+    post: {summary: Add a pet, description: Add a pet}
+  /pets/{id}:
+    get: {summary: Get a pet}
+components:
+  schemas:
+    Pet: {description: A pet., type: object, properties: {name: {type: string, description: The name}, tagged: {type: boolean, description: Whether tagged}}}
+definitions: {Old: {description: An old one}}

@@ -1,0 +1,10 @@
+name: CI
+on: [push]
+jobs:
+  build:
+    name: Build it
+    runs-on: ubuntu-latest
+    steps:
+      - {name: Check out, uses: actions/checkout@v5}
+      - {name: Run the tests, run: make test}
+      - {run: echo no name}

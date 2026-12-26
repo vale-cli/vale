@@ -19,7 +19,6 @@ require (
 	github.com/pterm/pterm v0.12.40
 	github.com/spf13/pflag v1.0.5
 	github.com/tetratelabs/wazero v1.12.0
-	github.com/tomwright/dasel/v2 v2.8.1
 	github.com/tomwright/dasel/v3 v3.11.2
 	github.com/vale-cli/tengo/v2 v2.17.1-0.20261216224225-154d81a71932
 	github.com/yuin/goldmark v1.8.6

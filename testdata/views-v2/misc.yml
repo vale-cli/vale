@@ -1,0 +1,16 @@
+title: A title
+body: The body.
+description: Described.
+social: [one, two]
+entries: [{title: First, description: The first}, {title: Second}]
+chapters:
+  - {title: One, goal: Learn, topics: [{sections: [{objectives: [a, b]}, {other: 1}]}]}
+  - {title: Two, goal: More, topics: []}
+spec: {summary: Sum, overview: Over, faqs: [{question: Q1, answer: A1}], screenshots: [{caption: Cap}]}
+x-afakt-scope: Scope
+x-afakt-reason: Because
+x-afakt-rules: [{rule: R1, reason: Why, verification: [{shows: S1}]}]
+x-afakt-ears: {shall: do it, when: then, while: [w1, w2]}
+x-afakt-constraint: {fact: F}
+numbers: [3, 1, 2]
+nested: {a: {b: {c: deep}}, n: 5, s: "five", t: true, z: null}

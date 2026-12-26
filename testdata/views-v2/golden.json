@@ -1,0 +1,4723 @@
+[
+ {
+  "doc": "gha.yml",
+  "expr": "..description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "..summary",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "..title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"components\")).map(components).filter(has(\"schemas\")).map(schemas).filter(typeOf($this) == \"map\").map(values()).flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\") && has(\"summary\")).filter(typeOf(description) == \"string\" && typeOf(summary) == \"string\").filter(toLower(trimSuffix(trim(description), \".\")) == toLower(trimSuffix(trim(summary), \".\"))).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"tags\")).map(tags).filter(typeOf($this) == \"array\").flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[$this].search(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "[cells.filter(cell_type == \"markdown\").map(source).flatten()]",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "all()",
+  "want": [
+   "\"CI\"",
+   "[\"push\"]",
+   "{\"build\": {\"name\": \"Build it\", \"runs-on\": \"ubuntu-latest\", \"steps\": [{\"name\": \"Check out\", \"uses\": \"actions/checkout@v5\"}, {\"name\": \"Run the tests\", \"run\": \"make test\"}, {\"run\": \"echo no name\"}]}}"
+  ]
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "all().filter(equal(type(),array)).all().match.all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "body",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "cells.all().filter(equal(cell_type,code)).source",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "cells.all().filter(equal(cell_type,markdown)).source",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "cells.all().filter(equal(cell_type,raw)).source",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "chapters.all().goal",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "chapters.all().title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives.all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives?.all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "definitions.search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "description ?? name",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "description?",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.all().description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.all().filter(equal(title,First)).description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.all().filter(equal(title,string(First))).description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.all().mapOf(t,title)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.all().title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.first().title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.index(1).title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "entries.last().title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "info.description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "info.summary",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "info.title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "keys()",
+  "want": [
+   "[\"jobs\", \"name\", \"on\"]"
+  ]
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "len()",
+  "want": [
+   "3"
+  ]
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "messages.all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "messages.filter(role == \"assistant\").content",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "name",
+  "want": [
+   "\"CI\""
+  ]
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested..n",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.a.b.c",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.a.b.c.parent()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.a.b.c.parent(2).keys().all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.a.b.property(c)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.a.metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.all().key()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.all().metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.all().null()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.all().type()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.keys()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.keys().all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.mapOf(x,n,y,s)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.merge(a,a.b)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.missing",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.n.type()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.orDefault(missing,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.orDefault(s,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.property(missing?)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.property(n,s)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.s.len()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "nested.this()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.[#]",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.[0,2]",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.[1]",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().filter(and(moreThan(.,0),lessThan(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().filter(lessThan(.,3))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().filter(moreThan(.,1))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().filter(not(equal(.,2)))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().filter(or(equal(.,1),equal(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().filterOr(equal(.,1),equal(.,2))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.all().string()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.append()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.count()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.first()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.index(1)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.index(9)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.join(-)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.last()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "numbers.len()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "paths.all().all().property(summary,description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "property(x-afakt-exceptions?).all()",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "property(x-afakt-rules?).all().reason",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "property(x-afakt-rules?).all().rule",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "property(x-afakt-rules?).all().verification.all().shows",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "property(x-afakt-verification?).all().shows",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"categories\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"description\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"displayName\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"keywords\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"markdownDescription\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"name\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($key == \"title\")",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search($this =~ r/ / && $key != 'expr' && $key != 'run')",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) !~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) =~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search((typeOf($this) == \"string\") && (toString($key) =~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search((typeOf($this) == \"string\") && (typeOf($key) == \"int\"))",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type != \"boolean\" || schema.has(\"enum\")) : true) : true).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type == \"boolean\" && schema.has(\"enum\") == false) : false) : false).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"name\")).map(name)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"openAPIV3Schema\")).map(openAPIV3Schema).search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type != \"boolean\" || value.has(\"enum\")) : true).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type == \"boolean\" && value.has(\"enum\") == false) : false).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(has(\"template\") && has(\"type\")).filter(type == \"markdown\").map(template)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "search(true)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "social.all(",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "social.all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "social.all().len()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "social.first().first()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "social.join( )",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "spec.overview",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "spec.property(faqs?).all().answer",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "spec.property(faqs?).all().question",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "spec.property(gettingStarted?)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "spec.property(screenshots?).all().caption",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "spec.summary",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "summary?",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "tags.all().description",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "this.is.not.valid.[[[",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "title",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "title.unknownFunc()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "title?",
+  "want": []
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "type()",
+  "want": [
+   "\"object\""
+  ]
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-consequence",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-constraint.fact",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-ears.property(if?)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-ears.property(when?)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-ears.property(where?)",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-ears.property(while?).all()",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-ears.shall",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-look-again",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-need.needs-to",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-reason",
+  "want": null
+ },
+ {
+  "doc": "gha.yml",
+  "expr": "x-afakt-scope",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "..description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "..summary",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "..title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"components\")).map(components).filter(has(\"schemas\")).map(schemas).filter(typeOf($this) == \"map\").map(values()).flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\") && has(\"summary\")).filter(typeOf(description) == \"string\" && typeOf(summary) == \"string\").filter(toLower(trimSuffix(trim(description), \".\")) == toLower(trimSuffix(trim(summary), \".\"))).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"tags\")).map(tags).filter(typeOf($this) == \"array\").flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[$this].search(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "[cells.filter(cell_type == \"markdown\").map(source).flatten()]",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "all()",
+  "want": [
+   "\"plain\"",
+   "7",
+   "[{\"match\": [\"one\", \"two\"]}, {\"match\": [\"three\"]}]",
+   "{\"content\": \"answered\", \"n\": 3, \"role\": \"assistant\"}",
+   "{\"content\": \"asked\", \"role\": \"user\", \"type\": \"text\"}"
+  ]
+ },
+ {
+  "doc": "list.yml",
+  "expr": "all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "all().filter(equal(type(),array)).all().match.all()",
+  "want": [
+   "\"one\"",
+   "\"three\"",
+   "\"two\""
+  ]
+ },
+ {
+  "doc": "list.yml",
+  "expr": "body",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "cells.all().filter(equal(cell_type,code)).source",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "cells.all().filter(equal(cell_type,markdown)).source",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "cells.all().filter(equal(cell_type,raw)).source",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "chapters.all().goal",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "chapters.all().title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives.all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives?.all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "definitions.search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "description ?? name",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "description?",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.all().description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.all().filter(equal(title,First)).description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.all().filter(equal(title,string(First))).description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.all().mapOf(t,title)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.all().title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.first().title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.index(1).title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "entries.last().title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "info.description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "info.summary",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "info.title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "keys()",
+  "want": [
+   "[0, 1, 2, 3, 4]"
+  ]
+ },
+ {
+  "doc": "list.yml",
+  "expr": "len()",
+  "want": [
+   "5"
+  ]
+ },
+ {
+  "doc": "list.yml",
+  "expr": "messages.all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "messages.filter(role == \"assistant\").content",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "name",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested..n",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.a.b.c",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.a.b.c.parent()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.a.b.c.parent(2).keys().all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.a.b.property(c)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.a.metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.all().key()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.all().metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.all().null()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.all().type()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.keys()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.keys().all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.mapOf(x,n,y,s)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.merge(a,a.b)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.missing",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.n.type()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.orDefault(missing,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.orDefault(s,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.property(missing?)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.property(n,s)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.s.len()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "nested.this()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.[#]",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.[0,2]",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.[1]",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().filter(and(moreThan(.,0),lessThan(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().filter(lessThan(.,3))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().filter(moreThan(.,1))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().filter(not(equal(.,2)))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().filter(or(equal(.,1),equal(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().filterOr(equal(.,1),equal(.,2))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.all().string()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.append()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.count()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.first()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.index(1)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.index(9)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.join(-)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.last()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "numbers.len()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "paths.all().all().property(summary,description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "property(x-afakt-exceptions?).all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "property(x-afakt-rules?).all().reason",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "property(x-afakt-rules?).all().rule",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "property(x-afakt-rules?).all().verification.all().shows",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "property(x-afakt-verification?).all().shows",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"categories\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"description\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"displayName\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"keywords\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"markdownDescription\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"name\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($key == \"title\")",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search($this =~ r/ / && $key != 'expr' && $key != 'run')",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) !~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) =~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search((typeOf($this) == \"string\") && (toString($key) =~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search((typeOf($this) == \"string\") && (typeOf($key) == \"int\"))",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type != \"boolean\" || schema.has(\"enum\")) : true) : true).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type == \"boolean\" && schema.has(\"enum\") == false) : false) : false).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"name\")).map(name)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"openAPIV3Schema\")).map(openAPIV3Schema).search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type != \"boolean\" || value.has(\"enum\")) : true).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type == \"boolean\" && value.has(\"enum\") == false) : false).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(has(\"template\") && has(\"type\")).filter(type == \"markdown\").map(template)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "search(true)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "social.all(",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "social.all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "social.all().len()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "social.first().first()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "social.join( )",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "spec.overview",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "spec.property(faqs?).all().answer",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "spec.property(faqs?).all().question",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "spec.property(gettingStarted?)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "spec.property(screenshots?).all().caption",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "spec.summary",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "summary?",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "tags.all().description",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "this.is.not.valid.[[[",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "title",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "title.unknownFunc()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "title?",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "type()",
+  "want": [
+   "\"array\""
+  ]
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-consequence",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-constraint.fact",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-ears.property(if?)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-ears.property(when?)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-ears.property(where?)",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-ears.property(while?).all()",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-ears.shall",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-look-again",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-need.needs-to",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-reason",
+  "want": null
+ },
+ {
+  "doc": "list.yml",
+  "expr": "x-afakt-scope",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "..description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "..summary",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "..title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"components\")).map(components).filter(has(\"schemas\")).map(schemas).filter(typeOf($this) == \"map\").map(values()).flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\") && has(\"summary\")).filter(typeOf(description) == \"string\" && typeOf(summary) == \"string\").filter(toLower(trimSuffix(trim(description), \".\")) == toLower(trimSuffix(trim(summary), \".\"))).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"tags\")).map(tags).filter(typeOf($this) == \"array\").flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[$this].search(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "[cells.filter(cell_type == \"markdown\").map(source).flatten()]",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "all()",
+  "want": [
+   "[{\"content\": \"asked\", \"role\": \"user\"}, {\"content\": \"answered\", \"role\": \"assistant\"}, {\"content\": \"again\", \"role\": \"assistant\"}]"
+  ]
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "all().filter(equal(type(),array)).all().match.all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "body",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "cells.all().filter(equal(cell_type,code)).source",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "cells.all().filter(equal(cell_type,markdown)).source",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "cells.all().filter(equal(cell_type,raw)).source",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "chapters.all().goal",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "chapters.all().title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives.all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives?.all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "definitions.search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "description ?? name",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "description?",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.all().description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.all().filter(equal(title,First)).description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.all().filter(equal(title,string(First))).description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.all().mapOf(t,title)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.all().title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.first().title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.index(1).title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "entries.last().title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "info.description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "info.summary",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "info.title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "keys()",
+  "want": [
+   "[\"messages\"]"
+  ]
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "len()",
+  "want": [
+   "1"
+  ]
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "messages.all().filter(equal(role,assistant)).content",
+  "want": [
+   "\"again\"",
+   "\"answered\""
+  ]
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "messages.filter(role == \"assistant\").content",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "name",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested..n",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.a.b.c",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.a.b.c.parent()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.a.b.c.parent(2).keys().all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.a.b.property(c)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.a.metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.all().key()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.all().metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.all().null()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.all().type()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.keys()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.keys().all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.mapOf(x,n,y,s)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.merge(a,a.b)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.missing",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.n.type()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.orDefault(missing,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.orDefault(s,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.property(missing?)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.property(n,s)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.s.len()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "nested.this()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.[#]",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.[0,2]",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.[1]",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().filter(and(moreThan(.,0),lessThan(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().filter(lessThan(.,3))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().filter(moreThan(.,1))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().filter(not(equal(.,2)))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().filter(or(equal(.,1),equal(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().filterOr(equal(.,1),equal(.,2))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.all().string()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.append()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.count()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.first()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.index(1)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.index(9)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.join(-)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.last()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "numbers.len()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "paths.all().all().property(summary,description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "property(x-afakt-exceptions?).all()",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "property(x-afakt-rules?).all().reason",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "property(x-afakt-rules?).all().rule",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "property(x-afakt-rules?).all().verification.all().shows",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "property(x-afakt-verification?).all().shows",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"categories\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"description\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"displayName\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"keywords\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"markdownDescription\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"name\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($key == \"title\")",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search($this =~ r/ / && $key != 'expr' && $key != 'run')",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) !~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) =~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search((typeOf($this) == \"string\") && (toString($key) =~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search((typeOf($this) == \"string\") && (typeOf($key) == \"int\"))",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type != \"boolean\" || schema.has(\"enum\")) : true) : true).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type == \"boolean\" && schema.has(\"enum\") == false) : false) : false).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"name\")).map(name)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"openAPIV3Schema\")).map(openAPIV3Schema).search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type != \"boolean\" || value.has(\"enum\")) : true).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type == \"boolean\" && value.has(\"enum\") == false) : false).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(has(\"template\") && has(\"type\")).filter(type == \"markdown\").map(template)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "search(true)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "social.all(",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "social.all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "social.all().len()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "social.first().first()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "social.join( )",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "spec.overview",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "spec.property(faqs?).all().answer",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "spec.property(faqs?).all().question",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "spec.property(gettingStarted?)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "spec.property(screenshots?).all().caption",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "spec.summary",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "summary?",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "tags.all().description",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "this.is.not.valid.[[[",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "title",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "title.unknownFunc()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "title?",
+  "want": []
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "type()",
+  "want": [
+   "\"object\""
+  ]
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-consequence",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-constraint.fact",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-ears.property(if?)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-ears.property(when?)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-ears.property(where?)",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-ears.property(while?).all()",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-ears.shall",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-look-again",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-need.needs-to",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-reason",
+  "want": null
+ },
+ {
+  "doc": "messages.yml",
+  "expr": "x-afakt-scope",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "..description",
+  "want": [
+   "\"Described.\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "..summary",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "..title",
+  "want": [
+   "\"A title\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"components\")).map(components).filter(has(\"schemas\")).map(schemas).filter(typeOf($this) == \"map\").map(values()).flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\") && has(\"summary\")).filter(typeOf(description) == \"string\" && typeOf(summary) == \"string\").filter(toLower(trimSuffix(trim(description), \".\")) == toLower(trimSuffix(trim(summary), \".\"))).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"tags\")).map(tags).filter(typeOf($this) == \"array\").flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[$this].search(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "[cells.filter(cell_type == \"markdown\").map(source).flatten()]",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "all()",
+  "want": [
+   "\"A title\"",
+   "\"Because\"",
+   "\"Described.\"",
+   "\"Scope\"",
+   "\"The body.\"",
+   "[\"one\", \"two\"]",
+   "[3, 1, 2]",
+   "[{\"description\": \"The first\", \"title\": \"First\"}, {\"title\": \"Second\"}]",
+   "[{\"goal\": \"Learn\", \"title\": \"One\", \"topics\": [{\"sections\": [{\"objectives\": [\"a\", \"b\"]}, {\"other\": 1}]}]}, {\"goal\": \"More\", \"title\": \"Two\", \"topics\": []}]",
+   "[{\"reason\": \"Why\", \"rule\": \"R1\", \"verification\": [{\"shows\": \"S1\"}]}]",
+   "{\"a\": {\"b\": {\"c\": \"deep\"}}, \"n\": 5, \"s\": \"five\", \"t\": true, \"z\": null}",
+   "{\"fact\": \"F\"}",
+   "{\"faqs\": [{\"answer\": \"A1\", \"question\": \"Q1\"}], \"overview\": \"Over\", \"screenshots\": [{\"caption\": \"Cap\"}], \"summary\": \"Sum\"}",
+   "{\"shall\": \"do it\", \"when\": \"then\", \"while\": [\"w1\", \"w2\"]}"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "all().filter(equal(type(),array)).all().match.all()",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "body",
+  "want": [
+   "\"The body.\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "cells.all().filter(equal(cell_type,code)).source",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "cells.all().filter(equal(cell_type,markdown)).source",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "cells.all().filter(equal(cell_type,raw)).source",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "chapters.all().goal",
+  "want": [
+   "\"Learn\"",
+   "\"More\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "chapters.all().title",
+  "want": [
+   "\"One\"",
+   "\"Two\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives.all()",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives?.all()",
+  "want": [
+   "\"a\"",
+   "\"b\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "definitions.search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "description",
+  "want": [
+   "\"Described.\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "description ?? name",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "description?",
+  "want": [
+   "\"Described.\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.all().description",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.all().filter(equal(title,First)).description",
+  "want": [
+   "\"The first\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.all().filter(equal(title,string(First))).description",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.all().mapOf(t,title)",
+  "want": [
+   "{\"t\": \"First\"}",
+   "{\"t\": \"Second\"}"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.all().title",
+  "want": [
+   "\"First\"",
+   "\"Second\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.first().title",
+  "want": [
+   "\"First\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.index(1).title",
+  "want": [
+   "\"Second\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "entries.last().title",
+  "want": [
+   "\"Second\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "info.description",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "info.summary",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "info.title",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "keys()",
+  "want": [
+   "[\"body\", \"chapters\", \"description\", \"entries\", \"nested\", \"numbers\", \"social\", \"spec\", \"title\", \"x-afakt-constraint\", \"x-afakt-ears\", \"x-afakt-reason\", \"x-afakt-rules\", \"x-afakt-scope\"]"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "len()",
+  "want": [
+   "14"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "messages.all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "messages.filter(role == \"assistant\").content",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "name",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested..n",
+  "want": [
+   "5"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.a.b.c",
+  "want": [
+   "\"deep\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.a.b.c.parent()",
+  "want": [
+   "{\"c\": \"deep\"}"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.a.b.c.parent(2).keys().all()",
+  "want": [
+   "\"b\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.a.b.property(c)",
+  "want": [
+   "\"deep\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.a.metadata(key)",
+  "want": [
+   "\"a\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.all()",
+  "want": [
+   "\"five\"",
+   "5",
+   "null",
+   "true",
+   "{\"b\": {\"c\": \"deep\"}}"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.all().key()",
+  "want": [
+   "\"a\"",
+   "\"n\"",
+   "\"s\"",
+   "\"t\"",
+   "\"z\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.all().metadata(key)",
+  "want": [
+   "\"a\"",
+   "\"n\"",
+   "\"s\"",
+   "\"t\"",
+   "\"z\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.all().null()",
+  "want": [
+   "null",
+   "null",
+   "null",
+   "null",
+   "null"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.all().type()",
+  "want": [
+   "\"bool\"",
+   "\"null\"",
+   "\"number\"",
+   "\"object\"",
+   "\"string\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.keys()",
+  "want": [
+   "[\"a\", \"n\", \"s\", \"t\", \"z\"]"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.keys().all()",
+  "want": [
+   "\"a\"",
+   "\"n\"",
+   "\"s\"",
+   "\"t\"",
+   "\"z\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.mapOf(x,n,y,s)",
+  "want": [
+   "{\"x\": 5, \"y\": \"five\"}"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.merge(a,a.b)",
+  "want": [
+   "[{\"b\": {\"c\": \"deep\"}}, {\"c\": \"deep\"}]"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.missing",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.n.type()",
+  "want": [
+   "\"number\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.orDefault(missing,string(fallback))",
+  "want": [
+   "\"fallback\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.orDefault(s,string(fallback))",
+  "want": [
+   "\"five\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.property(missing?)",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.property(n,s)",
+  "want": [
+   "\"five\"",
+   "5"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.s.len()",
+  "want": [
+   "4"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "nested.this()",
+  "want": [
+   "{\"a\": {\"b\": {\"c\": \"deep\"}}, \"n\": 5, \"s\": \"five\", \"t\": true, \"z\": null}"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.[#]",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.[0,2]",
+  "want": [
+   "2",
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.[1]",
+  "want": [
+   "1"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all()",
+  "want": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().filter(and(moreThan(.,0),lessThan(.,3)))",
+  "want": [
+   "1",
+   "2"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().filter(lessThan(.,3))",
+  "want": [
+   "1",
+   "2"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().filter(moreThan(.,1))",
+  "want": [
+   "2",
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().filter(not(equal(.,2)))",
+  "want": [
+   "1",
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().filter(or(equal(.,1),equal(.,3)))",
+  "want": [
+   "1",
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().filterOr(equal(.,1),equal(.,2))",
+  "want": [
+   "1",
+   "2"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.all().string()",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.append()",
+  "want": [
+   "null"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.count()",
+  "want": [
+   "1"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.first()",
+  "want": [
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.index(1)",
+  "want": [
+   "1"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.index(9)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.join(-)",
+  "want": [
+   "\"[3 1 2]\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.last()",
+  "want": [
+   "2"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "numbers.len()",
+  "want": [
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "paths.all().all().property(summary,description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "property(x-afakt-exceptions?).all()",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "property(x-afakt-rules?).all().reason",
+  "want": [
+   "\"Why\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "property(x-afakt-rules?).all().rule",
+  "want": [
+   "\"R1\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "property(x-afakt-rules?).all().verification.all().shows",
+  "want": [
+   "\"S1\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "property(x-afakt-verification?).all().shows",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"categories\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"description\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"displayName\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"keywords\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"markdownDescription\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"name\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($key == \"title\")",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search($this =~ r/ / && $key != 'expr' && $key != 'run')",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) !~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) =~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search((typeOf($this) == \"string\") && (toString($key) =~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/))",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search((typeOf($this) == \"string\") && (typeOf($key) == \"int\"))",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type != \"boolean\" || schema.has(\"enum\")) : true) : true).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type == \"boolean\" && schema.has(\"enum\") == false) : false) : false).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"name\")).map(name)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"openAPIV3Schema\")).map(openAPIV3Schema).search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type != \"boolean\" || value.has(\"enum\")) : true).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type == \"boolean\" && value.has(\"enum\") == false) : false).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(has(\"template\") && has(\"type\")).filter(type == \"markdown\").map(template)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "search(true)",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "social.all(",
+  "want": [
+   "\"one\"",
+   "\"two\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "social.all()",
+  "want": [
+   "\"one\"",
+   "\"two\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "social.all().len()",
+  "want": [
+   "3",
+   "3"
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "social.first().first()",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "social.join( )",
+  "want": [
+   "\"[one two]\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "spec.overview",
+  "want": [
+   "\"Over\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "spec.property(faqs?).all().answer",
+  "want": [
+   "\"A1\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "spec.property(faqs?).all().question",
+  "want": [
+   "\"Q1\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "spec.property(gettingStarted?)",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "spec.property(screenshots?).all().caption",
+  "want": [
+   "\"Cap\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "spec.summary",
+  "want": [
+   "\"Sum\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "summary?",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "tags.all().description",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "this.is.not.valid.[[[",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "title",
+  "want": [
+   "\"A title\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "title.unknownFunc()",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "title?",
+  "want": [
+   "\"A title\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "type()",
+  "want": [
+   "\"object\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-consequence",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-constraint.fact",
+  "want": [
+   "\"F\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-ears.property(if?)",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-ears.property(when?)",
+  "want": [
+   "\"then\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-ears.property(where?)",
+  "want": []
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-ears.property(while?).all()",
+  "want": [
+   "\"w1\"",
+   "\"w2\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-ears.shall",
+  "want": [
+   "\"do it\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-look-again",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-need.needs-to",
+  "want": null
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-reason",
+  "want": [
+   "\"Because\""
+  ]
+ },
+ {
+  "doc": "misc.yml",
+  "expr": "x-afakt-scope",
+  "want": [
+   "\"Scope\""
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "..description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "..summary",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "..title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"components\")).map(components).filter(has(\"schemas\")).map(schemas).filter(typeOf($this) == \"map\").map(values()).flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\") && has(\"summary\")).filter(typeOf(description) == \"string\" && typeOf(summary) == \"string\").filter(toLower(trimSuffix(trim(description), \".\")) == toLower(trimSuffix(trim(summary), \".\"))).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"tags\")).map(tags).filter(typeOf($this) == \"array\").flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[$this].search(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "[cells.filter(cell_type == \"markdown\").map(source).flatten()]",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "all()",
+  "want": [
+   "4",
+   "[{\"cell_type\": \"markdown\", \"source\": [\"# Title\\n\", \"Some text.\\n\"]}, {\"cell_type\": \"code\", \"source\": [\"print(1)\\n\"]}, {\"cell_type\": \"raw\", \"source\": [\"raw\\n\"]}, {\"cell_type\": \"markdown\", \"source\": [\"More.\\n\"]}]",
+   "{\"kernelspec\": {\"name\": \"python3\"}}"
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "all().filter(equal(type(),array)).all().match.all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "body",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "cells.all().filter(equal(cell_type,code)).source",
+  "want": [
+   "[\"print(1)\\n\"]"
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "cells.all().filter(equal(cell_type,markdown)).source",
+  "want": [
+   "[\"# Title\\n\", \"Some text.\\n\"]",
+   "[\"More.\\n\"]"
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "cells.all().filter(equal(cell_type,raw)).source",
+  "want": [
+   "[\"raw\\n\"]"
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "chapters.all().goal",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "chapters.all().title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives.all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives?.all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "definitions.search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "description ?? name",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "description?",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.all().description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.all().filter(equal(title,First)).description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.all().filter(equal(title,string(First))).description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.all().mapOf(t,title)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.all().title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.first().title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.index(1).title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "entries.last().title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "info.description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "info.summary",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "info.title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "keys()",
+  "want": [
+   "[\"cells\", \"metadata\", \"nbformat\"]"
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "len()",
+  "want": [
+   "3"
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "messages.all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "messages.filter(role == \"assistant\").content",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "name",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested..n",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.a.b.c",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.a.b.c.parent()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.a.b.c.parent(2).keys().all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.a.b.property(c)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.a.metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.all().key()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.all().metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.all().null()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.all().type()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.keys()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.keys().all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.mapOf(x,n,y,s)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.merge(a,a.b)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.missing",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.n.type()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.orDefault(missing,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.orDefault(s,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.property(missing?)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.property(n,s)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.s.len()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "nested.this()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.[#]",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.[0,2]",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.[1]",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().filter(and(moreThan(.,0),lessThan(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().filter(lessThan(.,3))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().filter(moreThan(.,1))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().filter(not(equal(.,2)))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().filter(or(equal(.,1),equal(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().filterOr(equal(.,1),equal(.,2))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.all().string()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.append()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.count()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.first()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.index(1)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.index(9)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.join(-)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.last()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "numbers.len()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "paths.all().all().property(summary,description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "property(x-afakt-exceptions?).all()",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "property(x-afakt-rules?).all().reason",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "property(x-afakt-rules?).all().rule",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "property(x-afakt-rules?).all().verification.all().shows",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "property(x-afakt-verification?).all().shows",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"categories\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"description\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"displayName\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"keywords\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"markdownDescription\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"name\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($key == \"title\")",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search($this =~ r/ / && $key != 'expr' && $key != 'run')",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) !~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) =~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search((typeOf($this) == \"string\") && (toString($key) =~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search((typeOf($this) == \"string\") && (typeOf($key) == \"int\"))",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type != \"boolean\" || schema.has(\"enum\")) : true) : true).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type == \"boolean\" && schema.has(\"enum\") == false) : false) : false).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"name\")).map(name)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"openAPIV3Schema\")).map(openAPIV3Schema).search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type != \"boolean\" || value.has(\"enum\")) : true).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type == \"boolean\" && value.has(\"enum\") == false) : false).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(has(\"template\") && has(\"type\")).filter(type == \"markdown\").map(template)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "search(true)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "social.all(",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "social.all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "social.all().len()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "social.first().first()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "social.join( )",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "spec.overview",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "spec.property(faqs?).all().answer",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "spec.property(faqs?).all().question",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "spec.property(gettingStarted?)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "spec.property(screenshots?).all().caption",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "spec.summary",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "summary?",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "tags.all().description",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "this.is.not.valid.[[[",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "title",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "title.unknownFunc()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "title?",
+  "want": []
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "type()",
+  "want": [
+   "\"object\""
+  ]
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-consequence",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-constraint.fact",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-ears.property(if?)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-ears.property(when?)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-ears.property(where?)",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-ears.property(while?).all()",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-ears.shall",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-look-again",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-need.needs-to",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-reason",
+  "want": null
+ },
+ {
+  "doc": "notebook.yml",
+  "expr": "x-afakt-scope",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "..description",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "..summary",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "..title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"components\")).map(components).filter(has(\"schemas\")).map(schemas).filter(typeOf($this) == \"map\").map(values()).flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"info\")).map(info).filter(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\") && has(\"summary\")).filter(typeOf(description) == \"string\" && typeOf(summary) == \"string\").filter(toLower(trimSuffix(trim(description), \".\")) == toLower(trimSuffix(trim(summary), \".\"))).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"paths\")).map(paths).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"tags\")).map(tags).filter(typeOf($this) == \"array\").flatten().filter(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"description\")).filter(typeOf(description) == \"string\").filter(has(\"summary\") ? (typeOf(summary) == \"string\" ? toLower(trimSuffix(trim(description), \".\")) != toLower(trimSuffix(trim(summary), \".\")) : true) : true).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].filter(has(\"webhooks\")).map(webhooks).filter(typeOf($this) == \"map\").map(values()).flatten().filter(typeOf($this) == \"map\").map(entries()).flatten().filter(key == \"get\" || key == \"put\" || key == \"post\" || key == \"delete\" || key == \"options\" || key == \"head\" || key == \"patch\" || key == \"trace\").map(value).filter(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[$this].search(has(\"title\")).map(title)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "[cells.filter(cell_type == \"markdown\").map(source).flatten()]",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "all()",
+  "want": [
+   "\"3.1.0\"",
+   "[{\"description\": \"Everything about pets\", \"name\": \"pets\"}, {\"name\": \"store\"}]",
+   "{\"/pets\": {\"get\": {\"description\": \"Lists all the pets.\", \"parameters\": [{\"description\": \"The limit.\", \"in\": \"query\", \"name\": \"limit\", \"schema\": {\"type\": \"integer\"}}], \"summary\": \"List pets\"}, \"post\": {\"description\": \"Add a pet\", \"summary\": \"Add a pet\"}}, \"/pets/{id}\": {\"get\": {\"summary\": \"Get a pet\"}}}",
+   "{\"Old\": {\"description\": \"An old one\"}}",
+   "{\"description\": \"A pet store.\", \"summary\": \"Pets API\", \"title\": \"Pets\"}",
+   "{\"schemas\": {\"Pet\": {\"description\": \"A pet.\", \"properties\": {\"name\": {\"description\": \"The name\", \"type\": \"string\"}, \"tagged\": {\"description\": \"Whether tagged\", \"type\": \"boolean\"}}, \"type\": \"object\"}}}"
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "all().filter(equal(type(),array)).all().match.all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "body",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "cells.all().filter(equal(cell_type,code)).source",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "cells.all().filter(equal(cell_type,markdown)).source",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "cells.all().filter(equal(cell_type,raw)).source",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "chapters.all().goal",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "chapters.all().title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives.all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "chapters.all().topics.all().sections.all().objectives?.all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "definitions.search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "description",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "description ?? name",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "description?",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.all().description",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.all().filter(equal(title,First)).description",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.all().filter(equal(title,string(First))).description",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.all().mapOf(t,title)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.all().title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.first().title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.index(1).title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "entries.last().title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "info.description",
+  "want": [
+   "\"A pet store.\""
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "info.summary",
+  "want": [
+   "\"Pets API\""
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "info.title",
+  "want": [
+   "\"Pets\""
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "keys()",
+  "want": [
+   "[\"components\", \"definitions\", \"info\", \"openapi\", \"paths\", \"tags\"]"
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "len()",
+  "want": [
+   "6"
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "messages.all().filter(equal(role,assistant)).content",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "messages.filter(role == \"assistant\").content",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "name",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested..n",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.a.b.c",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.a.b.c.parent()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.a.b.c.parent(2).keys().all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.a.b.property(c)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.a.metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.all().key()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.all().metadata(key)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.all().null()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.all().type()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.keys()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.keys().all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.mapOf(x,n,y,s)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.merge(a,a.b)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.missing",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.n.type()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.orDefault(missing,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.orDefault(s,string(fallback))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.property(missing?)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.property(n,s)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.s.len()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "nested.this()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.[#]",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.[0,2]",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.[1]",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().filter(and(moreThan(.,0),lessThan(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().filter(lessThan(.,3))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().filter(moreThan(.,1))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().filter(not(equal(.,2)))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().filter(or(equal(.,1),equal(.,3)))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().filterOr(equal(.,1),equal(.,2))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.all().string()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.append()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.count()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.first()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.index(1)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.index(9)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.join(-)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.last()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "numbers.len()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "paths.all().all().property(summary,description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "property(x-afakt-exceptions?).all()",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "property(x-afakt-rules?).all().reason",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "property(x-afakt-rules?).all().rule",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "property(x-afakt-rules?).all().verification.all().shows",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "property(x-afakt-verification?).all().shows",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"categories\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"description\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"displayName\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"keywords\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"markdownDescription\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"name\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($key == \"title\")",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search($this =~ r/ / && $key != 'expr' && $key != 'run')",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) !~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search((typeOf($this) == \"map\") && (toString($key) =~ r/^(?i:buttons|actions|labels|menus?|tabs|nav|navigation|links|titles|ctas)$/)).map(entries()).flatten().filter((typeOf(value) == \"string\") && (key !~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/)).map(value)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search((typeOf($this) == \"string\") && (toString($key) =~ r/(?:^|[._-])(?i:button|btn|cta|action|label|menu|tab|title|heading|link)s?$|[a-z0-9](?:Button|Btn|Cta|CTA|Action|Label|Menu|Tab|Title|Heading|Link)s?$/))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search((typeOf($this) == \"string\") && (typeOf($key) == \"int\"))",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type != \"boolean\" || schema.has(\"enum\")) : true) : true).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(has(\"schema\") ? (schema.has(\"type\") ? (schema.type == \"boolean\" && schema.has(\"enum\") == false) : false) : false).filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"in\") && has(\"name\") && has(\"description\")).filter(typeOf(in) == \"string\" && typeOf(name) == \"string\" && typeOf(description) == \"string\").filter(toLower(description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(name).replace(\"_\", \"\", \"-\", \"\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"name\")).map(name)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"openAPIV3Schema\")).map(openAPIV3Schema).search(has(\"description\")).map(description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") == toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type != \"boolean\" || value.has(\"enum\")) : true).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"properties\")).filter(typeOf(properties) == \"map\").map(properties.entries()).flatten().filter(value.has(\"description\")).filter(typeOf(value.description) == \"string\").filter(value.has(\"type\") ? (value.type == \"boolean\" && value.has(\"enum\") == false) : false).filter(toLower(value.description).trimPrefix(\"the \").replace(\" \", \"\", \"_\", \"\", \"-\", \"\", \".\", \"\") != toLower(key).replace(\"_\", \"\", \"-\", \"\")).map(value.description)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"summary\")).map(summary)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(has(\"template\") && has(\"type\")).filter(type == \"markdown\").map(template)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "search(true)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "social.all(",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "social.all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "social.all().len()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "social.first().first()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "social.join( )",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "spec.overview",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "spec.property(faqs?).all().answer",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "spec.property(faqs?).all().question",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "spec.property(gettingStarted?)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "spec.property(screenshots?).all().caption",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "spec.summary",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "summary?",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "tags.all().description",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "this.is.not.valid.[[[",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "title",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "title.unknownFunc()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "title?",
+  "want": []
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "type()",
+  "want": [
+   "\"object\""
+  ]
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-consequence",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-constraint.fact",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-ears.property(if?)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-ears.property(when?)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-ears.property(where?)",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-ears.property(while?).all()",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-ears.shall",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-look-again",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-need.needs-to",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-reason",
+  "want": null
+ },
+ {
+  "doc": "openapi.yml",
+  "expr": "x-afakt-scope",
+  "want": null
+ }
+]

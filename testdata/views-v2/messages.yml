@@ -1,0 +1,4 @@
+messages:
+  - {role: user, content: asked}
+  - {role: assistant, content: answered}
+  - {role: assistant, content: again}

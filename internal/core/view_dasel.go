@@ -8,8 +8,8 @@ import (
 	"regexp"
 
 	"github.com/pelletier/go-toml/v2"
-	v2dasel "github.com/tomwright/dasel/v2"
 	"github.com/tomwright/dasel/v3"
+	v2dasel "github.com/vale-cli/vale/v3/internal/dasel2"
 )
 
 // selectValues returns whatever a selector lands on, one item per hit.
