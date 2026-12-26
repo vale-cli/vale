@@ -219,6 +219,49 @@ func TestWidenRemovalKeepsWordsApart(t *testing.T) {
 	}
 }
 
+// TestApplyRemoveOpensSentence pins that the word after a removed opener
+// takes its capital, and that a fix to that word is still made.
+func TestApplyRemoveOpensSentence(t *testing.T) {
+	root := t.TempDir()
+	writeApplyFixture(t, root)
+
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("styles/T/Drop.yml", "extends: existence\nmessage: \"Drop '%s'.\"\nlevel: warning\nignorecase: true\n"+
+		"action:\n  name: remove\ntokens:\n  - actually\n  - please\n")
+	write("styles/T/Plain.yml", "extends: substitution\nmessage: \"Use '%s', not '%s'.\"\nlevel: warning\nignorecase: true\n"+
+		"capitalize: true\naction:\n  name: replace\nswap:\n  utilize: use\n")
+
+	for _, tc := range []struct{ in, want string }{
+		{"Please open it. Please close it.\n", "Open it. Close it.\n"},
+		{"Actually, it works.\n", "It works.\n"},
+		{"- Please run it.\n", "- Run it.\n"},
+		{"1. Please run it.\n", "1. Run it.\n"},
+		{"Please utilize it.\n", "Use it.\n"},
+		{"To stop, please wait.\n", "To stop, wait.\n"},
+		{"Please iOS users wait.\n", "iOS users wait.\n"},
+		{"Please élargir it.\n", "Élargir it.\n"},
+	} {
+		write("doc.md", tc.in)
+		doc := filepath.Join(root, "doc.md")
+		flags := &core.CLIFlags{
+			Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+		if err := applyFixes([]string{doc}, flags); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 // TestApplyMarkupFixes is the acceptance test for a fix to the page as
 // written, from a rule scoped to `raw`. What such a rule suggests is used
 // as it is: space is kept, a removal takes none with it, a match may run

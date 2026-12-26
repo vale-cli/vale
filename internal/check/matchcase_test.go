@@ -16,6 +16,9 @@ func TestMatchCase(t *testing.T) {
 		{"capitalized keeps one capital", "A-OK", "A ok", "A-ok"},
 		{"already correct", "there", "their", "there"},
 		{"sentence start", "there", "Their", "There"},
+		{"opening words dropped", "to", "In order to", "To"},
+		{"opening word dropped", "error", "Fatal error", "Error"},
+		{"opening words dropped in lower case", "to", "in order to", "to"},
 		{"shouted word", "there", "THEIR", "THERE"},
 		{"phrase capitalized", "aware of", "Aware about", "Aware of"},
 

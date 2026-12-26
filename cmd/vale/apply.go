@@ -29,6 +29,9 @@ type fixEdit struct {
 	line, col  int
 	// exact is a fix to the page as written, from a rule that reads it so.
 	exact bool
+	// lead is where a removal that opened its sentence ends: past it, up to
+	// `end`, is the letter that takes over the capital.
+	lead int
 	// match is what the alert matched, by which a fix that had to be
 	// taken back is known again.
 	match string
@@ -262,8 +265,13 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 			skip(a, "match is not at its reported position")
 			continue
 		}
-		if got.suggestions[0] == "" && !a.Action.Exact {
-			begin, end = widenRemoval(raw, begin, end)
+		text, lead := got.suggestions[0], 0
+		if text == "" && !a.Action.Exact {
+			if to, first := openSentence(raw, begin, end); first != "" {
+				lead, end, text = to, to+len(first), strings.ToUpper(first)
+			} else {
+				begin, end = widenRemoval(raw, begin, end)
+			}
 		}
 		if a.Action.Exact && a.Action.Name == "remove" && len(a.Action.Params) == 1 && a.Action.Params[0] == "line" {
 			// `remove` of `line`: the lines the match is on, whole.
@@ -275,14 +283,13 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 			}
 		}
 
-		text := got.suggestions[0]
 		if a.Action.Exact {
 			begin, end, text = insertion(raw, begin, end, text)
 		}
 
 		candidates = append(candidates, fixEdit{
 			begin: begin, end: end, text: text,
-			check: a.Check, line: a.Line, col: a.Span[0], exact: a.Action.Exact, match: a.Match})
+			lead: lead, check: a.Check, line: a.Line, col: a.Span[0], exact: a.Action.Exact, match: a.Match})
 	}
 
 	kept := resolveEdits(candidates, &report)
@@ -457,6 +464,21 @@ func resolveEdits(candidates []fixEdit, report *fixedFile) []fixEdit {
 		deduped = append(deduped, c)
 	}
 
+	// A removal that opened its sentence reaches the next word only to
+	// capitalize it. A fix to that word is not in conflict: it is left for
+	// the next pass, which reads the word as it then is.
+	candidates, deduped = deduped, deduped[:0]
+	for _, c := range candidates {
+		if n := len(deduped); n > 0 {
+			prev := deduped[n-1]
+			if prev.lead > 0 && c.begin >= prev.lead && c.begin < prev.end {
+				report.deferred++
+				continue
+			}
+		}
+		deduped = append(deduped, c)
+	}
+
 	var kept []fixEdit
 	for i := 0; i < len(deduped); {
 		j, maxEnd := i+1, deduped[i].end
@@ -548,6 +570,42 @@ func widenRemoval(raw []byte, begin, end int) (int, int) {
 		}
 	}
 	return begin, end
+}
+
+// openSentence reports where the word after a removed match starts, and its
+// first letter, when the match opened a sentence with a capital that word now
+// needs. A comma that set the match off goes with it. There is no letter to
+// give when the word is not a plain lowercase one, as `iOS` is not.
+func openSentence(raw []byte, begin, end int) (int, string) {
+	r, _ := utf8.DecodeRune(raw[begin:end])
+	if !unicode.IsUpper(r) {
+		return 0, ""
+	}
+
+	before := bytes.TrimRight(raw[:begin], removalMarks+" ")
+	last, _ := utf8.DecodeLastRune(before)
+	if len(before) > 0 && !strings.ContainsRune("\n.?!:>#-+|()[]“‘", last) {
+		return 0, ""
+	}
+
+	rest := bytes.TrimPrefix(raw[end:], []byte(","))
+	word := bytes.TrimLeft(rest, " ")
+	if len(word) == len(rest) {
+		return 0, ""
+	}
+	first, size := utf8.DecodeRune(word)
+	if !unicode.IsLower(first) {
+		return 0, ""
+	}
+	for _, c := range string(word[size:]) {
+		if unicode.IsUpper(c) {
+			return 0, ""
+		}
+		if !unicode.IsLetter(c) {
+			break
+		}
+	}
+	return len(raw) - len(word), string(first)
 }
 
 // removalMarks open or close text alike, so what is past them decides.

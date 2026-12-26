@@ -128,6 +128,12 @@ func matchWordwise(replacement, observed string) (string, bool) {
 	}
 	b.WriteString(seps[len(rw)])
 
+	// Every word is one the rule kept from the end, so the capital was on a
+	// word it dropped: `In order to` becoming `to` gives `To`.
+	if tail == len(rw) && len(ow) > tail && caseOf(ow[0]) == caseTitle {
+		return capitalize(b.String()), true
+	}
+
 	return b.String(), true
 }
 

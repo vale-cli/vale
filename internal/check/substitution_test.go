@@ -565,3 +565,14 @@ func TestLargeVocabularyTerms(t *testing.T) {
 		t.Fatalf("alerts = %+v; want one, on 'ceph'", alerts)
 	}
 }
+
+func TestOpensCapital(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Utilize": true, "utilize": false, "Élan": true,
+		"DMZ": false, "24/7": false, "1/2": false, "'till": false, "": false,
+	} {
+		if got := opensCapital(text); got != want {
+			t.Errorf("opensCapital(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

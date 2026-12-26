@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/nlp"
@@ -304,7 +305,7 @@ func (s Substitution) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core
 			filled := action.Name == "replace" && len(action.Params) == 0
 			if filled {
 				action.Params = getOptions(expected)
-				if s.Capitalize && observed == core.CapFirst(observed) {
+				if s.Capitalize && opensCapital(observed) {
 					cased := []string{}
 					for _, param := range action.Params {
 						cased = append(cased, core.CapFirst(param))
@@ -608,11 +609,19 @@ func convertCaptureGroups(msg string) (string, error) {
 	return captureOpen.Replace(msg, "(?:", -1, -1)
 }
 
+// opensCapital reports whether text starts with a capital its replacement
+// should carry. A digit or a mark has no case, and `DMZ` is spelled that way
+// wherever it is.
+func opensCapital(text string) bool {
+	r, _ := utf8.DecodeRuneInString(text)
+	return unicode.IsUpper(r) && caseOf(text) != caseUpper
+}
+
 func subMsg(s Substitution, index int, observed string) (string, error) {
 	// Based on the current capture group (`idx`), we can determine
 	// the associated replacement string by using the `repl` slice:
 	expected := s.repl[index]
-	if s.Capitalize && observed == core.CapFirst(observed) {
+	if s.Capitalize && opensCapital(observed) {
 		expected = core.CapFirst(expected)
 	}
 
