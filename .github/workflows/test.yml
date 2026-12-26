@@ -66,7 +66,7 @@ jobs:
           path: grammars/dist
           key: grammars-${{ runner.os }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('grammars/*.sh', 'grammars/shim.c', 'grammars/tools/*') }}
 
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         if: steps.grammars.outputs.cache-hit != 'true'
         with:
           version: ${{ env.ZIG_VERSION }}
@@ -145,7 +145,7 @@ jobs:
           path: grammars/dist
           key: grammars-${{ runner.os }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('grammars/*.sh', 'grammars/shim.c', 'grammars/tools/*') }}
 
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         if: steps.grammars.outputs.cache-hit != 'true'
         with:
           version: ${{ env.ZIG_VERSION }}
@@ -227,7 +227,7 @@ jobs:
           path: grammars/dist
           key: grammars-${{ runner.os }}-javascript-zig${{ env.ZIG_VERSION }}-${{ hashFiles('grammars/*.sh', 'grammars/shim.c', 'grammars/tools/*') }}
 
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         if: steps.grammars.outputs.cache-hit != 'true'
         with:
           version: ${{ env.ZIG_VERSION }}

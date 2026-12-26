@@ -2,9 +2,15 @@ name: Build + Lint
 
 on: push
 
+permissions:
+  contents: read
+
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
+    # Creates the draft release and writes its notes.
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -20,6 +26,7 @@ jobs:
           cache: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       - name: Setup release environment
+        if: startsWith(github.ref, 'refs/tags/')
         run: |-
           echo 'GITHUB_TOKEN=${{secrets.GITHUB_TOKEN}}' > .release-env
           echo 'CHOCOLATEY_API_KEY=${{secrets.CHOCOLATEY_API_KEY}}' >> .release-env
@@ -35,7 +42,7 @@ jobs:
           gh release view "models-$v" --repo jdkato/prose >/dev/null ||
             { echo "::error::jdkato/prose has no models-$v release"; exit 1; }
 
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           version: 0.16.0
@@ -83,9 +90,13 @@ jobs:
   lint:
     name: runner / vale
     runs-on: ubuntu-latest
+    # The alerts are reported as a check.
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v5
-      - uses: vale-cli/vale-action@v2.1.1
+      - uses: vale-cli/vale-action@d89dee975228ae261d22c15adcd03578634d429c # v2.1.1
         with:
           files: README.md
           debug: true

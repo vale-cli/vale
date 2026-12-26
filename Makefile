@@ -1,5 +1,7 @@
 PACKAGE_NAME          := github.com/vale-cli/vale/v3
 GOLANG_CROSS_VERSION  ?= v0.2.0
+# The image that tag named when it was pinned.
+GOLANG_CROSS_DIGEST   ?= sha256:bdb6df08f66031d791e6a141f011d95763def7964a9d65f86e26c385c3d11ef0
 
 SYSROOT_DIR     ?= sysroots
 SYSROOT_ARCHIVE ?= sysroots.tar.bz2
@@ -124,7 +126,7 @@ choco-cross:
 		-v `pwd`:/go/src/$(PACKAGE_NAME) \
 		-v `pwd`/sysroot:/sysroot \
 		-w /go/src/$(PACKAGE_NAME) \
-		jdkato/choco-cross:${GOLANG_CROSS_VERSION} \
+		jdkato/choco-cross:${GOLANG_CROSS_VERSION}@${GOLANG_CROSS_DIGEST} \
 		release --clean
 
 # Compile every tree-sitter grammar to a WebAssembly module (needs zig and
