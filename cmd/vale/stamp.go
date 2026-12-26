@@ -60,6 +60,12 @@ func stampMatches(stylesPath, stamp string) bool {
 			return false
 		}
 	}
+	// So is a file it wrote, a package's settings among them.
+	for name := range readManifest(stylesPath) {
+		if !system.FileExists(filepath.Join(stylesPath, filepath.FromSlash(name))) {
+			return false
+		}
+	}
 	return true
 }
 
@@ -120,7 +126,8 @@ func prune(stylesPath string, before, now map[string]bool) {
 			continue
 		}
 		path := filepath.Join(stylesPath, filepath.FromSlash(name))
-		if outsideGit(filepath.Dir(path)) != nil || system.IsGitDir(filepath.Base(path)) || os.Remove(path) != nil {
+		if !within(stylesPath, filepath.Dir(path)) || outsideGit(filepath.Dir(path)) != nil ||
+			system.IsGitDir(filepath.Base(path)) || os.Remove(path) != nil {
 			continue
 		}
 		for dir := filepath.Dir(path); dir != stylesPath && len(dir) > len(stylesPath); dir = filepath.Dir(dir) {

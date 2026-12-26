@@ -8,7 +8,7 @@ import (
 // SyncFile, under a StylesPath, records the last `vale sync` there: a
 // digest of what it installed from, then each style it installed, one per
 // line. It's in PipeDir, which projects already ignore, but in a directory
-// of its own, since every file directly in PipeDir is read as configuration.
+// of its own, since an `.ini` file directly in PipeDir is read as configuration.
 const SyncFile = ".vale-config/sync/stamp"
 
 // NoSkip reports whether a rule that can't run, or a setting that names

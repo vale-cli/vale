@@ -60,6 +60,17 @@ func outsideGit(path string) error {
 	}
 }
 
+// within reports whether path, with its links followed, is under root.
+func within(root, path string) bool {
+	root, rerr := realPath(root)
+	path, perr := realPath(path)
+	if rerr != nil || perr != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 // holds reports whether path is dir, or is somewhere under it.
 func holds(dir, path string) bool {
 	dir, derr := realPath(dir)

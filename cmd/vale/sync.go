@@ -310,7 +310,7 @@ func installPkg(dir, name, styles string) error {
 				loc2 := filepath.Join(styles, dir)
 				// Merged file by file: two packages may add to one
 				// vocabulary.
-				if err := mergeTree(loc1, loc2, "", nil); err != nil {
+				if err := mergeTree(loc1, loc2, "", "", nil); err != nil {
 					return err
 				}
 			}
@@ -446,8 +446,9 @@ func copyAsset(src, dst string) error {
 // mergeTree copies every file under src to the same place under dst, over
 // what is there and beside what else is. rel is where dst is under the
 // StylesPath, and each file written is noted in written by that path. A
-// `.git` in src, such as a package's own, is left out.
-func mergeTree(src, dst, rel string, written map[string]bool) error {
+// `.git` in src, such as a package's own, is left out, and so is a file
+// that a link would put outside root.
+func mergeTree(src, dst, rel, root string, written map[string]bool) error {
 	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -465,6 +466,9 @@ func mergeTree(src, dst, rel string, written map[string]bool) error {
 		}
 		if err = outsideGit(to); err != nil {
 			return fmt.Errorf("'%s': %w", to, err)
+		}
+		if root != "" && !within(root, to) {
+			return fmt.Errorf("'%s' is a link out of the StylesPath", to)
 		}
 		if d.IsDir() {
 			return os.MkdirAll(to, os.ModePerm)
@@ -501,14 +505,14 @@ func applyStage(stage, styles, project string, written map[string]bool) error {
 		src, dst := filepath.Join(stage, name), filepath.Join(styles, name)
 		switch {
 		case name == core.PipeDir:
-			err = mergeTree(src, dst, name, nil)
+			err = mergeTree(src, dst, name, styles, written)
 		case name == "config" || !e.IsDir():
-			err = mergeTree(src, dst, name, written)
+			err = mergeTree(src, dst, name, styles, written)
 		case holds(dst, project):
 			err = fmt.Errorf("the style '%s' would replace '%s', which holds the project", name, dst)
 		default:
 			if err = os.RemoveAll(dst); err == nil {
-				err = mergeTree(src, dst, name, written)
+				err = mergeTree(src, dst, name, styles, written)
 			}
 		}
 		if err != nil {

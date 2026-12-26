@@ -154,3 +154,69 @@ func TestInstallLeavesGitAlone(t *testing.T) {
 		unchanged()
 	}
 }
+
+// A link under the StylesPath doesn't take a sync's writes, or what it
+// removes, out of it.
+func TestSyncStaysInTheStylesPath(t *testing.T) {
+	const rule = "extends: existence\nmessage: m\ntokens: [x]\n"
+
+	t.Run("a file written", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "proj")
+		outside := filepath.Join(filepath.Dir(root), "outside")
+		write(t, filepath.Join(outside, "mine.txt"), "mine\n")
+		link(t, "../../../outside", filepath.Join(root, "styles", "config", "vocabularies"))
+		write(t, filepath.Join(root, "House", "styles", "config", "vocabularies", "X", "accept.txt"), "x\n")
+		if err := syncIn(root, "styles", "House"); err == nil {
+			t.Error("the sync was not refused")
+		}
+		if _, err := os.Stat(filepath.Join(outside, "X")); err == nil {
+			t.Error("the sync wrote outside the StylesPath")
+		}
+	})
+
+	t.Run("a file removed", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "proj")
+		outside := filepath.Join(filepath.Dir(root), "outside")
+		write(t, filepath.Join(outside, "mine.txt"), "mine\n")
+		link(t, "../../outside", filepath.Join(root, "styles", "out"))
+		write(t, filepath.Join(root, "styles", filepath.FromSlash(manifestFile)), "out/mine.txt\n")
+		write(t, filepath.Join(root, "House", "Rule.yml"), rule)
+		if err := syncIn(root, "styles", "House"); err != nil {
+			t.Fatal(err)
+		}
+		read(t, filepath.Join(outside, "mine.txt"))
+	})
+
+	t.Run("a StylesPath that is a link", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "proj")
+		write(t, filepath.Join(root, "real", "keep.txt"), "x\n")
+		link(t, "real", filepath.Join(root, "styles"))
+		write(t, filepath.Join(root, "House", "Rule.yml"), rule)
+		if err := syncIn(root, "styles", "House"); err != nil {
+			t.Fatal(err)
+		}
+		read(t, filepath.Join(root, "real", "House", "Rule.yml"))
+	})
+}
+
+// `--if-needed` syncs again when a file the last sync wrote is gone.
+func TestIfNeededMissesNoFile(t *testing.T) {
+	root := t.TempDir()
+	pkg := stylePkg(t, root, "A", "m", "Strict")
+	if err := syncPackages(t, root, pkg); err != nil {
+		t.Fatal(err)
+	}
+	flags := func() *core.CLIFlags {
+		return &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), IgnoreGlobal: true, PlainProgress: true, IfNeeded: true}
+	}
+	for _, name := range []string{".vale-config/0-A.ini", "Strict/Rule.yml"} {
+		gone := filepath.Join(root, "styles", filepath.FromSlash(name))
+		if err := os.Remove(gone); err != nil {
+			t.Fatal(err)
+		}
+		if err := sync(nil, flags()); err != nil {
+			t.Fatal(err)
+		}
+		read(t, gone)
+	}
+}

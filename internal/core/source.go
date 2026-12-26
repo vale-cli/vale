@@ -95,7 +95,8 @@ func fragmentsUnder(fsys system.FS, stylesPaths []string) []string {
 	return frags
 }
 
-// fragmentsIn lists the files directly in a StylesPath's PipeDir.
+// fragmentsIn lists the `.ini` files directly in a StylesPath's PipeDir.
+// Another file there, such as one a file manager leaves, isn't configuration.
 func fragmentsIn(fsys system.FS, stylesPath string) []string {
 	pipeline := filepath.Join(stylesPath, PipeDir)
 	if stylesPath == "" || !fsys.IsDir(pipeline) {
@@ -107,7 +108,7 @@ func fragmentsIn(fsys system.FS, stylesPath string) []string {
 	}
 	var frags []string
 	for _, f := range found {
-		if !fsys.IsDir(f) {
+		if !fsys.IsDir(f) && strings.EqualFold(filepath.Ext(f), ".ini") {
 			frags = append(frags, f)
 		}
 	}

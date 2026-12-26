@@ -266,6 +266,9 @@ func TestFragmentsOfEveryStylesPath(t *testing.T) {
 		filepath.Join(userStyles, PipeDir, "0-U.ini"):     "Lang = de\nWordTemplate = USER%s\n",
 		filepath.Join(proj, "styles", PipeDir, "0-P.ini"): "WordTemplate = PROJ%s\n",
 		filepath.Join(proj, ".vale.ini"):                  "StylesPath = styles\n",
+		// Not configuration, and not read as it.
+		filepath.Join(proj, "styles", PipeDir, ".DS_Store"): "\x00\x01Bud1",
+		filepath.Join(proj, "styles", PipeDir, "README.md"): "notes\n",
 	}
 	for path, body := range files {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
