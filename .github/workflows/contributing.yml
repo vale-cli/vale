@@ -16,7 +16,7 @@ jobs:
     if: ${{ !contains(fromJSON('["OWNER", "MEMBER"]'), github.event.pull_request.author_association) }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         with:
           script: |
             const guide = 'https://github.com/vale-cli/vale/blob/v3/.github/CONTRIBUTING.md#ai-assisted-contributions';
