@@ -17,11 +17,16 @@ var defaultConfig = sync.OnceValues(func() (*dictConfig, error) {
 	return newDictConfig(bytes.NewReader(defaultAff))
 })
 
+// defaultIndex is built only for a DictFlags.
+var defaultIndex = sync.OnceValue(func() *dictIndex {
+	return newDictIndex(defaultDic)
+})
+
 // affixFiles holds each `.aff` file ExpandWith has read, by path, and
-// dictFiles the text of each `.dic` beside one that a DictFlags needed.
+// dictFiles the index of each `.dic` beside one that a DictFlags needed.
 var (
 	affixFiles sync.Map // path -> *dictConfig
-	dictFiles  sync.Map // path -> []byte
+	dictFiles  sync.Map // path -> *dictIndex
 )
 
 // DictFlags, given as a word's flags, stands for the endings the dictionary
@@ -60,11 +65,11 @@ func ExpandForms(word, flags string) ([]Form, error) {
 	if err != nil {
 		return nil, err
 	}
-	return expandWith(aff, "the default dictionary", word, flags, func() ([]byte, error) {
+	return expandWith(aff, "the default dictionary", word, flags, func() (*dictIndex, error) {
 		if len(defaultDic) == 0 {
 			return nil, ErrNoDictionary
 		}
-		return defaultDic, nil
+		return defaultIndex(), nil
 	})
 }
 
@@ -87,16 +92,16 @@ func ExpandFormsWith(fsys system.FS, path, word, flags string) ([]Form, error) {
 		cached, _ = affixFiles.LoadOrStore(path, aff)
 	}
 	aff := cached.(*dictConfig) //nolint:errcheck // only *dictConfig is stored
-	return expandWith(aff, filepath.Base(path), word, flags, func() ([]byte, error) {
+	return expandWith(aff, filepath.Base(path), word, flags, func() (*dictIndex, error) {
 		return readDictBeside(fsys, path)
 	})
 }
 
-// readDictBeside returns the text of the `.dic` file beside the `.aff` file
+// readDictBeside returns the index of the `.dic` file beside the `.aff` file
 // at path.
-func readDictBeside(fsys system.FS, path string) ([]byte, error) {
+func readDictBeside(fsys system.FS, path string) (*dictIndex, error) {
 	if cached, ok := dictFiles.Load(path); ok {
-		return cached.([]byte), nil //nolint:errcheck // only []byte is stored
+		return cached.(*dictIndex), nil //nolint:errcheck // only *dictIndex is stored
 	}
 	dicPath := strings.TrimSuffix(path, filepath.Ext(path)) + ".dic"
 	dic, err := fsys.ReadFile(dicPath)
@@ -111,14 +116,15 @@ func readDictBeside(fsys system.FS, path string) ([]byte, error) {
 	if _, dic, err = decodeDictionary(aff, dic); err != nil {
 		return nil, err
 	}
-	dictFiles.Store(path, dic)
-	return dic, nil
+	index := newDictIndex(dic)
+	dictFiles.Store(path, index)
+	return index, nil
 }
 
 // dictSuffixes returns the suffix flags dic gives word. A dictionary may hold
 // a word only as a prefix on another, as `view/A` holds "review", and then the
 // suffixes are the ones that word takes along with the prefix.
-func (a *dictConfig) dictSuffixes(dic []byte, word string) ([]string, error) {
+func (a *dictConfig) dictSuffixes(dic *dictIndex, word string) ([]string, error) {
 	keys, found := a.entryFlags(dic, word)
 	flags := a.suffixes(keys, false)
 	if !found {
@@ -160,32 +166,30 @@ func (a *dictConfig) suffixes(flags []string, cross bool) []string {
 
 // entryFlags returns the flags of word over all its entries in dic, and
 // whether it has one.
-func (a *dictConfig) entryFlags(dic []byte, word string) ([]string, bool) {
+func (a *dictConfig) entryFlags(dic *dictIndex, word string) ([]string, bool) {
 	var flags []string
 	found := false
 	start := []byte(strings.ReplaceAll(word, "/", `\/`))
-	for len(dic) > 0 {
-		var line []byte
-		line, dic, _ = bytes.Cut(dic, []byte("\n"))
+	dic.lines(word, func(line []byte) {
 		if !bytes.HasPrefix(line, start) {
-			continue
+			return
 		}
 		text, _, _ := strings.Cut(string(line), "\t")
 		fields := strings.Fields(text)
 		if len(fields) == 0 || (len(fields) > 1 && !isMorphField(fields[1])) {
-			continue
+			return
 		}
 		entry, keys, _ := splitEntry(fields[0])
 		if entry != word {
-			continue
+			return
 		}
 		parsed := a.parseFlags(keys)
 		if hasFlag(parsed, a.ForbiddenFlag) {
-			continue
+			return
 		}
 		found = true
 		flags = union(flags, parsed)
-	}
+	})
 	return flags, found
 }
 
@@ -201,8 +205,8 @@ func ExpandEntry(aff, dic, entry string) ([]string, error) {
 	if i := strings.LastIndex(entry, "/"); i >= 0 {
 		word, flags = entry[:i], entry[i+1:]
 	}
-	return words(expandWith(cfg, "the affix file", word, flags, func() ([]byte, error) {
-		return []byte(dic), nil
+	return words(expandWith(cfg, "the affix file", word, flags, func() (*dictIndex, error) {
+		return newDictIndex([]byte(dic)), nil
 	}))
 }
 
@@ -222,9 +226,9 @@ func words(forms []Form, err error) ([]string, error) {
 	return out, nil
 }
 
-// expandWith returns the forms of word. dict returns the text of aff's
+// expandWith returns the forms of word. dict returns the index of aff's
 // dictionary, and is called only for DictFlags.
-func expandWith(aff *dictConfig, name, word, flags string, dict func() ([]byte, error)) ([]Form, error) {
+func expandWith(aff *dictConfig, name, word, flags string, dict func() (*dictIndex, error)) ([]Form, error) {
 	if flags == "" {
 		return []Form{{Word: word}}, nil
 	} else if word == "" {

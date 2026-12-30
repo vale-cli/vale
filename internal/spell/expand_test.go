@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/vale-cli/vale/v3/internal/system"
@@ -165,6 +167,39 @@ func TestExpandDictFlagsWith(t *testing.T) {
 		sort.Strings(got)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("ExpandWith(%q, *) = %q, want %q", word, got, want)
+		}
+	}
+}
+
+// The index finds every entry the dictionary lists, with the flags a plain
+// read of its lines gives.
+func TestDictIndex(t *testing.T) {
+	if len(defaultDic) == 0 {
+		t.Skip("no default dictionary in this build")
+	}
+	aff, err := defaultConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{}
+	for _, line := range strings.Split(string(defaultDic), "\n")[1:] {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			word, keys, _ := splitEntry(fields[0])
+			want[word] = union(want[word], aff.parseFlags(keys))
+		}
+	}
+	for word, flags := range want {
+		got, ok := aff.entryFlags(defaultIndex(), word)
+		if !ok || !slices.Equal(got, flags) {
+			t.Fatalf("entryFlags(%q) = %q, %v, want %q", word, got, ok, flags)
+		}
+	}
+}
+
+func BenchmarkExpandDictFlags(b *testing.B) {
+	for b.Loop() {
+		if _, err := Expand("review", DictFlags); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
