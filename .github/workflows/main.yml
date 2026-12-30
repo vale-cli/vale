@@ -13,12 +13,12 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           # Off a tag this job builds nothing, and it finishes first: the
@@ -95,8 +95,8 @@ jobs:
       contents: read
       checks: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: vale-cli/vale-action@d89dee975228ae261d22c15adcd03578634d429c # v2.1.1
+      - uses: actions/checkout@v7
+      - uses: vale-cli/vale-action@c8d0903ea2284a85b26b152d5527817dab41f796 # v3.0.1
         with:
           files: README.md
           debug: true

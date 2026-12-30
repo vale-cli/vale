@@ -29,11 +29,11 @@ jobs:
     env:
       CGO_ENABLED: "0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # tags, for the version ldflag in `make build`
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           # Jobs with the same files here share a cache, and the first to
@@ -42,7 +42,7 @@ jobs:
             go.sum
             grammars/tools/go.sum
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -60,7 +60,7 @@ jobs:
           echo "$PWD/dita-ot-3.6/bin" >> "$GITHUB_PATH"
 
       # The built modules, which change only with what builds them.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: grammars
         with:
           path: grammars/dist
@@ -82,7 +82,7 @@ jobs:
         shell: bash
 
       # Saved here, so a failing test doesn't lose them.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.grammars.outputs.cache-hit != 'true'
         with:
           path: grammars/dist
@@ -113,15 +113,15 @@ jobs:
     env:
       CGO_ENABLED: "0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -139,7 +139,7 @@ jobs:
           echo "$GITHUB_WORKSPACE\\dita-ot-3.6\\bin" >> "$GITHUB_PATH"
 
       # The built modules, which change only with what builds them.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: grammars
         with:
           path: grammars/dist
@@ -161,7 +161,7 @@ jobs:
         shell: bash
 
       # Saved here, so a failing test doesn't lose them.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.grammars.outputs.cache-hit != 'true'
         with:
           path: grammars/dist
@@ -182,13 +182,13 @@ jobs:
     name: Test (npm)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "18"
 
@@ -205,23 +205,23 @@ jobs:
     name: Test (wasm)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: |
             go.sum
             cmd/valew/mod.sh
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       # The built modules, which change only with what builds them.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: grammars
         with:
           path: grammars/dist
@@ -243,7 +243,7 @@ jobs:
         run: grammars/build.sh javascript
 
       # Saved here, so a failing test doesn't lose them.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.grammars.outputs.cache-hit != 'true'
         with:
           path: grammars/dist
