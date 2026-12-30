@@ -75,11 +75,62 @@ func TestVocabYAMLErrors(t *testing.T) {
 		"accept:\n  - a: [x]\n":                                 "should map to its options",
 		"affix: nope\naccept:\n  - a/S\n":                       "'nope.aff' not found",
 		"accept: [a\n":                                          "did not find expected",
+		"accept: Foo\n":                                         "'accept' is a list",
+		"- Foo\n":                                               "under 'accept' and 'reject'",
+		"accept: [a]\naccept: [b]\n":                            "'accept' is already set above",
+		"affix: [a]\n":                                          "'affix' is the name of an affix file",
+		"accept:\n  - a: {regex: maybe}\n":                      "'regex' is true or false, not 'maybe'",
+		"affix: en_US-web\naccept:\n  - w/ sauce\n":             "no affix flags after it",
 	}
 	for src, want := range cases {
 		_, err := readVocab(t, src)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("readVocabYAML(%q) = %v, want an error containing %q", src, err, want)
+		} else if strings.Contains(err.Error(), "unmarshal") {
+			t.Errorf("readVocabYAML(%q) = %v, which names Go's types", src, err)
+		}
+	}
+}
+
+// Flags go on any word of a phrase, and the words around it stay.
+func TestVocabYAMLFlagsInAPhrase(t *testing.T) {
+	vocab, err := readVocab(t, `
+affix: en_US-web
+accept:
+  - failover/S group
+  - data plane/S
+  - read\/write lock/S
+  - node/S and\/or edge
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"failover group", "failovers group",
+		"data plane", "data planes",
+		"read/write lock", "read/write locks",
+		"node and/or edge", "nodes and/or edge",
+	}
+	if !reflect.DeepEqual(vocab.Accepted, want) {
+		t.Errorf("Accepted = %q, want %q", vocab.Accepted, want)
+	}
+}
+
+// YAML's own words are terms like any other, and an empty item is none.
+func TestVocabYAMLReadsTermsAsWritten(t *testing.T) {
+	vocab, err := readVocab(t, "reject: [no, yes, null, 3.50]\naccept:\n  -\n  - &a on\n  - *a\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"no", "yes", "null", "3.50"}; !reflect.DeepEqual(vocab.Rejected, want) {
+		t.Errorf("Rejected = %q, want %q", vocab.Rejected, want)
+	}
+	if want := []string{"on", "on"}; !reflect.DeepEqual(vocab.Accepted, want) {
+		t.Errorf("Accepted = %q, want %q", vocab.Accepted, want)
+	}
+	for _, src := range []string{"", "# Nothing yet.\n", "accept:\nreject:\n"} {
+		if v, verr := readVocab(t, src); verr != nil || len(v.Accepted)+len(v.Rejected) > 0 {
+			t.Errorf("readVocabYAML(%q) = %+v, %v", src, v, verr)
 		}
 	}
 }

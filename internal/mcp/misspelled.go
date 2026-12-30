@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/regex"
 	"github.com/vale-cli/vale/v3/internal/spell"
 )
@@ -46,12 +48,38 @@ var iniLang = regexp.MustCompile(`(?m)^\s*Lang\s*=\s*(\S+)`)
 // anyWord is the lexicon of a package in another language.
 var anyWord = regex.MustCompile(`^.*$`)
 
-// acceptedTerms reads every `config/vocabularies/<name>/accept.txt` among
-// files. An entry is a pattern, as it is to Vale.
+// vocabFile reports whether path is a file of accepted terms.
+func vocabFile(path string) bool {
+	if !strings.Contains(path, "vocabularies/") {
+		return false
+	}
+	name := path[strings.LastIndex(path, "/")+1:]
+	return name == "accept.txt" || name == "vocab.yml" || name == "vocab.yaml"
+}
+
+// affixIn returns a function that finds an affix file among files.
+func affixIn(files map[string]string) func(string) (core.ExpandFunc, error) {
+	return func(name string) (core.ExpandFunc, error) {
+		for path, src := range files {
+			if strings.HasSuffix(path, "/dictionaries/"+name+".aff") {
+				return func(word, flags string) ([]string, error) {
+					return spell.ExpandEntry(src, word+"/"+flags)
+				}, nil
+			}
+		}
+		if name == core.BuiltinAffix {
+			return spell.Expand, nil
+		}
+		return nil, fmt.Errorf("'%s.aff' not found", name)
+	}
+}
+
+// acceptedTerms reads the terms every vocabulary among files accepts, from
+// its accept.txt and its vocab.yml. An entry is a pattern, as it is to Vale.
 func acceptedTerms(files map[string]string) lexicon {
 	var paths []string
 	for path := range files {
-		if strings.HasSuffix(path, "/accept.txt") && strings.Contains(path, "vocabularies/") {
+		if vocabFile(path) {
 			paths = append(paths, path)
 		}
 		// Vale's dictionary is English, so it has no say over another language.
@@ -66,7 +94,12 @@ func acceptedTerms(files map[string]string) lexicon {
 
 	var out lexicon
 	for _, path := range paths {
-		for _, line := range strings.Split(files[path], "\n") {
+		lines := strings.Split(files[path], "\n")
+		if !strings.HasSuffix(path, ".txt") {
+			// One Vale can't read accepts nothing; a run reports why.
+			lines, _ = core.VocabTerms([]byte(files[path]), affixIn(files))
+		}
+		for _, line := range lines {
 			line = strings.TrimSpace(line)
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue

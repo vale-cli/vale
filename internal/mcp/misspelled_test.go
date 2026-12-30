@@ -61,6 +61,35 @@ func TestAuditAcceptsVocabularyTerms(t *testing.T) {
 	}
 }
 
+// A vocab.yml says which words are meant, as an accept.txt does.
+func TestAuditAcceptsVocabYAMLTerms(t *testing.T) {
+	if dictionary() == nil {
+		t.Skip("no default dictionary in this build")
+	}
+	const rule = "extends: existence\nmessage: \"Say nibling or picine.\"\nlevel: error\ntokens:\n  - x\n"
+	const aff = "SET UTF-8\nSFX Z Y 1\nSFX Z 0 ine .\n"
+
+	for name, c := range map[string]struct {
+		vocab string
+		found bool
+	}{
+		"literal":    {"accept: [nibling, picine]\n", false},
+		"pattern":    {"accept:\n  - nibling\n  - 'pic(?:ine|iform)': {regex: true}\n", false},
+		"flags":      {"affix: Acme\naccept:\n  - nibling\n  - pic/Z\n", false},
+		"one term":   {"accept: [nibling]\n", true},
+		"unreadable": {"accept: nibling\n", true},
+	} {
+		files := map[string]string{
+			"styles/Acme/Kin.yml":                       rule,
+			"styles/config/dictionaries/Acme.aff":       aff,
+			"styles/config/vocabularies/Acme/vocab.yml": c.vocab,
+		}
+		if got := auditFindings(t, files); hasFindingCheck(got, "Acme.Kin", checkMisspelledText) != c.found {
+			t.Errorf("%s: a finding was %t, want %t; got %+v", name, !c.found, c.found, got)
+		}
+	}
+}
+
 // Tokens list misspellings on purpose.
 func TestAuditIgnoresMisspelledTokens(t *testing.T) {
 	rule := "extends: existence\nmessage: \"Check the spelling of '%s'.\"\nlevel: error\ntokens:\n  - occasionaly\n  - signifcance\n"

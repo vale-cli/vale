@@ -326,7 +326,7 @@ func (s *Server) style(name string) (map[string]string, error) {
 		parts := strings.Split(path, "/")
 		// The project's vocabularies go with any style: they say which
 		// unknown words are meant.
-		if strings.HasSuffix(path, "/accept.txt") && strings.Contains(path, "/vocabularies/") {
+		if vocabFile(path) || strings.HasSuffix(path, ".aff") {
 			files[path] = src
 			continue
 		}

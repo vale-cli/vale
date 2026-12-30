@@ -1445,6 +1445,74 @@ cases:
       page.md:2:29:Vale.Avoid:Avoid using 'k8s'.
       page.md:2:38:Vale.Avoid:Avoid using 'FROBNAR'.
 
+  - name: vocab-yaml-unknown-key
+    about: a key that isn't one of a vocab.yml's is reported and passed over,
+      and the rest of the file still applies
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Vocab = Proj
+
+        [*]
+        BasedOnStyles = Vale
+      styles/config/vocabularies/Proj/vocab.yml: |
+        accpt:
+          - Zorbblat
+        accept:
+          - Quxelate
+      page.md: |
+        Zorbblat and Quxelate.
+    args: page.md
+    exit: 1
+    want: |
+      W101 styles/config/vocabularies/Proj/vocab.yml:1: 'accpt' isn't a vocabulary key; expected affix, accept, reject; Vale is ignoring it.
+      page.md:1:1:Vale.Spelling:Did you really mean 'Zorbblat'?
+
+  - name: vocab-yaml-unknown-key-no-skip
+    about: with --no-skip, an unknown key stops the run at its line
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Vocab = Proj
+
+        [*]
+        BasedOnStyles = Vale
+      styles/config/vocabularies/Proj/vocab.yml: |
+        accept:
+          - Quxelate
+        rejct:
+          - Zorbblat
+      page.md: |
+        Quxelate.
+    args: --no-skip page.md
+    exit: 2
+    want: |
+      styles/config/vocabularies/Proj/vocab.yml:3:E201:'rejct' isn't a vocabulary key; expected affix, accept, reject
+
+  - name: vocab-yaml-flags-in-a-phrase
+    about: affix flags on a word inside a phrase expand that word
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+        Vocab = Proj
+
+        [*]
+        BasedOnStyles = Vale
+      styles/config/vocabularies/Proj/vocab.yml: |
+        affix: en_US-web
+        accept:
+          - Quxelate/S Zorbblat
+      page.md: |
+        A Quxelate Zorbblat and two Quxelates Zorbblat.
+        A lone Quxelates.
+    args: page.md
+    exit: 1
+    want: |
+      page.md:2:8:Vale.Spelling:Did you really mean 'Quxelates'?
+
   - name: vocab-terms-punctuation
     about: a term that starts or ends with punctuation is found by Terms,
       which `\b` couldn't do beside a space, and not inside a longer word

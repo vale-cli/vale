@@ -28,14 +28,14 @@ type vocabEntry struct {
 
 // vocabOptions change how an entry's term is matched and used.
 type vocabOptions struct {
-	Ignorecase bool `yaml:"ignorecase"`
-	Regex      bool `yaml:"regex"`
-	NoSuggest  bool `yaml:"nosuggest"`
+	Ignorecase, Regex, NoSuggest bool
 }
 
 var vocabKeys = []string{"ignorecase", "regex", "nosuggest"}
 
-func (e *vocabEntry) UnmarshalYAML(node *yaml.Node) error {
+// read fills e from an item of a list.
+func (e *vocabEntry) read(node *yaml.Node) error {
+	node = resolveAlias(node)
 	e.line = node.Line
 	switch {
 	case node.Kind == yaml.ScalarNode:
@@ -45,10 +45,10 @@ func (e *vocabEntry) UnmarshalYAML(node *yaml.Node) error {
 		return &vocabError{line: node.Line, msg: "an entry is a term, or a term mapped to its options"}
 	}
 
-	key, value := node.Content[0], node.Content[1]
+	key, value := node.Content[0], resolveAlias(node.Content[1])
 	e.term = key.Value
 	if value.Kind == yaml.ScalarNode {
-		if value.Tag == "!!null" {
+		if value.Tag == nullTag {
 			return nil
 		}
 		return &vocabError{line: value.Line, msg: fmt.Sprintf(
@@ -59,12 +59,32 @@ func (e *vocabEntry) UnmarshalYAML(node *yaml.Node) error {
 	}
 
 	for i := 0; i+1 < len(value.Content); i += 2 {
-		if k := value.Content[i]; !StringInSlice(k.Value, vocabKeys) {
+		k, v := value.Content[i], resolveAlias(value.Content[i+1])
+		into := map[string]*bool{
+			"ignorecase": &e.opts.Ignorecase,
+			"regex":      &e.opts.Regex,
+			"nosuggest":  &e.opts.NoSuggest,
+		}[k.Value]
+		if into == nil {
 			return &vocabError{line: k.Line, msg: fmt.Sprintf(
 				"'%s' isn't a vocabulary option; expected %s", k.Value, strings.Join(vocabKeys, ", "))}
 		}
+		if err := v.Decode(into); err != nil {
+			return &vocabError{line: v.Line, msg: fmt.Sprintf(
+				"'%s' is true or false, not '%s'", k.Value, v.Value)}
+		}
 	}
-	return value.Decode(&e.opts)
+	return nil
+}
+
+const nullTag = "!!null"
+
+// resolveAlias returns the node an alias stands for, or node itself.
+func resolveAlias(node *yaml.Node) *yaml.Node {
+	if node.Kind == yaml.AliasNode {
+		return node.Alias
+	}
+	return node
 }
 
 type vocabError struct {
@@ -75,9 +95,106 @@ type vocabError struct {
 func (e *vocabError) Error() string { return e.msg }
 
 type vocabFile struct {
-	Affix  string       `yaml:"affix"`
-	Accept []vocabEntry `yaml:"accept"`
-	Reject []vocabEntry `yaml:"reject"`
+	affix          string
+	accept, reject []vocabEntry
+	// unknown holds each key that isn't one a vocabulary has.
+	unknown []*vocabError
+}
+
+// parseVocab reads the text of a YAML vocabulary.
+func parseVocab(src []byte) (*vocabFile, error) {
+	file := &vocabFile{}
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal(src, &doc); err != nil {
+		return nil, &vocabError{line: yamlErrorLine(err), msg: yamlErrorText(err)}
+	} else if len(doc.Content) == 0 {
+		return file, nil
+	}
+
+	root := resolveAlias(doc.Content[0])
+	if root.Kind == yaml.ScalarNode && root.Tag == nullTag {
+		return file, nil
+	} else if root.Kind != yaml.MappingNode {
+		return nil, &vocabError{line: root.Line, msg: "a vocabulary lists its terms under 'accept' and 'reject'"}
+	}
+
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		key, value := root.Content[i], resolveAlias(root.Content[i+1])
+		if seen[key.Value] {
+			return nil, &vocabError{line: key.Line, msg: fmt.Sprintf("'%s' is already set above", key.Value)}
+		}
+		seen[key.Value] = true
+
+		var err error
+		switch key.Value {
+		case "affix":
+			if value.Kind != yaml.ScalarNode {
+				err = &vocabError{line: value.Line, msg: "'affix' is the name of an affix file"}
+			} else if value.Tag != nullTag {
+				file.affix = value.Value
+			}
+		case "accept":
+			file.accept, err = readEntries(key.Value, value)
+		case "reject":
+			file.reject, err = readEntries(key.Value, value)
+		default:
+			file.unknown = append(file.unknown, &vocabError{line: key.Line, msg: fmt.Sprintf(
+				"'%s' isn't a vocabulary key; expected affix, accept, reject", key.Value)})
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return file, nil
+}
+
+// readEntries reads the list under key.
+func readEntries(key string, list *yaml.Node) ([]vocabEntry, error) {
+	if list.Kind == yaml.ScalarNode && list.Tag == nullTag {
+		return nil, nil
+	} else if list.Kind != yaml.SequenceNode {
+		return nil, &vocabError{line: list.Line, msg: fmt.Sprintf(
+			"'%s' is a list, with each term on a line of its own after '- '", key)}
+	}
+
+	entries := make([]vocabEntry, 0, len(list.Content))
+	for _, item := range list.Content {
+		if item.Kind == yaml.ScalarNode && item.Tag == nullTag && item.Value == "" {
+			continue // a bare `-`
+		}
+		var e vocabEntry
+		if err := e.read(item); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+// VocabTerms returns the patterns a YAML vocabulary accepts. affix finds the
+// ExpandFunc for the affix file the vocabulary names.
+func VocabTerms(src []byte, affix func(name string) (ExpandFunc, error)) ([]string, error) {
+	file, err := parseVocab(src)
+	if err != nil {
+		return nil, err
+	}
+	var expand ExpandFunc
+	if file.affix != "" {
+		if expand, err = affix(file.affix); err != nil {
+			return nil, err
+		}
+	}
+	var out []string
+	for _, e := range file.accept {
+		patterns, perr := e.patterns(expand)
+		if perr != nil {
+			return nil, perr
+		}
+		out = append(out, patterns...)
+	}
+	return out, nil
 }
 
 // ExpandFunc returns the forms a word's affix flags name.
@@ -130,28 +247,30 @@ func readVocabYAML(path string, vocab *Vocabulary, cfg *Config) error {
 
 	path = RelToWD(path)
 
-	var file vocabFile
-	if err = yaml.Unmarshal(src, &file); err != nil {
-		var ve *vocabError
-		if errors.As(err, &ve) {
-			return NewE201FromPosition(ve.msg, path, ve.line)
+	file, err := parseVocab(src)
+	if err != nil {
+		return vocabE201(err, path)
+	}
+	for _, key := range file.unknown {
+		if cfg.NoSkip() {
+			return vocabE201(key, path)
 		}
-		return NewE201FromPosition(err.Error(), path, yamlErrorLine(err))
+		Warn(fmt.Sprintf("%s:%d: %s; Vale is ignoring it.", path, key.line, key.msg))
 	}
 
 	// A slash names flags only in a file that sets `affix`.
 	var expand ExpandFunc
-	if file.Affix != "" {
-		expand, err = AffixExpander(cfg, file.Affix)
+	if file.affix != "" {
+		expand, err = AffixExpander(cfg, file.affix)
 		if err != nil {
-			return NewE201FromTarget(err.Error(), file.Affix, path)
+			return NewE201FromTarget(err.Error(), file.affix, path)
 		}
 	}
 
 	for _, list := range []struct {
 		entries []vocabEntry
 		into    *[]string
-	}{{file.Accept, &vocab.Accepted}, {file.Reject, &vocab.Rejected}} {
+	}{{file.accept, &vocab.Accepted}, {file.reject, &vocab.Rejected}} {
 		for _, e := range list.entries {
 			if e.opts.NoSuggest && list.into == &vocab.Rejected {
 				return NewE201FromPosition(fmt.Sprintf(
@@ -188,13 +307,21 @@ func (e *vocabEntry) patterns(expand ExpandFunc) ([]string, error) {
 	} else if expand == nil {
 		out = []string{literalPattern(term)}
 	} else if cut := UnescapedSlash(term); cut >= 0 {
-		// `word/FLAGS`, as in a `.dic` file; `\/` is a literal slash.
-		words, err := expand(strings.ReplaceAll(term[:cut], `\/`, "/"), term[cut+1:])
+		// `word/FLAGS`, as in a `.dic` file, at any place in a phrase; `\/`
+		// is a literal slash.
+		flags, rest, inPhrase := strings.Cut(term[cut+1:], " ")
+		if inPhrase {
+			rest = " " + strings.ReplaceAll(rest, `\/`, "/")
+			if flags == "" {
+				return nil, fmt.Errorf("'%s' has a slash with no affix flags after it; write a literal slash as '\\/'", term)
+			}
+		}
+		words, err := expand(strings.ReplaceAll(term[:cut], `\/`, "/"), flags)
 		if err != nil {
 			return nil, fmt.Errorf("'%s': %w; write a literal slash as '\\/'", term, err)
 		}
 		for _, w := range words {
-			out = append(out, literalPattern(w))
+			out = append(out, literalPattern(w+rest))
 		}
 	} else {
 		out = []string{literalPattern(strings.ReplaceAll(term, `\/`, "/"))}
@@ -206,6 +333,15 @@ func (e *vocabEntry) patterns(expand ExpandFunc) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// vocabE201 is err, from parseVocab, at its line of the file at path.
+func vocabE201(err error, path string) error {
+	var ve *vocabError
+	if errors.As(err, &ve) {
+		return NewE201FromPosition(ve.msg, path, ve.line)
+	}
+	return err
 }
 
 // UnescapedSlash returns the index of the last `/` in s not preceded by a
@@ -264,7 +400,16 @@ func literalPattern(term string) string {
 	return regexp.QuoteMeta(term)
 }
 
-var yamlLine = regexp.MustCompile(`line (\d+):`)
+var (
+	yamlLine   = regexp.MustCompile(`line (\d+):`)
+	yamlPrefix = regexp.MustCompile(`^yaml: (?:line \d+: )?`)
+)
+
+// yamlErrorText returns a yaml.v3 syntax error without its prefix, for a
+// message that already gives the line.
+func yamlErrorText(err error) string {
+	return yamlPrefix.ReplaceAllString(err.Error(), "")
+}
 
 // yamlErrorLine returns the first line a yaml.v3 error names, or 0.
 func yamlErrorLine(err error) int {

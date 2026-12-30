@@ -173,7 +173,7 @@ func correctnessFindings(fs *system.MemFS, ref, extends string, r ruleShape, acc
 		add(checkMisspelledText,
 			fmt.Sprintf("the message has %s that %s one slip from a dictionary word: %s",
 				agree(len(words), "a word", "words"), agree(len(words), "is", "are"), listPhrase(words)),
-			"correct the spelling; quote the term if the message is talking about it, or add it to the package's vocabulary (`config/vocabularies/<name>/accept.txt`) if it is spelled as meant")
+			"correct the spelling; quote the term if the message is talking about it, or add it to the package's vocabulary (`config/vocabularies/<name>`) if it is spelled as meant")
 	}
 
 	return out
