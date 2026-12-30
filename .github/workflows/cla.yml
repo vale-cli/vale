@@ -26,7 +26,8 @@ permissions:
 
 jobs:
   cla:
-    if: github.event_name == 'pull_request_target' || github.event.comment.body == 'recheck' || contains(github.event.comment.body, 'I have read the CLA and I agree to it')
+    # A bot's pull request has nobody to sign.
+    if: (github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot') || github.event.comment.body == 'recheck' || contains(github.event.comment.body, 'I have read the CLA and I agree to it')
     runs-on: ubuntu-latest
     steps:
       - uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
@@ -36,7 +37,7 @@ jobs:
           path-to-document: https://github.com/vale-cli/vale/blob/v3/.github/CLA.md
           path-to-signatures: signatures/cla.json
           branch: cla-signatures
-          allowlist: jdkato,bot*
+          allowlist: jdkato,*[bot]
           create-file-commit-message: 'chore: create the CLA signature file'
           signed-commit-message: 'chore: $contributorName agreed to the CLA in #$pullRequestNo'
           custom-pr-sign-comment: 'I have read the CLA and I agree to it'
