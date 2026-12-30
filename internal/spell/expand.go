@@ -3,8 +3,10 @@ package spell
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -113,8 +115,52 @@ func readDictBeside(fsys system.FS, path string) ([]byte, error) {
 	return dic, nil
 }
 
-// dictSuffixes returns the suffix flags dic gives word, over all its entries.
+// dictSuffixes returns the suffix flags dic gives word. A dictionary may hold
+// a word only as a prefix on another, as `view/A` holds "review", and then the
+// suffixes are the ones that word takes along with the prefix.
 func (a *dictConfig) dictSuffixes(dic []byte, word string) ([]string, error) {
+	keys, found := a.entryFlags(dic, word)
+	flags := a.suffixes(keys, false)
+	if !found {
+		for _, name := range slices.Sorted(maps.Keys(a.AffixMap)) {
+			af := a.AffixMap[name]
+			if af.Type != Prefix || !af.CrossProduct {
+				continue
+			}
+			for _, r := range af.Rules {
+				rest, ok := strings.CutPrefix(word, r.AffixText)
+				root := r.Strip + rest
+				if !ok || rest == "" || root == word || (r.matcher != nil && !r.matcher.MatchString(root)) {
+					continue
+				}
+				if keys, ok = a.entryFlags(dic, root); ok && hasFlag(keys, name) {
+					found = true
+					flags = union(flags, a.suffixes(keys, true))
+				}
+			}
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("'%s' isn't in the dictionary, so '%s' has no flags to take; name them instead", word, DictFlags)
+	}
+	return flags, nil
+}
+
+// suffixes returns the flags that name a suffix, or with cross, one that
+// combines with a prefix.
+func (a *dictConfig) suffixes(flags []string, cross bool) []string {
+	var out []string
+	for _, flag := range flags {
+		if af, ok := a.AffixMap[flag]; ok && af.Type == Suffix && (af.CrossProduct || !cross) {
+			out = union(out, []string{flag})
+		}
+	}
+	return out
+}
+
+// entryFlags returns the flags of word over all its entries in dic, and
+// whether it has one.
+func (a *dictConfig) entryFlags(dic []byte, word string) ([]string, bool) {
 	var flags []string
 	found := false
 	start := []byte(strings.ReplaceAll(word, "/", `\/`))
@@ -138,16 +184,9 @@ func (a *dictConfig) dictSuffixes(dic []byte, word string) ([]string, error) {
 			continue
 		}
 		found = true
-		for _, flag := range parsed {
-			if af, ok := a.AffixMap[flag]; ok && af.Type == Suffix {
-				flags = union(flags, []string{flag})
-			}
-		}
+		flags = union(flags, parsed)
 	}
-	if !found {
-		return nil, fmt.Errorf("'%s' isn't in the dictionary, so '%s' has no flags to take; name them instead", word, DictFlags)
-	}
-	return flags, nil
+	return flags, found
 }
 
 // ExpandEntry returns the words a dictionary entry, `word` or `word/FLAGS`,

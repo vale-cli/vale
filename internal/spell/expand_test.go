@@ -119,6 +119,9 @@ func TestExpandDictFlags(t *testing.T) {
 		"use":   {"use", "use's", "used", "uses", "using"},     // not `reuse`
 		"happy": {"happier", "happiest", "happiness", "happy"}, // not `unhappy`
 		"ran":   {"ran"},
+		// Held only as `view/A` and `stall/I`.
+		"review":  {"review", "review's", "reviewable", "reviewed", "reviewer", "reviewers", "reviewing", "reviews"},
+		"install": {"install", "installed", "installing", "installs"},
 	} {
 		got, err := Expand(word, DictFlags)
 		if err != nil {
