@@ -63,7 +63,7 @@ func affixIn(files map[string]string) func(string) (core.ExpandFunc, error) {
 		for path, src := range files {
 			if strings.HasSuffix(path, "/dictionaries/"+name+".aff") {
 				return func(word, flags string) ([]string, error) {
-					return spell.ExpandEntry(src, word+"/"+flags)
+					return spell.ExpandEntry(src, files[strings.TrimSuffix(path, "aff")+"dic"], word+"/"+flags)
 				}, nil
 			}
 		}

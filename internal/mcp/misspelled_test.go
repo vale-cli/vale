@@ -76,12 +76,14 @@ func TestAuditAcceptsVocabYAMLTerms(t *testing.T) {
 		"literal":    {"accept: [nibling, picine]\n", false},
 		"pattern":    {"accept:\n  - nibling\n  - 'pic(?:ine|iform)': {regex: true}\n", false},
 		"flags":      {"affix: Acme\naccept:\n  - nibling\n  - pic/Z\n", false},
+		"own flags":  {"affix: Acme\naccept:\n  - nibling: nosuggest\n  - pic/*\n", false},
 		"one term":   {"accept: [nibling]\n", true},
 		"unreadable": {"accept: nibling\n", true},
 	} {
 		files := map[string]string{
 			"styles/Acme/Kin.yml":                       rule,
 			"styles/config/dictionaries/Acme.aff":       aff,
+			"styles/config/dictionaries/Acme.dic":       "1\npic/Z\n",
 			"styles/config/vocabularies/Acme/vocab.yml": c.vocab,
 		}
 		if got := auditFindings(t, files); hasFindingCheck(got, "Acme.Kin", checkMisspelledText) != c.found {

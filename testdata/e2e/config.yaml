@@ -1505,8 +1505,9 @@ cases:
         affix: en_US-web
         accept:
           - Quxelate/S Zorbblat
+          - frobnar: [ignorecase, nosuggest]
       page.md: |
-        A Quxelate Zorbblat and two Quxelates Zorbblat.
+        FROBNAR. A Quxelate Zorbblat and two Quxelates Zorbblat.
         A lone Quxelates.
     args: page.md
     exit: 1
@@ -2125,6 +2126,64 @@ cases:
     want: |
       page.md:1:5:T.Zorb:Avoid 'Zorbblate'.
       page.md:1:20:T.Zorb:Avoid 'Zorbblaten'.
+
+  - name: rule-affix-dictionary-flags
+    about: "`word/*` takes the endings the dictionary gives the word, so a
+      rule needn't name its flags. Prefixes make another word: `reuse` isn't
+      a form of `use`, nor `unhappy` of `happy`"
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = T
+      styles/T/Swap.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: error
+        affix: en_US-web
+        swap:
+          use/*: apply/*
+      styles/T/Avoid.yml: |
+        extends: existence
+        message: "Avoid '%s'."
+        level: error
+        affix: en_US-web
+        tokens:
+          - happy/* path
+      page.md: |
+        We used one, are using two, and reuse three.
+        A happier path is not an unhappy path.
+    args: page.md
+    exit: 1
+    want: |
+      page.md:1:4:T.Swap:Use 'applied' instead of 'used'.
+      page.md:1:18:T.Swap:Use 'applying' instead of 'using'.
+      page.md:2:3:T.Avoid:Avoid 'happier path'.
+
+  - name: rule-affix-dictionary-flags-unknown-word
+    about: a word outside the dictionary has no flags for `*` to take
+    files:
+      _vale: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*]
+        BasedOnStyles = T
+      styles/T/Avoid.yml: |
+        extends: existence
+        message: "Avoid '%s'."
+        level: error
+        affix: en_US-web
+        tokens:
+          - quxelate/*
+      page.md: |
+        Text.
+    args: page.md
+    exit: 2
+    want: |
+      styles/T/Avoid.yml:6:E201:'quxelate/*': 'quxelate' isn't in the dictionary, so '*' has no flags to take; name them instead; write a literal slash as '\/'
 
   - name: rule-affix-unescaped-slash
     about: in a rule that sets `affix`, a slash that isn't a flag separator

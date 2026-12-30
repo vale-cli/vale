@@ -26,7 +26,8 @@ type vocabEntry struct {
 	line int
 }
 
-// vocabOptions change how an entry's term is matched and used.
+// vocabOptions change how an entry's term is matched and used. An entry maps
+// to the name of one, a list of them, or each with true or false.
 type vocabOptions struct {
 	Ignorecase, Regex, NoSuggest bool
 }
@@ -47,34 +48,59 @@ func (e *vocabEntry) read(node *yaml.Node) error {
 
 	key, value := node.Content[0], resolveAlias(node.Content[1])
 	e.term = key.Value
-	if value.Kind == yaml.ScalarNode {
+	switch value.Kind { //nolint:exhaustive // the rest is the error below
+	case yaml.ScalarNode:
 		if value.Tag == nullTag {
+			return nil
+		} else if on := e.opts.named(value.Value); on != nil {
+			*on = true
 			return nil
 		}
 		return &vocabError{line: value.Line, msg: fmt.Sprintf(
 			"'%s' maps to '%s', but a vocabulary entry maps to options; for a replacement, use a substitution rule",
 			key.Value, value.Value)}
-	} else if value.Kind != yaml.MappingNode {
-		return &vocabError{line: value.Line, msg: fmt.Sprintf("'%s' should map to its options", key.Value)}
+	case yaml.SequenceNode:
+		for _, item := range value.Content {
+			on := e.opts.named(item.Value)
+			if on == nil {
+				return unknownOption(item)
+			}
+			*on = true
+		}
+		return nil
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(value.Content); i += 2 {
+			k, v := value.Content[i], resolveAlias(value.Content[i+1])
+			into := e.opts.named(k.Value)
+			if into == nil {
+				return unknownOption(k)
+			}
+			if err := v.Decode(into); err != nil {
+				return &vocabError{line: v.Line, msg: fmt.Sprintf(
+					"'%s' is true or false, not '%s'", k.Value, v.Value)}
+			}
+		}
+		return nil
 	}
+	return &vocabError{line: value.Line, msg: fmt.Sprintf("'%s' should map to its options", key.Value)}
+}
 
-	for i := 0; i+1 < len(value.Content); i += 2 {
-		k, v := value.Content[i], resolveAlias(value.Content[i+1])
-		into := map[string]*bool{
-			"ignorecase": &e.opts.Ignorecase,
-			"regex":      &e.opts.Regex,
-			"nosuggest":  &e.opts.NoSuggest,
-		}[k.Value]
-		if into == nil {
-			return &vocabError{line: k.Line, msg: fmt.Sprintf(
-				"'%s' isn't a vocabulary option; expected %s", k.Value, strings.Join(vocabKeys, ", "))}
-		}
-		if err := v.Decode(into); err != nil {
-			return &vocabError{line: v.Line, msg: fmt.Sprintf(
-				"'%s' is true or false, not '%s'", k.Value, v.Value)}
-		}
+// named returns the option called name, or nil.
+func (o *vocabOptions) named(name string) *bool {
+	switch name {
+	case "ignorecase":
+		return &o.Ignorecase
+	case "regex":
+		return &o.Regex
+	case "nosuggest":
+		return &o.NoSuggest
 	}
 	return nil
+}
+
+func unknownOption(node *yaml.Node) error {
+	return &vocabError{line: node.Line, msg: fmt.Sprintf(
+		"'%s' isn't a vocabulary option; expected %s", node.Value, strings.Join(vocabKeys, ", "))}
 }
 
 const nullTag = "!!null"

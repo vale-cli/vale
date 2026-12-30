@@ -15,8 +15,17 @@ var defaultConfig = sync.OnceValues(func() (*dictConfig, error) {
 	return newDictConfig(bytes.NewReader(defaultAff))
 })
 
-// affixFiles holds each `.aff` file ExpandWith has read, by path.
-var affixFiles sync.Map // path -> *dictConfig
+// affixFiles holds each `.aff` file ExpandWith has read, by path, and
+// dictFiles the text of each `.dic` beside one that a DictFlags needed.
+var (
+	affixFiles sync.Map // path -> *dictConfig
+	dictFiles  sync.Map // path -> []byte
+)
+
+// DictFlags, given as a word's flags, stands for the endings the dictionary
+// gives that word. Its prefixes are left out, since `un-` or `re-` makes
+// another word rather than another form of this one.
+const DictFlags = "*"
 
 // Form is a word an entry generates, with Via naming the flags, and the rule
 // of each, applied to build it; Via is empty for the word itself.
@@ -49,7 +58,12 @@ func ExpandForms(word, flags string) ([]Form, error) {
 	if err != nil {
 		return nil, err
 	}
-	return expandWith(aff, "the default dictionary", word, flags)
+	return expandWith(aff, "the default dictionary", word, flags, func() ([]byte, error) {
+		if len(defaultDic) == 0 {
+			return nil, ErrNoDictionary
+		}
+		return defaultDic, nil
+	})
 }
 
 // ExpandFormsWith is ExpandForms under the `.aff` file at path.
@@ -70,12 +84,76 @@ func ExpandFormsWith(fsys system.FS, path, word, flags string) ([]Form, error) {
 		}
 		cached, _ = affixFiles.LoadOrStore(path, aff)
 	}
-	return expandWith(cached.(*dictConfig), filepath.Base(path), word, flags) //nolint:errcheck // only *dictConfig is stored
+	aff := cached.(*dictConfig) //nolint:errcheck // only *dictConfig is stored
+	return expandWith(aff, filepath.Base(path), word, flags, func() ([]byte, error) {
+		return readDictBeside(fsys, path)
+	})
+}
+
+// readDictBeside returns the text of the `.dic` file beside the `.aff` file
+// at path.
+func readDictBeside(fsys system.FS, path string) ([]byte, error) {
+	if cached, ok := dictFiles.Load(path); ok {
+		return cached.([]byte), nil //nolint:errcheck // only []byte is stored
+	}
+	dicPath := strings.TrimSuffix(path, filepath.Ext(path)) + ".dic"
+	dic, err := fsys.ReadFile(dicPath)
+	if err != nil {
+		return nil, fmt.Errorf("'%s' takes a word's flags from its dictionary, and '%s' can't be read",
+			DictFlags, filepath.Base(dicPath))
+	}
+	aff, err := fsys.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if _, dic, err = decodeDictionary(aff, dic); err != nil {
+		return nil, err
+	}
+	dictFiles.Store(path, dic)
+	return dic, nil
+}
+
+// dictSuffixes returns the suffix flags dic gives word, over all its entries.
+func (a *dictConfig) dictSuffixes(dic []byte, word string) ([]string, error) {
+	var flags []string
+	found := false
+	start := []byte(strings.ReplaceAll(word, "/", `\/`))
+	for len(dic) > 0 {
+		var line []byte
+		line, dic, _ = bytes.Cut(dic, []byte("\n"))
+		if !bytes.HasPrefix(line, start) {
+			continue
+		}
+		text, _, _ := strings.Cut(string(line), "\t")
+		fields := strings.Fields(text)
+		if len(fields) == 0 || (len(fields) > 1 && !isMorphField(fields[1])) {
+			continue
+		}
+		entry, keys, _ := splitEntry(fields[0])
+		if entry != word {
+			continue
+		}
+		parsed := a.parseFlags(keys)
+		if hasFlag(parsed, a.ForbiddenFlag) {
+			continue
+		}
+		found = true
+		for _, flag := range parsed {
+			if af, ok := a.AffixMap[flag]; ok && af.Type == Suffix {
+				flags = union(flags, []string{flag})
+			}
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("'%s' isn't in the dictionary, so '%s' has no flags to take; name them instead", word, DictFlags)
+	}
+	return flags, nil
 }
 
 // ExpandEntry returns the words a dictionary entry, `word` or `word/FLAGS`,
-// generates under the affix file given as text.
-func ExpandEntry(aff, entry string) ([]string, error) {
+// generates under the affix file given as text. dic is the text of the
+// dictionary DictFlags reads.
+func ExpandEntry(aff, dic, entry string) ([]string, error) {
 	cfg, err := newDictConfig(strings.NewReader(aff))
 	if err != nil {
 		return nil, err
@@ -84,7 +162,9 @@ func ExpandEntry(aff, entry string) ([]string, error) {
 	if i := strings.LastIndex(entry, "/"); i >= 0 {
 		word, flags = entry[:i], entry[i+1:]
 	}
-	return words(expandWith(cfg, "the affix file", word, flags))
+	return words(expandWith(cfg, "the affix file", word, flags, func() ([]byte, error) {
+		return []byte(dic), nil
+	}))
 }
 
 // words returns the words of forms, each once.
@@ -103,7 +183,9 @@ func words(forms []Form, err error) ([]string, error) {
 	return out, nil
 }
 
-func expandWith(aff *dictConfig, name, word, flags string) ([]Form, error) {
+// expandWith returns the forms of word. dict returns the text of aff's
+// dictionary, and is called only for DictFlags.
+func expandWith(aff *dictConfig, name, word, flags string, dict func() ([]byte, error)) ([]Form, error) {
 	if flags == "" {
 		return []Form{{Word: word}}, nil
 	} else if word == "" {
@@ -111,6 +193,15 @@ func expandWith(aff *dictConfig, name, word, flags string) ([]Form, error) {
 	}
 
 	keys := aff.parseFlags(flags)
+	if _, taken := aff.AffixMap[DictFlags]; flags == DictFlags && !taken {
+		dic, err := dict()
+		if err != nil {
+			return nil, err
+		}
+		if keys, err = aff.dictSuffixes(dic, word); err != nil {
+			return nil, err
+		}
+	}
 	for _, flag := range keys {
 		if _, ok := aff.AffixMap[flag]; !ok {
 			return nil, fmt.Errorf("'%s' isn't an affix flag in %s", flag, name)

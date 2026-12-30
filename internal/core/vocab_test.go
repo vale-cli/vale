@@ -72,7 +72,9 @@ func TestVocabYAMLErrors(t *testing.T) {
 		"affix: en_US-web\naccept:\n  - quxelate/S9\n":          "isn't an affix flag",
 		"accept:\n  - a: {case: lower}\n":                       "isn't a vocabulary option",
 		"accept:\n  - a: {regex: true}\n    b: {regex: true}\n": "a term mapped to its options",
-		"accept:\n  - a: [x]\n":                                 "should map to its options",
+		"accept:\n  - a: [x]\n":                                 "'x' isn't a vocabulary option",
+		"accept:\n  - a: [[regex]]\n":                           "isn't a vocabulary option",
+		"reject:\n  - a: nosuggest\n":                           "'nosuggest' is for accepted terms",
 		"affix: nope\naccept:\n  - a/S\n":                       "'nope.aff' not found",
 		"accept: [a\n":                                          "did not find expected",
 		"accept: Foo\n":                                         "'accept' is a list",
@@ -89,6 +91,21 @@ func TestVocabYAMLErrors(t *testing.T) {
 		} else if strings.Contains(err.Error(), "unmarshal") {
 			t.Errorf("readVocabYAML(%q) = %v, which names Go's types", src, err)
 		}
+	}
+}
+
+// An option can be named on its own, or in a list, as well as set to true.
+func TestVocabYAMLShortOptions(t *testing.T) {
+	short, err := readVocab(t, "accept:\n  - a: ignorecase\n  - b: [ignorecase, nosuggest]\n  - '[Cc]': regex\n  - d: []\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long, err := readVocab(t, "accept:\n  - a: {ignorecase: true}\n  - b: {ignorecase: true, nosuggest: true}\n  - '[Cc]': {regex: true}\n  - d: {regex: false}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(short, long) {
+		t.Errorf("short options read as %+v, long as %+v", short, long)
 	}
 }
 

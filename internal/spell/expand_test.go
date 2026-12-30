@@ -67,7 +67,7 @@ func TestExpandWith(t *testing.T) {
 
 func TestExpandEntry(t *testing.T) {
 	aff := "SET UTF-8\nSFX S Y 1\nSFX S   0     s      .\nSFX R Y 1\nSFX R   0     er/S   .\n"
-	got, err := ExpandEntry(aff, "deploy/SR")
+	got, err := ExpandEntry(aff, "", "deploy/SR")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,10 +78,10 @@ func TestExpandEntry(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("missing %v in %v", want, got)
 	}
-	if got, err = ExpandEntry(aff, "deploy"); err != nil || len(got) != 1 || got[0] != "deploy" {
+	if got, err = ExpandEntry(aff, "", "deploy"); err != nil || len(got) != 1 || got[0] != "deploy" {
 		t.Fatalf("bare entry: %v, %v", got, err)
 	}
-	if _, err = ExpandEntry(aff, "deploy/Q"); err == nil {
+	if _, err = ExpandEntry(aff, "", "deploy/Q"); err == nil {
 		t.Fatal("an unknown flag should be an error")
 	}
 }
@@ -107,5 +107,61 @@ func TestExpandFormsVia(t *testing.T) {
 	used, _ := ExpandForms("use", "D")
 	if tried[1].Via == used[1].Via || tried[1].Flags() != used[1].Flags() {
 		t.Errorf("tried %q, used %q: want different rules of one flag", tried[1].Via, used[1].Via)
+	}
+}
+
+// `*` is the endings the dictionary gives a word, and none of its prefixes.
+func TestExpandDictFlags(t *testing.T) {
+	if len(defaultDic) == 0 {
+		t.Skip("no default dictionary in this build")
+	}
+	for word, want := range map[string][]string{
+		"use":   {"use", "use's", "used", "uses", "using"},     // not `reuse`
+		"happy": {"happier", "happiest", "happiness", "happy"}, // not `unhappy`
+		"ran":   {"ran"},
+	} {
+		got, err := Expand(word, DictFlags)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(got)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("Expand(%q, *) = %q, want %q", word, got, want)
+		}
+	}
+	if _, err := Expand("quxelate", DictFlags); err == nil {
+		t.Error("a word outside the dictionary has no flags to take")
+	}
+}
+
+// A project's own dictionary is the `.dic` beside its `.aff`, in the same
+// encoding; a word's entries add up, and flags that aren't affixes don't count.
+func TestExpandDictFlagsWith(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "de_mini.aff")
+	aff := "SET ISO8859-1\nCOMPOUNDFLAG z\nPFX U Y 1\nPFX U 0 un .\nSFX A Y 1\nSFX A 0 e .\nSFX S Y 1\nSFX S 0 s .\n"
+	if err := os.WriteFile(path, []byte(aff), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExpandWith(system.Default, path, "sch\u00f6n", DictFlags); err == nil {
+		t.Error("read flags from a dictionary that isn't there")
+	}
+
+	dic := "4\nsch\xf6n/AU po:adj\nsch\xf6n/Sz\nsch\xf6ner/S\nand\\/or/S\n"
+	if err := os.WriteFile(filepath.Join(dir, "de_mini.dic"), []byte(dic), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for word, want := range map[string][]string{
+		"sch\u00f6n": {"sch\u00f6n", "sch\u00f6ne", "sch\u00f6ns"},
+		"and/or":     {"and/or", "and/ors"},
+	} {
+		got, err := ExpandWith(system.Default, path, word, DictFlags)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(got)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ExpandWith(%q, *) = %q, want %q", word, got, want)
+		}
 	}
 }
