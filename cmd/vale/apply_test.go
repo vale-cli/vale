@@ -66,7 +66,7 @@ func TestApplyFixes(t *testing.T) {
 		Path:  filepath.Join(root, ".vale.ini"),
 		InExt: ".txt",
 		Glob:  "*",
-		Apply: true,
+		Apply: true, All: true,
 	}
 	if err = applyFixes([]string{doc, clean}, flags); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestApplyRemoveTakesASpace(t *testing.T) {
 		Path:  filepath.Join(root, ".vale.ini"),
 		InExt: ".txt",
 		Glob:  "*",
-		Apply: true,
+		Apply: true, All: true,
 	}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestApplyRemoveOpensSentence(t *testing.T) {
 		write("doc.md", tc.in)
 		doc := filepath.Join(root, "doc.md")
 		flags := &core.CLIFlags{
-			Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+			Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 		if err := applyFixes([]string{doc}, flags); err != nil {
 			t.Fatal(err)
 		}
@@ -305,7 +305,7 @@ func TestApplyMarkupFixes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +352,7 @@ func TestApplyTakesBackWhatDoesNotStand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestApplyKeptAndGap(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestApplyResult(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +478,7 @@ func TestApplyScriptFix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestApplyRemoveLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func TestApplyDefined(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true}
+	flags := &core.CLIFlags{Path: filepath.Join(root, ".vale.ini"), InExt: ".txt", Glob: "*", Apply: true, All: true}
 	if err := applyFixes([]string{doc}, flags); err != nil {
 		t.Fatal(err)
 	}

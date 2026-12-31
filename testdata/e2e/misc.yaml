@@ -492,7 +492,7 @@ cases:
       doc.md:17:20:T.Hedging:Hedge: 'it's worth noting'.
 
   - name: fix-apply
-    about: "`fix --apply` writes every unambiguous fix -- exactly one
+    about: "`fix --apply --all` writes every unambiguous fix -- exactly one
       suggestion, at a span no other fix touches -- and reports the rest
       rather than guessing: a multi-suggestion alert is skipped, and so is
       every member of an overlapping pair"
@@ -542,7 +542,7 @@ cases:
         We should utilize the API.
 
         This vagueterm stays, and this was a quite bad outcome.
-    args: fix --apply doc.md
+    args: fix --apply --all doc.md
     exit: 0
     want: |
       doc.md: applied 1, skipped 3

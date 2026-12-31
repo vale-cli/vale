@@ -171,6 +171,141 @@ cases:
           "error": ""
       }
 
+  - name: fix-preview
+    about: "Without --apply, `fix` shows each fix and whether it needs a
+      decision, and writes nothing."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Terms.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: warning
+        ignorecase: false
+        action:
+          name: replace
+        swap:
+          github: GitHub
+          utilize: use
+          chapter: page|section
+      doc.md: |
+        We utilize github in this chapter.
+    args: fix doc.md
+    exit: 0
+    want: |
+      doc.md
+        1:4	ask 	"utilize" -> "use"	T.Terms
+        1:12	safe	"github" -> "GitHub"	T.Terms
+        1:27	ask 	"chapter" -> "page" | "section"	T.Terms
+      1 safe, 2 to decide. Nothing was written; --apply makes the safe ones.
+
+  - name: fix-preview-json
+    about: "The same as JSON, for a program or an agent to choose from."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Terms.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: warning
+        ignorecase: false
+        action:
+          name: replace
+        swap:
+          github: GitHub
+          utilize: use
+          chapter: page|section
+      doc.md: |
+        We utilize github in this chapter.
+    args: --output=JSON fix doc.md
+    exit: 0
+    want: |
+      [
+          {
+              "Path": "doc.md",
+              "Fixes": [
+                  {
+                      "Check": "T.Terms",
+                      "Line": 1,
+                      "Span": [
+                          4,
+                          10
+                      ],
+                      "Match": "utilize",
+                      "Replacements": [
+                          "use"
+                      ],
+                      "Safe": false
+                  },
+                  {
+                      "Check": "T.Terms",
+                      "Line": 1,
+                      "Span": [
+                          12,
+                          17
+                      ],
+                      "Match": "github",
+                      "Replacements": [
+                          "GitHub"
+                      ],
+                      "Safe": true
+                  },
+                  {
+                      "Check": "T.Terms",
+                      "Line": 1,
+                      "Span": [
+                          27,
+                          33
+                      ],
+                      "Match": "chapter",
+                      "Replacements": [
+                          "page",
+                          "section"
+                      ],
+                      "Safe": false
+                  }
+              ],
+              "Skipped": []
+          }
+      ]
+
+  - name: fix-apply-safe
+    about: "--apply makes the safe fixes and reports the rest."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Terms.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: warning
+        ignorecase: false
+        action:
+          name: replace
+        swap:
+          github: GitHub
+          utilize: use
+          chapter: page|section
+      doc.md: |
+        We utilize github in this chapter.
+    args: fix --apply doc.md
+    exit: 0
+    want: |
+      doc.md: applied 1, skipped 2
+        1:4	T.Terms	needs a decision
+        1:27	T.Terms	2 suggestions
+
   - name: fix-spelling-from-vocabulary
     about: "A spelling suggestion draws on the project's vocabularies as
       well as the dictionary: an accepted term as close as any dictionary

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -151,28 +152,28 @@ var commands = map[string]command{
 	"run":       {Run: runRule, Summary: "Run a single rule against a file.", Hidden: true},
 	"transform": {Run: transform, Summary: "Print a file after its transform.", Hidden: true},
 	"ls-path":   {Run: pathInfo, Summary: "Print the configuration files in scope.", Hidden: true},
-	"fix":       {Run: fix, Summary: "Attempt to automatically fix the given alert.", Usage: "fix <alert> | fix --apply <path>...", Hidden: true},
+	"fix":       {Run: fix, Summary: "Attempt to automatically fix the given alert.", Usage: "fix [--apply [--all]] <path>... | fix <alert>", Hidden: true},
 	"tag":       {Run: runTag, Summary: "Print a file's part-of-speech tags.", Hidden: true},
 	"dc":        {Run: printConfig, Summary: "Alias for `ls-config`.", Hidden: true},
 	"load":      {Run: loadConfigs, Summary: "Print a merged pair of configurations.", Hidden: true},
 }
 
 func fix(args []string, flags *core.CLIFlags) error {
-	if flags.Apply {
-		return applyFixes(args, flags)
-	}
-
-	if len(args) != 1 {
-		return core.NewUsageError("fix", errors.New("one argument expected"))
-	}
-
-	alert := args[0]
-	if system.FileExists(args[0]) {
-		b, err := os.ReadFile(args[0])
-		if err != nil {
-			return err
+	// An alert, as JSON or a file of it, is what an editor asks about.
+	// Anything else is what to fix.
+	alert := ""
+	if !flags.Apply && len(args) == 1 {
+		alert = args[0]
+		if system.FileExists(alert) && !system.IsDir(alert) {
+			b, err := os.ReadFile(alert)
+			if err != nil {
+				return err
+			}
+			alert = string(b)
 		}
-		alert = string(b)
+	}
+	if !isAlert(alert) {
+		return applyFixes(args, flags)
 	}
 
 	cfg, err := core.ReadPipeline(flags, false)
@@ -186,6 +187,15 @@ func fix(args []string, flags *core.CLIFlags) error {
 	}
 
 	return printJSON(resp)
+}
+
+// isAlert reports whether s is an alert as JSON.
+func isAlert(s string) bool {
+	var alert struct {
+		Check  *string
+		Action *core.Action
+	}
+	return json.Unmarshal([]byte(s), &alert) == nil && (alert.Check != nil || alert.Action != nil)
 }
 
 func sync(_ []string, flags *core.CLIFlags) error {

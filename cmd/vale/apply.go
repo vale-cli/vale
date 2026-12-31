@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -38,6 +39,9 @@ type fixEdit struct {
 	// beside counts, for each other rule, what it reported at this text
 	// and had no fix for, before the fix was made.
 	beside map[string]int
+	// alert is what the fix is for, and safe whether it needs no decision.
+	alert core.Alert
+	safe  bool
 }
 
 // A written is what a pass wrote to one file: the file as it was, and the
@@ -76,14 +80,28 @@ type fixedFile struct {
 	deferred int
 	// reverted is the fixes that were made and taken back: see verify.
 	reverted []fixSkip
+	// planned is every fix there is, for a run that writes none.
+	planned []plannedFix
 }
 
-// applyFixes lints the given paths and writes every unambiguous fix back to
-// disk: an alert whose action resolves to exactly one suggestion, at a span
-// no other fix touches. Everything else is reported, not guessed at -- an
-// alert with several suggestions, one whose fix overlaps another's, or one
-// whose reported position no longer holds its match. A file with nothing to
-// apply is never rewritten.
+// A plannedFix is a fix as the preview shows it: what to make of a match, and
+// whether that needs a decision. More than one replacement always does.
+type plannedFix struct {
+	Check        string   `json:"Check"`
+	Line         int      `json:"Line"`
+	Span         []int    `json:"Span"`
+	Match        string   `json:"Match"`
+	Replacements []string `json:"Replacements"`
+	Safe         bool     `json:"Safe"`
+}
+
+// applyFixes lints the given paths and writes each safe, unambiguous fix back
+// to disk: an alert whose action resolves to exactly one suggestion that
+// needs no decision, or any with `--all`, at a span no other fix touches.
+// Without `--apply` it writes nothing and shows the fixes. Everything else is
+// reported, not guessed at -- an alert with several suggestions, one whose fix
+// overlaps another's, or one whose reported position no longer holds its
+// match. A file with nothing to apply is never rewritten.
 func applyFixes(paths []string, flags *core.CLIFlags) error {
 	if len(paths) == 0 {
 		return core.NewUsageError("fix", errors.New("at least one path expected"))
@@ -118,6 +136,10 @@ func applyFixes(paths []string, flags *core.CLIFlags) error {
 	for pass := 0; pass < maxFixPasses; pass++ {
 		linted, lErr := linter.Lint(paths, flags.Glob)
 		if lErr != nil {
+			// Nothing says whether the last pass's fixes stand.
+			if uErr := undo(pending); uErr != nil {
+				return errors.Join(lErr, uErr)
+			}
 			return lErr
 		}
 
@@ -149,6 +171,10 @@ func applyFixes(paths []string, flags *core.CLIFlags) error {
 		if reverted {
 			// The pages are not as they were linted: lint them again.
 			continue
+		}
+
+		if !flags.Apply {
+			return previewFixes(linted, cfg)
 		}
 
 		changed := false
@@ -199,9 +225,74 @@ func applyFixes(paths []string, flags *core.CLIFlags) error {
 	return nil
 }
 
+// previewFixes shows the fixes in each file, and writes none of them.
+func previewFixes(linted []*core.File, cfg *core.Config) error {
+	type preview struct {
+		Path    string       `json:"Path"`
+		Fixes   []plannedFix `json:"Fixes"`
+		Skipped []fixSkip    `json:"Skipped"`
+	}
+	previews := []preview{}
+	safe, ask := 0, 0
+	for _, f := range linted {
+		report, _, err := fixFile(f, cfg, nil)
+		if err != nil {
+			return err
+		}
+		sort.SliceStable(report.planned, func(i, j int) bool {
+			a, b := report.planned[i], report.planned[j]
+			return a.Line < b.Line || a.Line == b.Line && a.Span[0] < b.Span[0]
+		})
+		// A fix that awaits a decision is shown as one, not as skipped.
+		shown := map[string]bool{}
+		for _, p := range report.planned {
+			shown[fmt.Sprint(p.Check, p.Line, p.Span[0])] = true
+			if p.Safe {
+				safe++
+			} else {
+				ask++
+			}
+		}
+		skipped := []fixSkip{}
+		for _, s := range report.Skipped {
+			if !shown[fmt.Sprint(s.Check, s.Line, s.Span[0])] {
+				skipped = append(skipped, s)
+			}
+		}
+		if len(report.planned) > 0 || len(skipped) > 0 {
+			previews = append(previews, preview{Path: f.Path, Fixes: report.planned, Skipped: skipped})
+		}
+	}
+
+	if cfg.Flags.Output == "JSON" {
+		return printJSON(previews)
+	}
+	for _, p := range previews {
+		fmt.Println(p.Path)
+		for _, x := range p.Fixes {
+			kind := "ask "
+			if x.Safe {
+				kind = "safe"
+			}
+			to := make([]string, len(x.Replacements))
+			for i, r := range x.Replacements {
+				if to[i] = strconv.Quote(r); r == "" {
+					to[i] = "(remove)"
+				}
+			}
+			fmt.Printf("  %d:%d\t%s\t%s -> %s\t%s\n", x.Line, x.Span[0], kind, strconv.Quote(x.Match), strings.Join(to, " | "), x.Check)
+		}
+		for _, s := range p.Skipped {
+			fmt.Printf("  %d:%d\tskip\t%s\t%s\n", s.Line, s.Span[0], s.Reason, s.Check)
+		}
+	}
+	fmt.Printf("%d safe, %d to decide. Nothing was written; --apply makes the safe ones.\n", safe, ask)
+	return nil
+}
+
 // fixFile resolves and applies one file's fixes, reporting what it did and
 // returning what it wrote, when it wrote anything. A fix that was made
-// before and taken back is not made again.
+// before and taken back is not made again. Without `--apply` it only plans.
 func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFile, *written, error) {
 	report := fixedFile{Path: f.Path, Skipped: []fixSkip{}}
 
@@ -210,15 +301,19 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 		return report, nil, err
 	}
 	starts := lineOffsets(raw)
+	ext, meta := guardExt(f), frontMatterEnd(raw)
 
 	skip := func(a core.Alert, reason string) {
 		report.Skipped = append(report.Skipped, fixSkip{
 			Check: a.Check, Line: a.Line, Span: a.Span, Reason: reason})
 	}
 
-	// Repeated identical misspellings resolve to the same suggestions, and
-	// the spelling fixer builds a Manager per call; one lookup each is
-	// plenty.
+	plan := func(a core.Alert, replacements []string, safe bool) {
+		report.planned = append(report.planned, plannedFix{
+			Check: a.Check, Line: a.Line, Span: a.Span, Match: a.Match, Replacements: replacements, Safe: safe})
+	}
+
+	// Identical matches of a rule are resolved once.
 	type resolved struct {
 		suggestions []string
 		err         string
@@ -234,8 +329,11 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 		// The lint pass has usually resolved the fix already, and what it
 		// resolved is this alert's own: two alerts with the same match may
 		// be fixed differently, a list's third item and its fifth. Spelling
-		// leaves it for here, since ranking a dictionary is per word, and
-		// a word's suggestions are the same wherever it is.
+		// leaves it unresolved: its suggestions are only words like this one.
+		if isGuess(a) {
+			skip(a, "needs a decision")
+			continue
+		}
 		got := resolved{suggestions: a.Suggestions}
 		if len(got.suggestions) == 0 {
 			key := a.Check + "\x00" + a.Match
@@ -257,6 +355,9 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 		}
 		if n := len(got.suggestions); n != 1 {
 			skip(a, fmt.Sprintf("%d suggestions", n))
+			if n > 1 {
+				plan(a, got.suggestions, false)
+			}
 			continue
 		}
 
@@ -266,6 +367,7 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 			continue
 		}
 		text, lead := got.suggestions[0], 0
+		safe := safeFix(a.Match, text)
 		if text == "" && !a.Action.Exact {
 			if to, first := openSentence(raw, begin, end); first != "" {
 				lead, end, text = to, to+len(first), strings.ToUpper(first)
@@ -287,13 +389,33 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 			begin, end, text = insertion(raw, begin, end, text)
 		}
 
-		candidates = append(candidates, fixEdit{
+		edit := fixEdit{
 			begin: begin, end: end, text: text,
-			lead: lead, check: a.Check, line: a.Line, col: a.Span[0], exact: a.Action.Exact, match: a.Match})
+			lead: lead, check: a.Check, line: a.Line, col: a.Span[0], exact: a.Action.Exact, match: a.Match}
+		if reason := guard(raw, edit, ext, meta); reason != "" {
+			skip(a, reason)
+			continue
+		}
+		if !safe && !cfg.Flags.All {
+			skip(a, "needs a decision")
+			plan(a, got.suggestions, false)
+			continue
+		}
+		a.Suggestions = got.suggestions
+		edit.alert, edit.safe = a, safe
+		candidates = append(candidates, edit)
 	}
 
 	kept := resolveEdits(candidates, &report)
-	if len(kept) == 0 {
+	kept, broke := guardData(raw, kept, ext, meta)
+	for _, e := range broke {
+		report.Skipped = append(report.Skipped, fixSkip{
+			Check: e.check, Line: e.line, Span: []int{e.col}, Reason: "its fix would change how the data around it reads"})
+	}
+	for _, e := range kept {
+		plan(e.alert, e.alert.Suggestions, e.safe)
+	}
+	if len(kept) == 0 || !cfg.Flags.Apply {
 		report.Applied = 0
 		return report, nil, nil
 	}
@@ -317,6 +439,16 @@ func fixFile(f *core.File, cfg *core.Config, rejected map[string]bool) (fixedFil
 
 	report.Applied = len(kept)
 	return report, &written{before: raw, edits: kept}, nil
+}
+
+// undo puts back each file as it was before the pass that wrote it.
+func undo(pending map[string]*written) error {
+	for path, prev := range pending {
+		if err := os.WriteFile(path, prev.before, 0o600); err != nil { // an existing file keeps its mode
+			return err
+		}
+	}
+	return nil
 }
 
 // rewrite is a file with the given fixes made, in the order they lie.
@@ -350,12 +482,12 @@ func placeAlerts(raw []byte, alerts []core.Alert, cfg *core.Config) []placedAler
 			continue
 		}
 		fixable := false
-		if a.Action.Name != "" {
+		if a.Action.Name != "" && !isGuess(a) {
 			suggestions := a.Suggestions
 			if len(suggestions) == 0 {
 				suggestions, _ = check.FixAlert(a, cfg)
 			}
-			fixable = len(suggestions) == 1
+			fixable = len(suggestions) == 1 && (cfg.Flags.All || safeFix(a.Match, suggestions[0]))
 		}
 		placed = append(placed, placedAlert{
 			check: a.Check, match: a.Match, begin: ls + at, end: ls + at + max(len(a.Match), 1), fixable: fixable})

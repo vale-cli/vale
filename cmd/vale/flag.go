@@ -43,7 +43,9 @@ func init() {
 	pflag.BoolVar(&Flags.Cache, "cache", false,
 		"Keep each file's alerts and lint only the files that changed (in $VALE_CACHE_DIR, or the user's cache folder).")
 	pflag.BoolVar(&Flags.Apply, "apply", false,
-		"With `vale fix`: write every unambiguous fix back to disk.")
+		"With `vale fix`: write the fixes that need no decision back to disk.")
+	pflag.BoolVar(&Flags.All, "all", false,
+		"With `vale fix --apply`: write the fixes that need a decision too.")
 	pflag.BoolVar(&Flags.Coverage, "coverage", false,
 		"With `vale test`: fail when a rule produced no alert in any case.")
 	pflag.StringVar(&Flags.Checks, "checks", "",
