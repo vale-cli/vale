@@ -260,7 +260,7 @@ describe('API', { skip: !unix && 'uses a script as the binary' }, () => {
 	test('fixFiles applies fixes after a -- separator', async () => {
 		const [report] = await vale.fixFiles('doc.md', { env: env('ok') });
 		assert.equal(report.Path, 'doc.md');
-		assert.deepEqual(report.args.slice(-4), ['fix', '--apply', '--', 'doc.md']);
+		assert.deepEqual(report.args.slice(-5), ['fix', '--apply', '--all', '--', 'doc.md']);
 		await assert.rejects(vale.fixFiles([]), { code: 'EINPUT' });
 	});
 

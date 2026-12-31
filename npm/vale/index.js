@@ -152,7 +152,7 @@ async function fix(alert, options = {}) {
 // was applied and what was skipped.
 async function fixFiles(files, options = {}) {
 	const list = paths(files, 'fixFiles');
-	return json(baseFlags(options).concat('fix', '--apply', '--', list), options, undefined, []);
+	return json(baseFlags(options).concat('fix', '--apply', '--all', '--', list), options, undefined, []);
 }
 
 // The configuration a lint run in `cwd` would use, fully resolved.
