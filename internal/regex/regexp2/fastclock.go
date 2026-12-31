@@ -44,22 +44,24 @@ func (t fasttime) reached() bool {
 
 // makeDeadline returns a time that is approximately time.Now().Add(d)
 func makeDeadline(d time.Duration) fasttime {
+	// clockEnd is read first: a restart writes current before clockEnd, so a
+	// new clockEnd is never seen with an old current.
+	clockEnd := fast.clockEnd.read()
+
 	// Increase the deadline since the clock we are reading may be
 	// just about to tick forwards.
 	end := fast.current.read() + durationToTicks(d+clockPeriod)
 
 	// Start or extend clock if necessary.
-	if end > fast.clockEnd.read() {
-		// If time.Since(last use) > timeout, there's a chance that
-		// fast.current will no longer be updated, which can lead to
-		// incorrect 'end' calculations that can trigger a false timeout
+	if end > clockEnd {
 		fast.mu.Lock()
 		if !fast.running && !fast.start.IsZero() {
-			// update fast.current
+			// A stopped clock still holds the time it stopped at.
 			fast.current.write(durationToTicks(time.Since(fast.start)))
-			// recalculate our end value
-			end = fast.current.read() + durationToTicks(d+clockPeriod)
 		}
+		// Another search may have restarted the clock since current was
+		// read above, so end is worked out again either way.
+		end = fast.current.read() + durationToTicks(d+clockPeriod)
 		fast.mu.Unlock()
 		extendClock(end)
 	}

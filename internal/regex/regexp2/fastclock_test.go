@@ -2,6 +2,8 @@ package regexp2
 
 import (
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -140,5 +142,51 @@ func TestIncorrectTimeoutError(t *testing.T) {
 
 	if _, err := re.MatchString(input); err != nil {
 		t.Fatalf("expected no timeout from a deadline made after idle clock stop, got %v", err)
+	}
+}
+
+// Searches that start together on a stopped clock each get a deadline from
+// the time now, not from when the clock stopped.
+func TestDeadlinesOnStoppedClock(t *testing.T) {
+	StopTimeoutClock()
+	SetTimeoutCheckPeriod(time.Millisecond)
+	t.Cleanup(func() {
+		StopTimeoutClock()
+		SetTimeoutCheckPeriod(DefaultClockPeriod)
+	})
+
+	const searches = 8
+	for range 300 {
+		makeDeadline(time.Second)
+		StopTimeoutClock()
+
+		// As if the clock had been stopped for an hour.
+		fast.mu.Lock()
+		fast.start = fast.start.Add(-time.Hour)
+		fast.mu.Unlock()
+
+		var early atomic.Int32
+		var ready, done sync.WaitGroup
+		begin := make(chan struct{})
+		for range searches {
+			ready.Add(1)
+			done.Add(1)
+			go func() {
+				defer done.Done()
+				ready.Done()
+				<-begin
+				end := makeDeadline(time.Minute)
+				if end.reached() {
+					early.Add(1)
+				}
+			}()
+		}
+		ready.Wait()
+		close(begin)
+		done.Wait()
+
+		if n := early.Load(); n > 0 {
+			t.Fatalf("%d of %d deadlines had passed when they were made", n, searches)
+		}
 	}
 }
