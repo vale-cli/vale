@@ -281,7 +281,7 @@ func readVocabYAML(path string, vocab *Vocabulary, cfg *Config) error {
 		if cfg.NoSkip() {
 			return vocabE201(key, path)
 		}
-		Warn(fmt.Sprintf("%s:%d: %s; Vale is ignoring it.", path, key.line, key.msg))
+		Warn(fmt.Sprintf("%s:%d: %s; Vale is ignoring it.", DisplayPath(path), key.line, key.msg))
 	}
 
 	// A slash names flags only in a file that sets `affix`.
