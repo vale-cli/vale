@@ -40,14 +40,6 @@ func wrapMathCode(code string, asBlock bool) string {
 	return "$" + code + "$"
 }
 
-// mathCrashError reports a formula on which Docutils' math2html raises a
-// Python exception (and Docutils exits with a traceback).
-type mathCrashError struct{ text string }
-
-func (e *mathCrashError) Error() string {
-	return "rstgo: cannot convert math to HTML (Docutils fails here with " + e.text + ")"
-}
-
 func (t *htmlTranslator) visitMath(node *Node) visitAction {
 	isBlock := node.Tag == "math_block"
 	format := t.mathOutput
@@ -113,8 +105,10 @@ func (t *htmlTranslator) visitMath(node *Node) visitAction {
 				io.WriteString(stream, msg+"\n")
 			}
 		}
+		// Docutils stops the whole document on a formula math2html can't
+		// convert. Here the formula comes out empty, and the page goes on.
 		if crash != "" {
-			panic(&mathCrashError{text: crash})
+			converted = ""
 		}
 		mathCode = converted
 	default:

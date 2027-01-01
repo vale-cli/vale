@@ -11,11 +11,11 @@ import (
 //
 // reCodeBlock is used to convert Sphinx-style code directives to the regular
 // `::` for Docutils, including the use of runtime options (e.g., :caption:).
-var reCodeBlock = regexp.MustCompile(`\.\. (?:raw|code(?:-block)?):: *(?:[\w-]+)?(?:\s+:\w+:.*)*`)
+var reCodeBlock = regexp.MustCompile(`\.\. (?:raw|code(?:-block)?):: *(?:[^\s:]\S*)?(?:\s+:[\w-]+:.*)*`)
 
 // A `contents` directive repeats the document's headings, so it is read as
-// code. See https://github.com/errata-ai/vale/v2/issues/119.
-var reSphinx = regexp.MustCompile(`.. contents::`)
+// a comment. See https://github.com/errata-ai/vale/v2/issues/119.
+var reSphinx = regexp.MustCompile(`\.\. contents::`)
 
 // rstArgs is the Docutils command line a host's own rst2html must be given
 // for its HTML to be what Vale produces; see ValeConverterOptions.
@@ -71,6 +71,15 @@ func (l *Linter) lintRST(f *core.File) error {
 	return l.lintRSTHTML(f, html)
 }
 
+// literalBlocks makes each code directive a literal block. The directive's
+// options go with it and their lines stay, so the text below keeps its line.
+func literalBlocks(s string) string {
+	s = reSphinx.ReplaceAllString(s, "..")
+	return reCodeBlock.ReplaceAllStringFunc(s, func(m string) string {
+		return "::" + strings.Repeat("\n", strings.Count(m, "\n"))
+	})
+}
+
 // prepareRST is the document as Docutils is given it.
 func (l *Linter) prepareRST(f *core.File) (string, error) {
 	s, err := l.Transform(f)
@@ -78,9 +87,7 @@ func (l *Linter) prepareRST(f *core.File) (string, error) {
 		return "", err
 	}
 
-	s = reSphinx.ReplaceAllString(s, ".. code::")
-	s = reCodeBlock.ReplaceAllString(s, "::")
-	return s, nil
+	return literalBlocks(s), nil
 }
 
 // lintRSTHTML lints a document from its converted form.

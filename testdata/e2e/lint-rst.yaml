@@ -112,3 +112,147 @@ cases:
     want: |
       literal.rst:1:29:Test.Rule:found 'however'
       literal.rst:2:28:Test.Rule:found 'however'
+
+  - name: math-not-converted
+    about: "a formula Docutils can't convert to HTML is left out, and the
+      page around it is still read; Docutils stops on the page"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.rst]
+        Test.Rule = YES
+      styles/Test/Rule.yml: |
+        extends: existence
+        message: "found '%s'"
+        level: error
+        tokens:
+          - however
+      math.rst: |
+        The constant :math:`K_{11}^{-\frac12}` is here, however.
+
+        .. math::
+
+           K_{11}^{-\frac12}
+
+        It goes on, however.
+    args: math.rst
+    exit: 1
+    want: |
+      math.rst:1:49:Test.Rule:found 'however'
+      math.rst:7:13:Test.Rule:found 'however'
+
+  - name: directive-options-keep-lines
+    about: "a directive's options are dropped with it and their lines stay,
+      so each block below is placed by its own line; the first repeat was
+      reported as the whole of line 29"
+    files:
+      .vale.ini: |
+        [*.rst]
+        Vale.Repetition = YES
+      options.rst: |
+        Setup
+        =====
+
+        .. contents::
+           :local:
+
+        .. code-block:: yaml
+           :caption: first.yml
+
+           mode: plain
+
+        ======== =========================
+        Name     Notes
+        ======== =========================
+        |mode|   not supported by routers
+        ======== =========================
+
+        .. |mode| replace:: Enable Mode (Escalation)
+
+        Some routers do not take it, and few are supported by it.
+
+        See the :ref:`the API guide <api-guide>` for more.
+
+        .. code-block:: yaml
+           :caption: second.yml
+
+           mode: plain
+
+        - More is in the :ref:`the SSH guide <ssh-guide>`.
+    args: options.rst
+    exit: 1
+    want: |
+      options.rst:22:5:Vale.Repetition:'the' is repeated!
+      options.rst:29:14:Vale.Repetition:'the' is repeated!
+
+  - name: code-block-language-and-options
+    about: "a code block is code whatever its language or first option is
+      named; `html+jinja` and `:emphasize-lines:` had each left the block
+      read as text"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.rst]
+        Test.Rule = YES
+      styles/Test/Rule.yml: |
+        extends: existence
+        message: "found '%s'"
+        level: error
+        tokens:
+          - however
+      code.rst: |
+        Setup
+        =====
+
+        .. code-block:: python
+           :emphasize-lines: 2
+
+           def however():
+               return "however"
+
+        .. code-block:: html+jinja
+           :linenos:
+
+           <p>{{ however }}</p>
+
+        .. code:: c++
+
+           int however;
+
+        It goes on, however.
+    args: code.rst
+    exit: 1
+    want: |
+      code.rst:19:13:Test.Rule:found 'however'
+
+  - name: contents-is-a-comment
+    about: "a table of contents is left out with its title and options, and
+      what follows is read as written; its `backlinks` option and the first
+      letters of `following` had each been reported"
+    files:
+      .vale.ini: |
+        [*.rst]
+        Vale.Spelling = YES
+      toc.rst: |
+        Setup
+        =====
+
+        .. contents:: On this page
+           :backlinks: none
+
+        .. toctree::
+           :maxdepth: 1
+
+           Guide <guide>
+
+        Write a file with the following contents::
+
+           mode: plain
+
+        Then cheque the speling.
+    args: toc.rst
+    exit: 1
+    want: |
+      toc.rst:16:17:Vale.Spelling:Did you really mean 'speling'?

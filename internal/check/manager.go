@@ -547,7 +547,7 @@ func (mgr *Manager) addCheck(file []byte, chkName, path string) error {
 // is in registerCheck.
 func (mgr *Manager) compileCheck(file []byte, chkName, path string) (Rule, bool, error) {
 	// Load the rule definition.
-	generic, err := parse(file, path)
+	generic, err := parse(mgr.Config, file, path)
 	if err != nil {
 		return nil, false, err
 	}

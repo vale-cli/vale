@@ -207,6 +207,11 @@ func TestInlineSpans(t *testing.T) {
 		"a $x\n\ny$ b":                  "",
 		"see https://a.b/c. And d@e.f":  "url.bare 4-17, url.bare 23-28",
 		"`https://a.b` [c](http://d.e)": "code 0-13, url 17-29, link.inline 14-29, url.bare 1-12",
+		"a <code>(b)[c]</code> [d](e)":  "html 2-8, code 2-21, html 14-21, url 25-28, link.inline 22-28",
+		"a <CODE class=\"x\">b</CODE>":  "html 2-18, code 2-26, html 19-26",
+		"a <code>b and <codes>c</code>": "html 2-8, code 2-29, html 22-29",
+		"a <code>b\n\nc</code>":         "html 2-8, html 12-19",
+		"a <code>b":                     "html 2-8",
 	} {
 		var got []string
 		for _, in := range inlineSpans(text, false) {
@@ -214,6 +219,24 @@ func TestInlineSpans(t *testing.T) {
 		}
 		if strings.Join(got, ", ") != want {
 			t.Errorf("%q:\n got  %s\n want %s", text, strings.Join(got, ", "), want)
+		}
+	}
+}
+
+// In a table, a `code` element is closed in the cell that opens it.
+func TestCodeElementInATable(t *testing.T) {
+	for text, want := range map[string]int{
+		"| <code>a&#124;b</code> | c |": 1,
+		"| <code>a | b</code> |":        0,
+	} {
+		n := 0
+		for _, in := range inlineSpans(text, true) {
+			if in.Scope == "code" {
+				n++
+			}
+		}
+		if n != want {
+			t.Errorf("%q: got %d code spans, want %d", text, n, want)
 		}
 	}
 }

@@ -1624,6 +1624,12 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 			default:
 				if tag := reHTMLTag.FindString(rest); tag != "" {
 					add("html", i, i+len(tag))
+					// A `code` element is code from its opening tag to its
+					// closing one, as a span is from backticks to backticks.
+					if shut, end := codeElementEnd(rest, tag, table); shut > len(tag) {
+						add("code", i, i+end)
+						i += shut - 1
+					}
 				}
 			}
 		case '[':
@@ -1689,6 +1695,39 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 		return bareURLs(text, spans)
 	}
 	return spans
+}
+
+// reCodeOpen is the tag a `code` element opens with, and reCodeShut the one
+// that closes it.
+var (
+	reCodeOpen = regexp.MustCompile(`(?i)^<code(?:\s[^<>]*)?>$`)
+	reCodeShut = regexp.MustCompile(`(?i)</code\s*>`)
+)
+
+// codeElementEnd is where the `code` element that tag opens, at the start
+// of rest, is closed: where its closing tag starts and ends. Both are 0
+// when tag opens none, or nothing closes it in its paragraph, or in its
+// cell in a table.
+func codeElementEnd(rest, tag string, table bool) (int, int) {
+	if !reCodeOpen.MatchString(tag) || strings.HasSuffix(tag, "/>") {
+		return 0, 0
+	}
+	at := reCodeShut.FindStringIndex(rest[len(tag):])
+	if at == nil {
+		return 0, 0
+	}
+	held := rest[len(tag) : len(tag)+at[0]]
+	if strings.Contains(held, "\n\n") {
+		return 0, 0
+	}
+	if table {
+		for k := 0; k < len(held); k++ {
+			if held[k] == '\n' || held[k] == '|' && (k == 0 || held[k-1] != '\\') {
+				return 0, 0
+			}
+		}
+	}
+	return len(tag) + at[0], len(tag) + at[1]
 }
 
 // wordAt reports whether the character at i is a letter, a digit or an

@@ -101,14 +101,14 @@ type ruleShape struct {
 	// the pattern. Declaring it `bool` here made yaml.Unmarshal fail on every
 	// rule that used it, and auditRule dropped those rules silently -- so the
 	// rules most worth auditing were the ones the audit never saw.
-	Raw []string `yaml:"raw"`
+	Raw oneOrMore `yaml:"raw"`
 
 	// Ignorecase changes what a pattern costs to *compile*, not just what it
 	// matches: regexp2 works out the case orbit of every class member, and a
 	// negated class is a very large set to do that for.
 	Ignorecase bool `yaml:"ignorecase"`
 
-	Tokens  []interface{}     `yaml:"tokens"`
+	Tokens  anyOrMore         `yaml:"tokens"`
 	Token   string            `yaml:"token"`
 	Pattern string            `yaml:"pattern"`
 	Match   string            `yaml:"match"`
@@ -116,6 +116,41 @@ type ruleShape struct {
 	Second  string            `yaml:"second"`
 	Swap    pairs             `yaml:"swap"`
 	Either  map[string]string `yaml:"either"`
+}
+
+// oneOrMore is a list of strings. Vale reads one written as a single value
+// as a list of one.
+type oneOrMore []string
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (l *oneOrMore) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var list []string
+	if err := unmarshal(&list); err != nil {
+		var one string
+		if unmarshal(&one) != nil {
+			return err
+		}
+		list = []string{one}
+	}
+	*l = list
+	return nil
+}
+
+// anyOrMore is oneOrMore for a list whose entries aren't all strings.
+type anyOrMore []interface{}
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (l *anyOrMore) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var list []interface{}
+	if err := unmarshal(&list); err != nil {
+		var one string
+		if unmarshal(&one) != nil {
+			return err
+		}
+		list = []interface{}{one}
+	}
+	*l = list
+	return nil
 }
 
 // pairs is a `swap` table. Vale reads it as a map or, where the order of the

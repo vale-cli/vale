@@ -3,6 +3,7 @@ package check
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -229,6 +230,11 @@ func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error)
 
 	if strings.HasSuffix(rule.Script, ".tengo") {
 		file := core.FindConfigAsset(cfg, rule.Script, core.ScriptDir)
+		if file == "" {
+			return rule, core.NewE201FromTarget(
+				fmt.Sprintf("'%s' not found in %s", rule.Script, filepath.ToSlash(core.ScriptDir)),
+				rule.Script, path)
+		}
 
 		b, scriptErr := cfg.FS.ReadFile(file)
 		if scriptErr != nil {

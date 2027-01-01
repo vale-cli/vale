@@ -854,6 +854,37 @@ cases:
     want: |
       test.md:3:3:Vale.Spelling:Did you really mean 'mispeling'?
 
+  - name: audit-sample-rule-needs-outside-file
+    about: "`vale audit --sample` on one style still reports and times it when a rule needs a file from outside that folder: the rule is listed as not timed."
+    files:
+      doc.md: |
+        This is obviously fine.
+      styles/S/Word.yml: |
+        extends: existence
+        message: "Drop '%s'."
+        level: error
+        tokens:
+          - obviously
+      styles/S/Spell.yml: |
+        extends: spelling
+        message: "Did you mean '%s'?"
+        level: error
+        dictionaries:
+          - Ours
+      styles/S/Tags.yml: |
+        extends: script
+        message: "A tag."
+        scope: raw
+        script: Tags.tengo
+      styles/S/Terms.yml: |
+        extends: Other.Terms
+        level: warning
+    args: audit --sample doc.md styles/S
+    exit: 0
+    contains: |
+      3 rules not timed:
+          S.Spell: it doesn't load from these files alone, so it was left out: 'Ours.dic' not found
+
   - name: audit-package
     about: "`vale audit` reads a package where it stands: a floor under what its rules use, a script doing what Vale now does, and a rule with no case."
     files:

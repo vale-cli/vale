@@ -44,6 +44,9 @@ type measuredResult struct {
 	Rules          []measuredRule `json:"rules"`
 	Measured       int            `json:"measured"`
 	Idle           int            `json:"idle,omitempty"`
+	// Unloaded counts the idle rules that were left out: they need a file
+	// the package doesn't hold.
+	Unloaded int `json:"unloaded,omitempty"`
 	// FixableMs is the time of the rules an upgrade finding would speed up.
 	FixableMs float64 `json:"fixableMs,omitempty"`
 	Note      string  `json:"note"`
@@ -70,7 +73,10 @@ func measureStyle(fs *system.MemFS, files map[string]string, text, format string
 
 	// The floor: the whole style, no text. Everything it spends here is
 	// compilation, which is paid whether or not a rule ever fires.
-	ini, skipped := measureConfig(fs, files, format)
+	// A rule that needs a file from outside the package is left out of the
+	// timing: the rest is still measured.
+	all := files
+	ini, files, unloaded := measureConfig(fs, all, format)
 
 	floor, err := timeStyle(fs, files, ini, "", format)
 	if err != nil {
@@ -105,13 +111,14 @@ func measureStyle(fs *system.MemFS, files map[string]string, text, format string
 	sort.Float64s(wall)
 	out.LintMs = round(wall[len(wall)/2])
 
-	refs := ruleRefs(files)
-	for _, path := range ruleFiles(files) {
+	refs := ruleRefs(all)
+	for _, path := range ruleFiles(all) {
 		name := refs[path]
 		row := measuredRule{Rule: name, Alerts: alerts[name]}
-		if why, ok := skipped[core.StyleName(name)]; ok {
-			row.Error = "its style doesn't load on its own, so it was left out: " + why
+		if why, ok := unloaded[path]; ok {
+			row.Error = "it doesn't load from these files alone, so it was left out: " + why
 			out.Idle++
+			out.Unloaded++
 		} else if times := runs[name]; len(times) > 0 {
 			sort.Float64s(times)
 			row.LintMs = round(times[len(times)/2])
@@ -271,9 +278,13 @@ func ruleRefs(files map[string]string) map[string]string {
 // when its rules won't load without one: a scope it defines, such as a
 // commit's body, is unknown otherwise. A View for another format, such as
 // a notebook's, would read the sample as that format, so it's left out
-// when it isn't needed. A style that won't load even alone, such as one
-// that needs a dictionary its user supplies, is left out and returned.
-func measureConfig(fs *system.MemFS, files map[string]string, format string) (string, map[string]string) {
+// when it isn't needed.
+//
+// A rule that won't load from these files, such as one that needs a
+// dictionary its user supplies, is left out: the files come back without
+// it, beside why. A rule is tried without any other, then with those that
+// loaded, since it may inherit from one of them.
+func measureConfig(fs *system.MemFS, files map[string]string, format string) (string, map[string]string, map[string]string) {
 	view := ""
 	for path, text := range files {
 		if path == ".vale.ini" || strings.HasSuffix(path, "/.vale.ini") {
@@ -284,36 +295,76 @@ func measureConfig(fs *system.MemFS, files map[string]string, format string) (st
 		}
 	}
 	root := rulesStylesPath(files)
-	build := func(styles []string) (string, error) {
-		ini := "StylesPath = " + root + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + strings.Join(styles, ", ") + "\n"
-		err := loads(fs, files, ini)
-		if err != nil && view != "" && loads(fs, files, ini+view) == nil {
-			return ini + view, nil
-		}
-		return ini, err
+	rules := ruleFiles(files)
+	refs := ruleRefs(files)
+	styleAt := func(path string) string {
+		style, _, _ := strings.Cut(refs[path], ".")
+		return style
 	}
 
-	styles := strings.Split(styleOf(files), ", ")
-	ini, err := build(styles)
-	if err == nil || len(styles) < 2 {
-		return ini, nil
+	// build loads the files without those in drop, with every style that
+	// still has a rule turned on.
+	build := func(drop map[string]bool) (string, map[string]string, error) {
+		kept := make(map[string]string, len(files))
+		for path, text := range files {
+			if !drop[path] {
+				kept[path] = text
+			}
+		}
+		var styles []string
+		seen := map[string]bool{}
+		for _, path := range rules {
+			if style := styleAt(path); !drop[path] && !seen[style] {
+				seen[style] = true
+				styles = append(styles, style)
+			}
+		}
+		if len(rules) == 0 {
+			styles = []string{styleOf(files)}
+		}
+		ini := "StylesPath = " + root + "\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = " + strings.Join(styles, ", ") + "\n"
+		if len(styles) == 0 {
+			// Nothing may be left under the StylesPath to make it exist.
+			ini = "MinAlertLevel = suggestion\n"
+		}
+		err := loads(fs, kept, ini)
+		if err != nil && view != "" && loads(fs, kept, ini+view) == nil {
+			return ini + view, kept, nil
+		}
+		return ini, kept, err
 	}
-	skipped := map[string]string{}
-	var kept []string
-	for _, style := range styles {
-		if _, serr := build([]string{style}); serr != nil {
-			skipped[style] = loadError(serr)
-		} else {
-			kept = append(kept, style)
+
+	whole, _, err := build(nil)
+	if err == nil {
+		return whole, files, nil
+	}
+
+	drop := map[string]bool{}
+	var failed []string
+	for _, path := range rules {
+		alone := map[string]bool{}
+		for _, other := range rules {
+			alone[other] = other != path
+		}
+		if _, _, rerr := build(alone); rerr != nil {
+			failed = append(failed, path)
+			drop[path] = true
 		}
 	}
-	if len(kept) == 0 || len(skipped) == 0 {
-		return ini, nil
+	unloaded := map[string]string{}
+	for _, path := range failed {
+		drop[path] = false
+		if _, _, rerr := build(drop); rerr != nil {
+			unloaded[path] = loadError(rerr)
+			drop[path] = true
+		}
 	}
-	if trimmed, terr := build(kept); terr == nil {
-		return trimmed, skipped
+
+	ini, kept, err := build(drop)
+	if err != nil || len(unloaded) == 0 {
+		return whole, files, nil
 	}
-	return ini, nil
+	return ini, kept, unloaded
 }
 
 // loadError is what went wrong, without the error's title.
@@ -366,8 +417,11 @@ func measuredNote(r measuredResult) string {
 	note := fmt.Sprintf(
 		"%.1f ms of this style is compilation, before any text is read; linting %d bytes then took %.1f ms. Per-rule times are attributed inside that single run, so the tokenization and tagging every rule shares is paid once rather than charged to each. A rule that is slow *and* low on alertsPerMs is the one worth pruning.",
 		r.CompileFloorMs, r.SampleBytes, r.LintMs)
-	if r.Idle > 0 {
-		note += fmt.Sprintf(" %d rule(s) never ran on this sample and are listed at 0 ms; that is a fact about the sample, not about them.", r.Idle)
+	if n := r.Idle - r.Unloaded; n > 0 {
+		note += fmt.Sprintf(" %d rule(s) never ran on this sample and are listed at 0 ms; that is a fact about the sample, not about them.", n)
+	}
+	if r.Unloaded > 0 {
+		note += fmt.Sprintf(" %d rule(s) need a file these don't hold and were left out; each says which under `error`.", r.Unloaded)
 	}
 	return note
 }

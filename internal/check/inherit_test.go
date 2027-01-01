@@ -55,7 +55,7 @@ func flattenChild(t *testing.T, mgr *Manager, sp, body string) (baseCheck, error
 		t.Fatal(err)
 	}
 
-	generic, err := parse([]byte(body), path)
+	generic, err := parse(nil, []byte(body), path)
 	if err != nil {
 		t.Fatal(err)
 	}

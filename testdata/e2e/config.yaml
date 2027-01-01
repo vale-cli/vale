@@ -1247,8 +1247,8 @@ cases:
 
   - name: unreadable-document-continues
     about: a document that can't be parsed is reported, the rest are still
-      linted, and the run exits as an error; it used to stop the run at the
-      first such file
+      linted, and the run exits as an error; a page with front matter that
+      can't be read is linted without it
     files:
       _vale: |
         MinAlertLevel = suggestion
@@ -1284,12 +1284,72 @@ cases:
     args: .
     exit: 2
     want: |
+      W101 a-broken.md:2: the front matter can't be read, so its fields aren't linted: did not find expected ',' or ']'
       d-good.md:1:11:Vale.Spelling:Did you really mean 'speling'?
       test.md:1:66:Vale.Spelling:Use 'JavaScript' instead of 'javascript'.
       test.md:1:77:Vale.Spelling:Did you really mean 'agendize'?
-      a-broken.md:1:E201:yaml: line 1: did not find expected ',' or ']'
       b-tag.mdx:3:E201:Invalid MDX: the tag opened here never ends, so the rest of the file can't be read.
       c-expr.mdx:9:E201:Invalid MDX: the expression opened here never closes, so the rest of the file can't be read.
+
+  - name: front-matter-unreadable
+    about: a page whose front matter isn't valid YAML is still linted, without
+      its fields, and a warning names the line; other pages are unaffected
+    files:
+      _vale: |
+        MinAlertLevel = suggestion
+
+        [*.{md,rst}]
+        BasedOnStyles = Vale
+      a.md: |
+        ---
+        title: {#if ...}
+        tags: a speling mistake
+        ---
+
+        A mispeling here.
+      b.rst: |
+        ---
+        title: Fine
+        example:
+          - --json '{ "a": "b" }' $URL
+        ---
+
+        A mispeling here.
+      c.md: |
+        ---
+        title: A speling mistake
+        ---
+
+        Text.
+    args: --output=line a.md b.rst c.md
+    exit: 1
+    want: |
+      W101 a.md:3: the front matter can't be read, so its fields aren't linted: did not find expected ',' or '}'
+      W101 b.rst:3: the front matter can't be read, so its fields aren't linted: did not find expected key
+      a.md:6:3:Vale.Spelling:Did you really mean 'mispeling'?
+      b.rst:7:3:Vale.Spelling:Did you really mean 'mispeling'?
+      c.md:2:10:Vale.Spelling:Did you really mean 'speling'?
+
+  - name: no-skip-front-matter-unreadable
+    about: with `--no-skip`, front matter that can't be read is an error at
+      its line and the page isn't linted
+    files:
+      _vale: |
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = Vale
+      a.md: |
+        ---
+        title: {#if ...}
+        tags: a speling mistake
+        ---
+
+        A mispeling here.
+    args: --no-skip --output=line a.md
+    exit: 2
+    want: |
+      a.md:3:E201:did not find expected ',' or '}'
 
   - name: package-styles-dropped
     about: a project's section that replaces the styles a package turns on, and
@@ -2437,8 +2497,9 @@ cases:
       styles/T/Empty.yml:1:E201:'substitution' needs 'swap'
 
   - name: rule-duplicate-key
-    about: "YAML a rule's parser refuses, such as a key defined twice, loaded
-      the rule empty, so it never fired and nothing said why"
+    about: "a rule whose file writes a key twice loads with the later value,
+      as it did before Vale reported YAML errors, and a warning names both
+      lines"
     files:
       .vale.ini: |
         StylesPath = styles
@@ -2451,7 +2512,34 @@ cases:
         swap:
           very: really
           very: truly
+          quite: rather
+      test.md: |
+        It is very good and quite new.
     args: --output=line test.md
+    exit: 0
+    contains: |
+      W101 styles/T/Twice.yml:5: the key "very" is also on line 4; Vale is using the later one.
+      test.md:1:7:T.Twice:Use 'truly'.
+      test.md:1:21:T.Twice:Use 'rather'.
+
+  - name: no-skip-rule-duplicate-key
+    about: "with `--no-skip`, a key a rule's file writes twice is an error at
+      its line"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Twice.yml: |
+        extends: substitution
+        message: "Use '%s'."
+        swap:
+          very: really
+          very: truly
+      test.md: |
+        It is very good.
+    args: --output=line --no-skip test.md
     exit: 2
     contains: |
       styles/T/Twice.yml:5:E201:mapping key "very" already defined at line 4

@@ -34,3 +34,21 @@ func TestRequireFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedKeyKeepsTheLaterValue(t *testing.T) {
+	body := "extends: substitution\nmessage: m\nscope: heading\nscope: text\nswap:\n  a: b\n  a: c\n  d: e\n"
+
+	generic, err := parse(nil, []byte(body), "Twice.yml")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	swap, _ := generic["swap"].(map[string]interface{})
+	if generic["scope"] != "text" || swap["a"] != "c" || swap["d"] != "e" || len(swap) != 2 {
+		t.Errorf("got scope %v, swap %v", generic["scope"], swap)
+	}
+
+	// Anything else the decoder refuses is still an error.
+	if _, err = parse(nil, []byte("extends: existence\nmessage: [\n"), "Bad.yml"); err == nil {
+		t.Error("expected an error for a file that doesn't parse")
+	}
+}

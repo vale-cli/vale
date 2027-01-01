@@ -138,6 +138,56 @@ func TestMeasureLeavesOutAStyleThatWontLoad(t *testing.T) {
 	}
 }
 
+// One rule that needs a file from outside the package is left out, and the
+// others of its style are still timed.
+func TestMeasureLeavesOutARuleThatWontLoad(t *testing.T) {
+	word := "extends: existence\nmessage: x\nlevel: error\ntokens:\n  - obviously\n"
+	for name, broken := range map[string]string{
+		"a dictionary": "extends: spelling\nmessage: x\nlevel: error\ndictionaries:\n  - Missing\n",
+		"a script":     "extends: script\nmessage: x\nlevel: error\nscope: raw\nscript: Missing.tengo\n",
+		"a parent":     "extends: Other.Word\nlevel: warning\n",
+	} {
+		files := map[string]string{
+			"styles/Acme/Word.yml":   word,
+			"styles/Acme/Child.yml":  "extends: Acme.Word\nlevel: warning\n",
+			"styles/Acme/Broken.yml": broken,
+		}
+		m, err := measureStyle(system.NewMemFS(), files, "This is obviously fine.\n", "md")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if m.Unloaded != 1 {
+			t.Errorf("%s: unloaded = %d, want 1", name, m.Unloaded)
+		}
+		for _, r := range m.Rules {
+			switch r.Rule {
+			case "Acme.Word", "Acme.Child":
+				if r.Alerts != 1 || r.Error != "" {
+					t.Errorf("%s: %+v", name, r)
+				}
+			case "Acme.Broken":
+				if !strings.Contains(r.Error, "left out") {
+					t.Errorf("%s: %+v", name, r)
+				}
+			}
+		}
+	}
+}
+
+// With no rule that loads, the timing is empty and not an error.
+func TestMeasureWithNoRuleThatLoads(t *testing.T) {
+	files := map[string]string{
+		"styles/Acme/Spell.yml": "extends: spelling\nmessage: x\nlevel: error\ndictionaries:\n  - Missing\n",
+	}
+	m, err := measureStyle(system.NewMemFS(), files, "This is fine.\n", "md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Unloaded != 1 || m.Measured != 0 {
+		t.Errorf("got %+v", m)
+	}
+}
+
 // Escapes as a script's string holds them, from Changelog and AsciiDocDITA.
 func TestOwnSectionsReadsEscapedPatterns(t *testing.T) {
 	for _, line := range []string{

@@ -104,3 +104,22 @@ func TestTitleOf(t *testing.T) {
 		}
 	}
 }
+
+// A formula math2html can't convert comes out empty; the page around it is
+// still converted.
+func TestMathThatCantBeConverted(t *testing.T) {
+	src := "The constant :math:`K_{11}^{-\\frac12}` is here, and :math:`x^2` too.\n\n.. math::\n\n   K_{11}^{-\\frac12}\n\nThe end.\n"
+	out, err := ConvertBody([]byte(src), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(out)
+	for _, want := range []string{
+		`The constant <span class="formula"></span> is here, and <span class="formula"><i>x</i><sup>2</sup></span> too.`,
+		"The end.",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in:\n%s", want, html)
+		}
+	}
+}

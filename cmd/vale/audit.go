@@ -48,15 +48,17 @@ type audited struct {
 	} `json:"vale"`
 	Compared *mcp.Comparison `json:"compared"`
 	Measured *struct {
-		Floor   float64 `json:"compileFloorMs"`
-		Lint    float64 `json:"lintMs"`
-		Bytes   int     `json:"sampleBytes"`
-		Idle    int     `json:"idle"`
-		Fixable float64 `json:"fixableMs"`
-		Rules   []struct {
+		Floor    float64 `json:"compileFloorMs"`
+		Lint     float64 `json:"lintMs"`
+		Bytes    int     `json:"sampleBytes"`
+		Idle     int     `json:"idle"`
+		Unloaded int     `json:"unloaded"`
+		Fixable  float64 `json:"fixableMs"`
+		Rules    []struct {
 			Rule   string  `json:"rule"`
 			Ms     float64 `json:"lintMs"`
 			Alerts int     `json:"alerts"`
+			Error  string  `json:"error"`
 		} `json:"rules"`
 	} `json:"measured"`
 }
@@ -257,11 +259,19 @@ func auditReport(res audited) string {
 			fmt.Fprintf(&b, "  %8.2f ms  %4d %-7s %s\n", r.Ms, r.Alerts, pluralize("alert", r.Alerts), r.Rule)
 		}
 		fmt.Fprintf(&b, "\n  %.1f ms to compile the style, then %.1f ms to lint %d bytes.\n", m.Floor, m.Lint, m.Bytes)
-		if m.Idle > 0 {
-			fmt.Fprintf(&b, "  %d %s never ran on this sample.\n", m.Idle, pluralize("rule", m.Idle))
+		if n := m.Idle - m.Unloaded; n > 0 {
+			fmt.Fprintf(&b, "  %d %s never ran on this sample.\n", n, pluralize("rule", n))
 		}
 		if m.Fixable > 0 {
 			fmt.Fprintf(&b, "  %.1f ms of that is in rules with a speed fix above.\n", m.Fixable)
+		}
+		if m.Unloaded > 0 {
+			fmt.Fprintf(&b, "\n  %d %s not timed:\n", m.Unloaded, pluralize("rule", m.Unloaded))
+			for _, r := range m.Rules {
+				if r.Error != "" {
+					fmt.Fprintf(&b, "    %s: %s\n", r.Rule, r.Error)
+				}
+			}
 		}
 		b.WriteString("\n")
 	}

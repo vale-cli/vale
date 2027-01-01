@@ -1,12 +1,14 @@
 package check
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/mitchellh/mapstructure"
@@ -371,14 +373,88 @@ func alertWithGroups(chk Definition, loc []int, match string, groups []string, c
 	return a, nil
 }
 
-func parse(file []byte, path string) (map[string]interface{}, error) {
+// repeatedKeys holds the rule files already warned about: a run can build
+// more than one Manager from the same styles.
+var repeatedKeys sync.Map
+
+// keyTwice is how the decoder reports a mapping key written twice.
+var keyTwice = regexp.MustCompile(`^line (\d+): mapping key (.+) already defined at line (\d+)$`)
+
+// onlyRepeatedKeys reports whether err says no more than that some keys are
+// written twice, and returns one line for each.
+func onlyRepeatedKeys(err error, path string) ([]string, bool) {
+	var te *yaml.TypeError
+	if !errors.As(err, &te) || len(te.Errors) == 0 {
+		return nil, false
+	}
+	said := make([]string, 0, len(te.Errors))
+	for _, e := range te.Errors {
+		m := keyTwice.FindStringSubmatch(e)
+		if m == nil {
+			return nil, false
+		}
+		said = append(said, fmt.Sprintf(
+			"%s:%s: the key %s is also on line %s; Vale is using the later one.",
+			core.DisplayPath(path), m[1], m[2], m[3]))
+	}
+	return said, true
+}
+
+// decodeLastKeys decodes a rule whose file writes a key twice, keeping the
+// later value of each.
+func decodeLastKeys(file []byte, out *map[string]interface{}) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(file, &doc); err != nil {
+		return err
+	}
+	dropEarlierKeys(&doc)
+	return doc.Decode(out)
+}
+
+// dropEarlierKeys removes, from every mapping under n, each key that is
+// written again further down.
+func dropEarlierKeys(n *yaml.Node) {
+	if n.Kind == yaml.MappingNode {
+		kept := n.Content[:0]
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, again := n.Content[i], false
+			for j := i + 2; j+1 < len(n.Content); j += 2 {
+				if o := n.Content[j]; o.Kind == k.Kind && o.Value == k.Value {
+					again = true
+					break
+				}
+			}
+			if !again {
+				kept = append(kept, k, n.Content[i+1])
+			}
+		}
+		n.Content = kept
+	}
+	for _, c := range n.Content {
+		dropEarlierKeys(c)
+	}
+}
+
+func parse(cfg *core.Config, file []byte, path string) (map[string]interface{}, error) {
 	generic := map[string]interface{}{}
 
-	if err := yaml.Unmarshal(file, &generic); err != nil {
+	err := yaml.Unmarshal(file, &generic)
+	if said, ok := onlyRepeatedKeys(err, path); ok && !cfg.NoSkip() {
+		// The rule still loads, with the later value of each key. With
+		// `--no-skip` it's an error at its line.
+		if _, seen := repeatedKeys.LoadOrStore(path, true); !seen {
+			for _, s := range said {
+				core.Warn(s)
+			}
+		}
+		generic = map[string]interface{}{}
+		err = decodeLastKeys(file, &generic)
+	}
+
+	if err != nil {
 		// A syntax error reads `yaml: line 3: ...`; a well-formed file the
-		// decoder still refuses, such as one with a key defined twice, reads
-		// `yaml: unmarshal errors:` with its lines below. Either stops the
-		// rule: unreported, it loaded empty and never fired.
+		// decoder still refuses reads `yaml: unmarshal errors:` with its
+		// lines below. Either stops the rule.
 		r := regexp.MustCompile(`line (\d+): (.+)`)
 		if groups := r.FindStringSubmatch(err.Error()); groups != nil {
 			i, erri := strconv.Atoi(groups[1])

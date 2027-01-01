@@ -155,7 +155,9 @@ func prepMarkdown(content string) string {
 	return maskListNumbers(body)
 }
 
-// maskListNumbers masks the number that opens a line, `12.`.
+// maskListNumbers masks the number that opens a line as a list's item,
+// `12.`: what follows is space or the line's end. A line a paragraph wraps
+// onto may open with `0.5`, which is text.
 func maskListNumbers(body string) string {
 	var out []byte
 	for at := 0; at < len(body); {
@@ -163,7 +165,9 @@ func maskListNumbers(body string) string {
 		for end < len(body) && body[end] >= '0' && body[end] <= '9' {
 			end++
 		}
-		if end > at && end < len(body) && body[end] == '.' {
+		marker := end > at && end < len(body) && body[end] == '.' &&
+			(end+1 == len(body) || strings.IndexByte(" \t\r\n", body[end+1]) >= 0)
+		if marker {
 			if out == nil {
 				out = []byte(body)
 			}

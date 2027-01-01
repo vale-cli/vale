@@ -2,6 +2,9 @@ package lint
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/vale-cli/vale/v3/internal/check"
@@ -14,7 +17,7 @@ func (l *Linter) lintMetadata(f *core.File) error {
 
 	body, _, err := core.ParseFrontMatter(f.Content, &metadata)
 	if err != nil {
-		return core.NewE201FromPosition(err.Error(), f.Path, 1)
+		return l.unreadFrontMatter(f, err, true)
 	}
 
 	fm, fmErr := extractFrontMatter(f.Content, body)
@@ -57,7 +60,7 @@ func (l *Linter) lintMetadata(f *core.File) error {
 func (l *Linter) lintFrontMatterValues(f *core.File, fm string, ignored check.Scope) error {
 	values, err := core.FrontMatterValues(fm, strings.Split(f.Content, "\n"))
 	if err != nil {
-		return core.NewE201FromPosition(err.Error(), f.Path, 1)
+		return l.unreadFrontMatter(f, err, false)
 	}
 
 	kept := values[:0]
@@ -73,6 +76,46 @@ func (l *Linter) lintFrontMatterValues(f *core.File, fm string, ignored check.Sc
 	err = l.lintScopedValues(f, kept)
 	f.NormedExt, f.MetaScope = normed, meta
 	return err
+}
+
+// decodeLine is the line a decoder's error names, and the text before the
+// message itself.
+var decodeLine = regexp.MustCompile(`^(?:yaml|toml): line (\d+)(?: \([^)]*\))?: `)
+
+// unreadFrontMatter answers front matter that can't be decoded: the page is
+// still linted, without its fields. With `--no-skip` it's an error.
+//
+// The decoder counts lines from the one after the opening delimiter when
+// inner is set, and from the top of the file otherwise.
+func (l *Linter) unreadFrontMatter(f *core.File, err error, inner bool) error {
+	lines := strings.Split(f.Content, "\n")
+	first := 0
+	for first < len(lines)-1 && strings.TrimSpace(lines[first]) == "" {
+		first++
+	}
+	last := first + 1
+	for last < len(lines) && !slices.Contains([]string{"---", "+++", ";;;", "}"}, strings.TrimSpace(lines[last])) {
+		last++
+	}
+
+	// Lines count from 1: the opening delimiter is on first+1, and the
+	// fields run to the line numbered last.
+	why, at := err.Error(), first+1
+	if m := decodeLine.FindStringSubmatch(why); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		if at, why = n, why[len(m[0]):]; inner {
+			at += first + 1
+		}
+		// Decoders place some errors a line late: keep to the fields.
+		at = max(first+2, min(at, last))
+	}
+
+	if l.Manager.Config.NoSkip() {
+		return core.NewE201FromPosition(why, f.Path, at)
+	}
+	core.Warn(fmt.Sprintf("%s:%d: the front matter can't be read, so its fields aren't linted: %s",
+		core.DisplayPath(f.Path), at, why))
+	return nil
 }
 
 func extractFrontMatter(file, body string) (string, error) {

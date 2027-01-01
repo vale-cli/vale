@@ -53,6 +53,25 @@ func TestAuditReadsRawRules(t *testing.T) {
 	}
 }
 
+// Vale reads a list written as one value as a list of one, so the audit
+// does too: the rule is read, and checked like any other.
+func TestAuditReadsAListWrittenAsOneValue(t *testing.T) {
+	for _, tc := range []struct{ rule, check string }{
+		{"extends: existence\nmessage: x\nscope: list\nraw: '[,;]$'\n", ""},
+		{"extends: existence\nmessage: x\nnonword: true\ntokens: threat\n", "unbounded-nonword"},
+	} {
+		findings := auditFindings(t, map[string]string{"styles/Acme/One.yml": tc.rule})
+		for _, f := range findings {
+			if f.CostClass == "unreadable" {
+				t.Errorf("a single value must parse cleanly; got %q", f.Reason)
+			}
+		}
+		if tc.check != "" && !hasCheck(findings, tc.check) {
+			t.Errorf("expected %s on the one token; got %+v", tc.check, findings)
+		}
+	}
+}
+
 // A rule the audit cannot read has to say so. Returning no findings reads as
 // "clean", which is how the raw drift stayed invisible.
 func TestAuditReportsUnreadableRule(t *testing.T) {
@@ -137,4 +156,13 @@ func TestAuditUnscopedAdviceAvoidsSubDocumentScopes(t *testing.T) {
 			t.Errorf("advice must warn off subdividing scopes; got %q", f.Fix)
 		}
 	}
+}
+
+func hasCheck(findings []auditFinding, check string) bool {
+	for _, f := range findings {
+		if f.Check == check {
+			return true
+		}
+	}
+	return false
 }

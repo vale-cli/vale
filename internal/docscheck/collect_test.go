@@ -83,3 +83,21 @@ func TestEmptyLinkIsPlacedByItsText(t *testing.T) {
 		t.Errorf("the empty link is on line %d, want 8", got.Line)
 	}
 }
+
+// A link written by label is placed at its label's definition, not at the
+// first place its target's text is written: `#` is also a heading's mark.
+func TestLabeledLinkIsPlacedAtItsDefinition(t *testing.T) {
+	src := "Like the [`old` release], and [inline](#).\n\n## A heading\n\nWith [another][] and <https://a.b/#c>.\n\n[`old` release]: #\n[another]: #\n"
+	html := `<p>Like the <a href="#"><code>old</code> release</a>, and <a href="#">inline</a>.</p>` +
+		`<h2>A heading</h2><p>With <a href="#">another</a> and <a href="https://a.b/#c">https://a.b/#c</a>.</p>`
+	set := Collect([]byte(html), strings.SplitAfter(src, "\n"), ".md")
+	if len(set.Links) != 4 {
+		t.Fatalf("got %d links, want 4", len(set.Links))
+	}
+	for i, want := range [][2]int{{7, 18}, {1, 40}, {8, 12}, {5, 23}} {
+		got := set.Links[i]
+		if len(got.Span) != 2 || got.Line != want[0] || got.Span[0] != want[1] {
+			t.Errorf("link %d (%q) is at %d:%v, want %d:%d", i, got.Text, got.Line, got.Span, want[0], want[1])
+		}
+	}
+}

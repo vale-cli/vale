@@ -92,7 +92,7 @@ func (mgr *Manager) flatten(generic baseCheck, path string, seen []string) (base
 		return nil, core.NewE201FromPosition(err.Error(), parentPath, 1)
 	}
 
-	parent, err := parse(data, parentPath)
+	parent, err := parse(mgr.Config, data, parentPath)
 	if err != nil {
 		return nil, err
 	}

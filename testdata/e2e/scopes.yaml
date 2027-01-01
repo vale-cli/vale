@@ -1718,6 +1718,51 @@ cases:
       test.md:3:5:M.Marker:Write emphasis one way: '*' or '_'.
       test.md:7:1:M.Long:Break this line.
 
+  - name: raw-blocks-code-element
+    about: "`~code` beside `raw` holds for what a `code` element written as
+      HTML holds, in a paragraph, a list and a table's cell, as it does for
+      what backticks hold. The tags themselves are still `html`."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Reversed.yml: |
+        extends: existence
+        message: "Write a link as '[text](url)'."
+        level: warning
+        nonword: true
+        scope: 'raw & doc(p, li, table) & ~code'
+        tokens:
+          - '\([^()\n]+\)\[[^\]\n]+\]'
+      styles/M/Tag.yml: |
+        extends: existence
+        message: "A tag: '%s'."
+        level: suggestion
+        nonword: true
+        scope: 'raw & doc(p) & html'
+        tokens:
+          - '</?code>'
+      test.md: |
+        A pattern, <code>(a|b)[cd]</code>, and a link (text)[url].
+
+        * <code>(3rd|[Tt]hird)[-_]?[Pp]arty/</code>
+        * (text)[url]
+
+        | Pattern | Files |
+        | --- | --- |
+        | <code>(c&#124;m)[jt]s</code> | (text)[url] |
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:12:M.Tag:A tag: '<code>'.
+      test.md:1:27:M.Tag:A tag: '</code>'.
+      test.md:1:47:M.Reversed:Write a link as '[text](url)'.
+      test.md:4:3:M.Reversed:Write a link as '[text](url)'.
+      test.md:8:34:M.Reversed:Write a link as '[text](url)'.
+
   - name: raw-blocks-rows-and-items
     about: "a formula may be asked of each line of a block: `row` is which
       line of it this is, and `cells` how many cells it has as a row of a
@@ -1906,6 +1951,42 @@ cases:
       test.md:12:1:L.Lang:Say what language the code is in.
       test.md:20:3:L.Lang:Say what language the code is in.
 
+
+
+  - name: meta-labeled-link-at-its-definition
+    about: "a link written by label has its target in the label's
+      definition, and a rule on `meta.class.url` reports it there: not at a
+      heading's `#`, and not at another label's definition of the same
+      target. An inline link's target is reported where it is."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = M
+      styles/M/Empty.yml: |
+        extends: occurrence
+        message: "Give the link somewhere to go."
+        level: warning
+        scope: meta.class.url
+        token: '[^#]'
+        min: 1
+      test.md: |
+        Like the [`old` release], and [inline](#).
+
+        ## A heading
+
+        With [another][] here.
+
+        [`old` release]: #
+        [another]: #
+    args: test.md
+    exit: 0
+    want: |
+      test.md:1:40:M.Empty:Give the link somewhere to go.
+      test.md:7:18:M.Empty:Give the link somewhere to go.
+      test.md:8:12:M.Empty:Give the link somewhere to go.
 
   - name: meta-empty-link-is-placed
     about: "a link with no target is reported where it is written, however

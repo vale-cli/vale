@@ -3063,3 +3063,31 @@ cases:
     want: |
       result.go:11:43:T.Wrap:'note that wraps' read as one sentence
       view.go:11:43:T.Wrap:'note that wraps' read as one sentence
+
+  - name: md-number-opens-a-wrapped-line
+    about: "a line a paragraph wraps onto may open with a number and a dot,
+      `0.5`, which is no list item: its text is found where it is written,
+      and an alert in a paragraph further down is placed on its own words,
+      not on the same letters inside a later word"
+    files:
+      .vale.ini: |
+        MinAlertLevel = suggestion
+
+        [*.md]
+        Vale.Repetition = YES
+      test.md: |
+        The release I'd call
+        0.5 I'd say.
+
+        ```
+        axum 0.5,
+        ```
+
+        Now we're sure it is is to
+        have you
+        find Discord at
+        https://discord.gg/tokio
+    args: --output=line test.md
+    exit: 1
+    want: |
+      test.md:8:19:Vale.Repetition:'is' is repeated!

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"html"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -128,6 +129,7 @@ func treeTokens(doc *xhtml.Node) func() (xhtml.TokenType, xhtml.Token) {
 func collect(next func() (xhtml.TokenType, xhtml.Token), lines []string, ext string) *core.LinkSet {
 	set := &core.LinkSet{Links: []core.Link{}, Anchors: []core.Anchor{}}
 	loc := newLocator(strings.Join(lines, ""))
+	loc.labeled = markdownFamily[ext]
 
 	var links []*openLink
 	var head *openHeading
@@ -418,6 +420,85 @@ type locator struct {
 	// lastPct and lastAmp are where the source last has a `%` and a `&`:
 	// past them, nothing percent-encoded or escaped is left to find.
 	lastPct, lastAmp int
+	// labeled is whether the source writes a link by label, its target in
+	// a definition: Markdown. defs is each target's definitions, once read.
+	labeled bool
+	defs    map[string][]definition
+}
+
+// A definition is where a link's label is given its target: `[label]: to`.
+type definition struct {
+	label string
+	at, n int // where the target is written, and how long it is
+}
+
+// definitions are the lines of the source that define a label as target.
+func (l *locator) definitions(target string) []definition {
+	if defs, ok := l.defs[target]; ok {
+		return defs
+	}
+	var ways []string
+	for _, form := range forms(target) {
+		ways = append(ways, regexp.QuoteMeta(form))
+	}
+	re := regexp.MustCompile(`(?m)^ {0,3}\[([^\]\n]+)\]:[ \t]*<?(` + strings.Join(ways, "|") + `)>?(?:[ \t]|$)`)
+	defs := []definition{}
+	for _, m := range re.FindAllStringSubmatchIndex(l.src, -1) {
+		defs = append(defs, definition{label: labelText(l.src[m[2]:m[3]]), at: m[4], n: m[5] - m[4]})
+	}
+	if l.defs == nil {
+		l.defs = map[string][]definition{}
+	}
+	l.defs[target] = defs
+	return defs
+}
+
+// labelText is a label as the text of a link written with it alone reads:
+// without the marks of code and emphasis, whatever its case and spacing.
+func labelText(s string) string {
+	s = strings.NewReplacer("`", "", "*", "", "_", "").Replace(s)
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// defined is where a link by label has its target: in the definition of
+// the label its text is, else where found already is when that is a
+// definition, else in the first definition of the target from `from` on.
+// after is where the link's text ends, or -1 when it wasn't found: then
+// only a definition of its label will do. ok is false when the page has
+// no such definition, or found is the target written after the text, as
+// an inline link's is.
+func (l *locator) defined(target, text string, found, from, after int) (at, n int, ok bool) { //nolint:nonamedreturns // three results read better named
+	placed := after >= 0 && found >= after
+	if placed {
+		if gap := strings.TrimSuffix(l.src[after:found], "<"); strings.HasSuffix(gap, "](") && !strings.Contains(gap, "[") {
+			return 0, 0, false
+		}
+	}
+	defs := l.definitions(target)
+	want := labelText(text)
+	for _, d := range defs {
+		if d.label == want {
+			return d.at, d.n, true
+		}
+	}
+	if !placed {
+		// Only its label says which definition is the link's.
+		return 0, 0, false
+	}
+	for _, d := range defs {
+		if d.at == found {
+			return 0, 0, false
+		}
+	}
+	for _, d := range defs {
+		if d.at >= from {
+			return d.at, d.n, true
+		}
+	}
+	if len(defs) > 0 {
+		return defs[0].at, defs[0].n, true
+	}
+	return 0, 0, false
 }
 
 func newLocator(src string) *locator {
@@ -583,6 +664,7 @@ func plainForm(s string) bool {
 // rewrote it; the one found is reported as the target.
 func (l *locator) link(kind, target, text string, alts ...sourceForm) core.Link {
 	from := l.cursor
+	after := -1 // where the text ends, when it is found
 	if text != "" && text != target {
 		// Only as far as it would be taken: within three lines.
 		limit := len(l.src)
@@ -592,6 +674,7 @@ func (l *locator) link(kind, target, text string, alts ...sourceForm) core.Link 
 		if at, n := l.findWithin(forms(text), l.cursor, limit); at >= 0 && l.lineOf(at)-l.lineOf(l.cursor) <= 3 {
 			from = at
 			l.cursor = at + n
+			after = at + n
 		} else if target == "" {
 			// Only its text says where a link with no target is: in its
 			// brackets first, after the last link placed or, when the
@@ -630,6 +713,14 @@ func (l *locator) link(kind, target, text string, alts ...sourceForm) core.Link 
 		// Generated: the converter wrote it, and the source has no such text.
 		out.Line = l.lineOf(from) + 1
 		return out
+	}
+
+	if l.labeled && !inline {
+		// A target as short as `#` is written in many places that are no
+		// target. A link by label has its in the label's definition.
+		if d, m, ok := l.defined(out.Target, text, at, from, after); ok {
+			at, n = d, m
+		}
 	}
 
 	line := l.lineOf(at)

@@ -1247,6 +1247,28 @@ cases:
     contains: |
       S.Slow
 
+  - name: script-file-missing
+    about: "a rule whose `script` names a file that isn't under
+      `config/scripts` is an error at that line, and the message names the
+      file and where it was looked for"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/Tags.yml: |
+        extends: script
+        message: "A tag."
+        scope: raw
+        script: Tags.tengo
+      test.md: |
+        Text.
+    args: --output=line test.md
+    exit: 2
+    want: |
+      styles/T/Tags.yml:4:E201:'Tags.tengo' not found in config/scripts
+
   - name: script-imports-and-vale-module
     about: "a `script` rule imports its own style's functions by their place
       under the styles path, `import(\"S/lib/names\")` for

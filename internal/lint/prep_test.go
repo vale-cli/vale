@@ -21,7 +21,28 @@ func TestPrepMarkdownKeepsLength(t *testing.T) {
 	if got := prepMarkdown(src); got != masked {
 		t.Errorf("prepMarkdown(%q) = %q, want %q", src, got, masked)
 	}
-	if got, want := maskListNumbers("1. one\n22. two\n3 no\n"), "** one\n*** two\n3 no\n"; got != want {
+	if got, want := maskListNumbers("1. one\n22. two\n3 no\n0.5 no\n4.\n5."), "** one\n*** two\n3 no\n0.5 no\n**\n**"; got != want {
 		t.Errorf("maskListNumbers = %q, want %q", got, want)
+	}
+}
+
+// A directive's options are dropped with it, and the page keeps its lines:
+// a block is placed by the line it starts on.
+func TestLiteralBlocksKeepLines(t *testing.T) {
+	for _, c := range [][2]string{
+		{".. code-block:: yaml\n   :caption: a.yml\n   :linenos:\n\n   k: v\n\nText.\n", "::\n\n\n\n   k: v\n\nText.\n"},
+		{".. code-block:: python\n   :emphasize-lines: 2\n\n   x = 1\n", "::\n\n\n   x = 1\n"},
+		{".. code-block:: html+jinja\n   :linenos:\n\n   {{ x }}\n", "::\n\n\n   {{ x }}\n"},
+		{".. code:: c++\n\n   int x;\n", "::\n\n   int x;\n"},
+		{".. code:: sh\n\n   ls\n", "::\n\n   ls\n"},
+		// A table of contents becomes a comment, and so do its options.
+		{".. contents::\n   :local:\n\nText.\n", "..\n   :local:\n\nText.\n"},
+		{".. contents:: On this page\n   :depth: 2\n\nText.\n", ".. On this page\n   :depth: 2\n\nText.\n"},
+		{".. contents:: :local:\n\nText.\n", ".. :local:\n\nText.\n"},
+		{"It has the following contents::\n\n   x\n", "It has the following contents::\n\n   x\n"},
+	} {
+		if got := literalBlocks(c[0]); got != c[1] {
+			t.Errorf("literalBlocks(%q) = %q, want %q", c[0], got, c[1])
+		}
 	}
 }
