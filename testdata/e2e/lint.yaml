@@ -2084,6 +2084,55 @@ cases:
     absent:
       - T.W
 
+  - name: xml-doctype-is-its-own
+    about: "An XML document is read with the declarations written in it. The
+      files its `<!DOCTYPE>` names are not read: an entity from one is its
+      character when the name is standard, and is empty otherwise. Line
+      numbers are the document's own."
+    requires: xsltproc
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.xml]
+        BasedOnStyles = T
+        Transform = doc.xsl
+      styles/T/W.yml: |
+        extends: existence
+        message: "'%s'"
+        level: error
+        tokens:
+          - very
+          - elsewhere
+      doc.xsl: |
+        <?xml version="1.0"?>
+        <xsl:stylesheet version="1.0"
+            xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+          <xsl:output method="html"/>
+          <xsl:template match="/doc">
+            <html><body>
+              <xsl:for-each select="para"><p><xsl:value-of select="."/></p></xsl:for-each>
+            </body></html>
+          </xsl:template>
+        </xsl:stylesheet>
+      other.txt: |
+        elsewhere
+      doc.xml: |
+        <?xml version="1.0"?>
+        <!DOCTYPE doc SYSTEM "other.txt" [
+          <!ENTITY name "Vale">
+          <!ENTITY text SYSTEM "other.txt">
+        ]>
+        <doc>
+        <para>&name;&mdash;this is very good.</para>
+        <para>&text;</para>
+        </doc>
+    args: doc.xml
+    exit: 1
+    want: |
+      doc.xml:7:28:T.W:'very'
+
   - name: ignored-class-covers-alt-text
     about: "#1219 -- an image's alt text inside an element with an ignored
       class is skipped with the block, in HTML and in the HTML Asciidoctor

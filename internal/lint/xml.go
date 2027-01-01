@@ -28,17 +28,22 @@ func (l *Linter) lintXML(file *core.File) error {
 			errors.New("no XSLT transform provided; set Transform in this file's section"))
 	}
 
+	src, err := ownDoctype(file.Content)
+	if err != nil {
+		return core.NewDocumentError(file.Path, err)
+	}
+
 	args := append([]string{}, xsltArgs...)
 	args = append(args, []string{file.Transform, "-"}...)
 
 	ctx, cancel := context.WithTimeout(context.Background(), xsltLimit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, xsltproc, args...)
-	cmd.Stdin = strings.NewReader(file.Content)
+	cmd.Stdin = strings.NewReader(src)
 	cmd.Stdout = &out
 	cmd.Stderr = &eut
 
-	if err := cmd.Run(); err != nil {
+	if err = cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return core.NewDocumentError(file.Path, fmt.Errorf("xsltproc did not finish within %s", xsltLimit))
 		}
