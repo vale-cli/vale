@@ -3091,3 +3091,67 @@ cases:
     exit: 1
     want: |
       test.md:8:19:Vale.Repetition:'is' is repeated!
+
+  - name: html-list-alert-on-its-line
+    about: "a bracket that closes a link in raw HTML is not looked for on a
+      later line, so the words after it keep their place; with a TokenIgnores
+      pattern that matches the link's text, `don't` on line 4 had been
+      reported on line 6"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.md]
+        BasedOnStyles = S
+        TokenIgnores = (\w+-\w+)+
+      styles/S/Contractions.yml: |
+        extends: substitution
+        message: "Use '%s' instead of '%s'."
+        level: error
+        ignorecase: true
+        swap:
+          don't: do not
+      test.md: |
+        # Fixes
+
+        <ul>
+          <li>[<a href='https://example.com/browse/VCP-125'>VCP-125</a>] - The message should say You don&#39;t have access
+          </li>
+          <li>[<a href='https://example.com/browse/VCP-127'>VCP-127</a>] - Cloning datastores fails
+          </li>
+        </ul>
+    args: --output=line test.md
+    exit: 1
+    want: |
+      test.md:4:95:S.Contractions:Use 'do not' instead of 'don't'.
+
+  - name: token-ignores-in-raw-html
+    about: "a TokenIgnores match in a raw HTML block is ignored as it is in
+      a paragraph, and one in an attribute is left as written: the link's
+      text and the word after it had each been linted, with backticks
+      around them"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.md]
+        BasedOnStyles = S
+        TokenIgnores = (\w+-\w+)
+      styles/S/Name.yml: |
+        extends: existence
+        message: "Found '%s'."
+        level: warning
+        tokens:
+          - acme
+      test.md: |
+        # Fixes
+
+        <ul>
+          <li>[<a href='https://example.com/browse/acme-125'>acme-125</a>] - The acme-cli tool from acme
+          </li>
+        </ul>
+
+        The acme-cli tool and <a href='https://example.com/acme-127'>a link</a> from acme.
+    args: --output=line test.md
+    exit: 0
+    want: |
+      test.md:4:93:S.Name:Found 'acme'.
+      test.md:8:78:S.Name:Found 'acme'.

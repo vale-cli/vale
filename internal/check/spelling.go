@@ -26,6 +26,7 @@ var defaultFilters = []*regexp.Regexp{
 	regexp.MustCompile(`[A-Z]{1}[a-z]+[A-Z]+\w+`),
 	regexp.MustCompile(`[A-Z]+$`),
 	regexp.MustCompile(`[^a-zA-Z_']`),
+	regexp.MustCompile(`^[A-Z]{2,}s$`),
 }
 
 // Spelling checks text against a Hunspell dictionary.
@@ -253,6 +254,9 @@ OUTER:
 		if s.stdFilters && s.skipped(word) {
 			continue
 		}
+		if isShortcode(checkTxt, offsets[i], found) {
+			continue
+		}
 		for _, filter := range s.Filters {
 			if filter.MatchString(word) {
 				continue OUTER
@@ -306,6 +310,25 @@ OUTER:
 	}
 
 	return alerts, nil
+}
+
+// isShortcode reports whether the word at offset is an emoji's name between
+// colons, `:warning:`, which is markup and not a word.
+func isShortcode(text string, offset int, word string) bool {
+	name, found := strings.CutPrefix(word, ":")
+	if !found {
+		return false
+	}
+	if end := offset + len(word); !strings.HasSuffix(name, ":") && (end >= len(text) || text[end] != ':') {
+		return false
+	}
+	name = strings.TrimSuffix(name, ":")
+	for _, r := range name {
+		if !unicode.IsLower(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_+-", r) {
+			return false
+		}
+	}
+	return name != ""
 }
 
 // skipped reports whether the built-in filters skip a word. With `split`,

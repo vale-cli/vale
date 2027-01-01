@@ -1815,3 +1815,78 @@ cases:
       test.txt:3:9:S.Long:'interdepartmental' is a long word.
       test.txt:3:27:S.Long:'reorganization' is a long word.
       test.txt:3:43:S.Long:'notwithstanding' is a long word.
+
+  - name: sentence-case-after-a-number
+    about: "a heading that opens with a section or version number, or with a
+      component, is right with either case for the word after it: `5.1 Seed
+      commands` and the heading under an icon had each been reported"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [*.{md,mdx}]
+        BasedOnStyles = S
+      styles/S/Case.yml: |
+        extends: capitalization
+        message: "'%s' should be '%s'."
+        level: warning
+        scope: heading
+        match: $sentence
+      test.md: |
+        # Release notes
+
+        ### 5.1 Seed commands
+
+        ## 1.0.4 (March 16, 2020)
+
+        ## 2.0 release notes
+
+        ## 2. Install the package
+
+        ### 5.2 Seed Commands
+
+        ## 3. install the package
+      page.mdx: |
+        # Products
+
+        ### <Icon name="flag" /> Feature flags
+
+        ### <Icon name="flag" /> Feature Flags
+    args: .
+    exit: 0
+    want: |
+      page.mdx:5:1:S.Case:'******************** Feature Flags' should be '******************** Feature flags'.
+      test.md:11:5:S.Case:'5.2 Seed Commands' should be '5.2 Seed commands'.
+      test.md:13:4:S.Case:'3. install the package' should be '3. Install the package'.
+
+  - name: spelling-acronym-plurals-and-shortcodes
+    about: "an acronym's plural is skipped as the acronym is, and an emoji's
+      name between colons isn't a word, with or without the built-in filters:
+      `PINs` and `:information_source` had each been reported"
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        [acronyms.md]
+        BasedOnStyles = Vale
+        [emoji.md]
+        BasedOnStyles = S
+      styles/S/Typos.yml: |
+        extends: spelling
+        message: "Typo: '%s'"
+        level: warning
+        custom: true
+      acronyms.md: |
+        # Cards
+
+        Enter the PINs for both SIMs, then ask the NGOs about the pinz.
+      emoji.md: |
+        # Notes
+
+        > :information_source: Note that the pinz are wrong.
+
+        A :warning: here, but :wroong isn't one.
+    args: .
+    exit: 1
+    want: |
+      acronyms.md:3:59:Vale.Spelling:Did you really mean 'pinz'?
+      emoji.md:3:38:S.Typos:Typo: 'pinz'
+      emoji.md:5:23:S.Typos:Typo: ':wroong'

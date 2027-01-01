@@ -242,7 +242,11 @@ func applyInlinePatterns(c *core.Config, exts extensionConfig, content string) (
 					)
 				}
 				var err error
-				content, err = pat.Replace(content, inline, 0, -1)
+				if exts.Normed == ".md" && strings.Contains(content, "<") {
+					content, err = ignoreTokensMD(pat, content)
+				} else {
+					content, err = pat.Replace(content, inline, 0, -1)
+				}
 				if err != nil {
 					return content, core.NewE201FromTarget(
 						err.Error(),
@@ -254,6 +258,61 @@ func applyInlinePatterns(c *core.Config, exts extensionConfig, content string) (
 		}
 	}
 	return content, nil
+}
+
+// reHTMLBlock is a line that opens a raw HTML block in Markdown, which runs
+// to the next blank line.
+var reHTMLBlock = regexp.MustCompile(`(?i)^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$)`)
+
+// reOpenAttr is a tag read up to a place inside a quoted attribute value.
+var reOpenAttr = regexp.MustCompile(`^<[A-Za-z][\w:.-]*(?:\s+[^\s"'=<>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>` + "`" + `]+))?)*\s+[^\s"'=<>/]+\s*=\s*(?:"[^"]*|'[^']*)$`)
+
+// htmlBlocks returns the byte range of each raw HTML block in a Markdown
+// document, in order.
+func htmlBlocks(content string) [][2]int {
+	var blocks [][2]int
+	start, at := -1, 0
+	for _, line := range strings.SplitAfter(content, "\n") {
+		switch {
+		case start < 0 && reHTMLBlock.MatchString(line):
+			start = at
+		case start >= 0 && strings.TrimSpace(line) == "":
+			blocks = append(blocks, [2]int{start, at})
+			start = -1
+		}
+		at += len(line)
+	}
+	if start >= 0 {
+		blocks = append(blocks, [2]int{start, at})
+	}
+	return blocks
+}
+
+// ignoreTokensMD wraps each match of a TokenIgnores pattern as code. In a
+// raw HTML block a backtick is text, so the match is a `<code>` element
+// there, and one inside an attribute's value is left as written.
+func ignoreTokensMD(pat *rx.Regexp, content string) (string, error) {
+	blocks := htmlBlocks(content)
+	next := 0
+	return pat.ReplaceFunc(content, func(m rx.Match) string {
+		token := "$1"
+		if g := m.GroupByNumber(1); g != nil {
+			token = g.String()
+		}
+		at, _ := m.ByteRange()
+
+		line := content[strings.LastIndexByte(content[:at], '\n')+1 : at]
+		if lt := strings.LastIndexByte(line, '<'); lt >= 0 && reOpenAttr.MatchString(line[lt:]) {
+			return m.String()
+		}
+		for next < len(blocks) && blocks[next][1] <= at {
+			next++
+		}
+		if next < len(blocks) && blocks[next][0] <= at {
+			return "<code>" + token + "</code>"
+		}
+		return "`" + token + "`"
+	}, 0, -1)
 }
 
 // applyCommentPatterns replaces any custom comment delimiters with HTML comment

@@ -94,15 +94,25 @@ func TestSentence(t *testing.T) {
 	}
 }
 
-// A heading's list number (`1.`, `1.2.`) is followed by a capital, but a
-// version in the same place (`2.0`, `v2.0`) is a word like any other (#1237).
+// A heading's list number (`1.`, `1.2.`) is followed by a capital. A number
+// without the closing dot is a version (#1237) or a section, so the word
+// after it is right either way. So is the word after masked text.
 func TestSentenceListNumbers(t *testing.T) {
 	headings := []changeCase{
 		{heading: "1. An important heading", match: true},
 		{heading: "1.2. An important heading", match: true},
 		{heading: "1. an important heading", match: false},
 		{heading: "2.0 release notes", match: true},
-		{heading: "2.0 Release notes", match: false},
+		{heading: "2.0 Release notes", match: true},
+		{heading: "5.1 Seed commands", match: true},
+		{heading: "5.1 seed commands", match: true},
+		{heading: "5.1 Seed Commands", match: false},
+		{heading: "1.0.4 (March 16, 2020)", match: true},
+		{heading: "6.2 Back-office", match: true},
+		{heading: "2024 Roadmap for the year", match: false},
+		{heading: "*****  Feature flags", match: true},
+		{heading: "***** feature flags", match: true},
+		{heading: "***** Feature Flags", match: false},
 		{heading: "Version 2.0 release notes", match: true},
 		{heading: "V2.0 release notes", match: true},
 	}
@@ -115,5 +125,15 @@ func TestSentenceListNumbers(t *testing.T) {
 		if s != h.match {
 			t.Errorf("expected = %v, got = %v (%s)", h.match, s, h.heading)
 		}
+	}
+}
+
+// The suggestion for a heading that opens with a number keeps the word
+// after it as written.
+func TestSentenceOpenerSuggestion(t *testing.T) {
+	sc := strcase.NewSentenceConverter(strcase.UsingIndicator(wasIndicator(nil)))
+	got, ok := sentence("5.1 Seed Commands", nil, sc, 1)
+	if ok || got != "5.1 Seed commands" {
+		t.Errorf("got %q, %v", got, ok)
 	}
 }

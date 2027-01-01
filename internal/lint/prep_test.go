@@ -1,6 +1,10 @@
 package lint
 
-import "testing"
+import (
+	"testing"
+
+	rx "github.com/vale-cli/vale/v3/internal/regex"
+)
 
 // Masking never changes a page's length: an alert under a line that came
 // out shorter is placed that much too early.
@@ -43,6 +47,41 @@ func TestLiteralBlocksKeepLines(t *testing.T) {
 	} {
 		if got := literalBlocks(c[0]); got != c[1] {
 			t.Errorf("literalBlocks(%q) = %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
+// A TokenIgnores match is code in the form its place reads as code: a
+// `<code>` element in a raw HTML block, backticks elsewhere, and as written
+// inside an attribute's value.
+func TestIgnoreTokensMD(t *testing.T) {
+	pat := rx.MustCompile(`(\w+-\w+)`)
+	cases := []struct{ desc, in, want string }{
+		{
+			"a paragraph",
+			"Use the fix-it tool.\n",
+			"Use the `fix-it` tool.\n",
+		},
+		{
+			"an attribute in a paragraph",
+			"See <a href='https://example.com/fix-it'>the fix-it page</a>.\n",
+			"See <a href='https://example.com/fix-it'>the `fix-it` page</a>.\n",
+		},
+		{
+			"a raw HTML block",
+			"<ul>\n  <li><a href=\"/fix-it\">fix-it</a> and re-do</li>\n</ul>\n\nThen re-do it.\n",
+			"<ul>\n  <li><a href=\"/fix-it\"><code>fix-it</code></a> and <code>re-do</code></li>\n</ul>\n\nThen `re-do` it.\n",
+		},
+		{
+			"a comparison is not a tag",
+			"If a < b, re-do it.\n",
+			"If a < b, `re-do` it.\n",
+		},
+	}
+	for _, c := range cases {
+		got, err := ignoreTokensMD(pat, c.in)
+		if err != nil || got != c.want {
+			t.Errorf("%s:\n got: %q (%v)\nwant: %q", c.desc, got, err, c.want)
 		}
 	}
 }

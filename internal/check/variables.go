@@ -14,6 +14,11 @@ import (
 // so a version (`2.0`, `v2.0`) isn't one.
 var reNumberList = rx.MustCompile(`^(?:\d+\.)+$`)
 
+// reOpener is a heading's first word when it isn't one: a section or version
+// number (`5.1`, `1.0.4`), or text masked as `*`. The word after it may be
+// written either way: `5.1 Seed commands`, `2.0 release notes`.
+var reOpener = rx.MustCompile(`^(?:\d+(?:\.\d+)+|\*+)$`)
+
 // tokenPattern is the expression the capitalization checks split words with.
 //
 // It depends only on the rule's `exceptions`, which are fixed when the rule
@@ -130,15 +135,22 @@ func sentence(s string, except *rx.Regexp, sc *strcase.SentenceConverter, thresh
 	expectedTokens := re.FindAllString(expected, -1)
 
 	extent := len(expectedTokens)
+	opener := false
 	for i, w := range re.FindAllString(s, -1) {
 		if i >= extent { //nolint:gocritic
 			// NOTE: See the comment in `title` above.
 			count++
 		} else if w == expectedTokens[i] || isMatch(except, w) {
 			count++
+		} else if i == 1 && opener && strings.EqualFold(w, expectedTokens[i]) {
+			// The suggestion keeps the word as written too.
+			at := len(expectedTokens[0])
+			expected = expected[:at] + strings.Replace(expected[at:], expectedTokens[i], w, 1)
+			count++
 		} else if i == 0 && w != strings.Title(strings.ToLower(w)) { //nolint:staticcheck
 			return expected, false
 		}
+		opener = i == 0 && reOpener.MatchStringStd(w)
 		words++
 	}
 

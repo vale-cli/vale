@@ -87,9 +87,25 @@ func isWordByte(c byte) bool {
 	return isUpper(c) || isLower(c) || (c >= '0' && c <= '9') || c == '_'
 }
 
+// skipsAcronymPlural reports whether `^[A-Z]{2,}s$` would match: an acronym
+// with a plural `s`, such as PINs. The acronym alone is skipped for its
+// capitals, so its plural is too.
+func skipsAcronymPlural(word string) bool {
+	n := len(word) - 1
+	if n < 2 || word[n] != 's' {
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if !isUpper(word[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // skippedByDefault reports whether any default filter would skip the word.
 func skippedByDefault(word string) bool {
-	return skipsNonWord(word) || skipsTrailingCaps(word) || skipsCamel(word)
+	return skipsNonWord(word) || skipsTrailingCaps(word) || skipsCamel(word) || skipsAcronymPlural(word)
 }
 
 // skipsNonIdentifier reports whether a word holds a character no identifier

@@ -384,6 +384,12 @@ func TestMapWords(t *testing.T) {
 			},
 		},
 		{
+			desc: "punctuation on a later line belongs to another run",
+			ctx:  "<a>x</a> The word\n<a>y</a>] next",
+			raw:  "] The word",
+			want: []nlp.Run{{At: 2, Src: 9, N: 3}, {At: 6, Src: 13, N: 4}},
+		},
+		{
 			desc: "an escaped character is found past its backslash",
 			ctx:  "R\\&D,",
 			raw:  "R&D,",

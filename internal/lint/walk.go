@@ -987,6 +987,13 @@ func (w *walker) mapWords(at int, raw, ctx string) {
 	var runs []nlp.Run
 	for _, word := range wordSpans(raw) {
 		limit := min(len(ctx), cursor+gap+word[1]-word[0])
+		if !hasAlnum(raw[word[0]:word[1]]) {
+			// A `]` or a dash is on every line: one found on a later line
+			// is another run's, and takes the words after it there too.
+			if nl := strings.IndexByte(ctx[cursor:limit], '\n'); nl >= 0 {
+				limit = cursor + nl
+			}
+		}
 		i := strings.Index(ctx[cursor:limit], raw[word[0]:word[1]])
 		if i < 0 {
 			// Rewritten too, as an escaped `\*` is, or as TeX's accents,
@@ -1006,6 +1013,13 @@ func (w *walker) mapWords(at int, raw, ctx string) {
 
 	w.srcCursor = cursor
 	w.spans = append(w.spans, runs...)
+}
+
+// hasAlnum reports whether s holds a letter or a digit.
+func hasAlnum(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r)
+	}) >= 0
 }
 
 // alignWord maps a word a converter rewrote: its runs of ASCII letters and

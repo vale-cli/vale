@@ -15,6 +15,7 @@ func TestSpellFiltersMatchRegex(t *testing.T) {
 		"foo_bar", "foo-bar", "foo.bar", "café", "naïve", "Straße", "42",
 		"a1b2", "ABCd", "aBC", "aBCd", "HTTPServer", "getHTTPResponse",
 		"McDonald", "O'Brien", "e.g", "U.S.A", "ZZ", "aZ", "AaB", "AaBc",
+		"PINs", "APIs", "As", "ABs", "ABCS", "s", "ABss", "aBs", "AB's", "ÉAs",
 	}
 	// Coverage, not secrecy: these strings are fed to two implementations of
 	// the same filter to check they agree, so a predictable generator is all
@@ -24,7 +25,7 @@ func TestSpellFiltersMatchRegex(t *testing.T) {
 		n := 1 + rng.Intn(12)
 		var b strings.Builder
 		for j := 0; j < n; j++ {
-			b.WriteByte(" aAzZ_'0-.é"[rng.Intn(11)])
+			b.WriteByte(" aAzZ_'0-.sé"[rng.Intn(12)])
 		}
 		cases = append(cases, b.String())
 	}
@@ -39,6 +40,8 @@ func TestSpellFiltersMatchRegex(t *testing.T) {
 				got = skipsTrailingCaps(w)
 			case 2:
 				got = skipsNonWord(w)
+			case 3:
+				got = skipsAcronymPlural(w)
 			}
 			if want := re.MatchString(w); got != want {
 				t.Fatalf("filter %d (%s) on %q: got %v, want %v",
@@ -73,6 +76,28 @@ func TestSplitIdentifier(t *testing.T) {
 			if got[i] != want[i] {
 				t.Errorf("splitIdentifier(%q)[%d] = %v, want %v", word, i, got[i], want[i])
 			}
+		}
+	}
+}
+
+// An emoji's name between colons is skipped; a word that only starts with a
+// colon isn't.
+func TestIsShortcode(t *testing.T) {
+	text := "> :information_source: Note the :+1: and :warning here, key:value."
+	cases := []struct {
+		word string
+		want bool
+	}{
+		{":information_source", true},
+		{":+1:", true},
+		{":warning", false},
+		{"key:value", false},
+		{"Note", false},
+	}
+	for _, c := range cases {
+		at := strings.Index(text, c.word)
+		if got := isShortcode(text, at, c.word); got != c.want {
+			t.Errorf("isShortcode(%q) = %v, want %v", c.word, got, c.want)
 		}
 	}
 }
