@@ -118,6 +118,8 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 		}
 	}
 	var open []inlineCapture
+	// linkAt is where, in the buffer, each link still open began.
+	var linkAt []int
 
 	// authored is false inside an element whose text the converter made up.
 	authored := true
@@ -296,6 +298,16 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				// capture has to read the text as it arrived instead.
 				open = append(open, inlineCapture{tag: txt, scope: scope, masked: skip, begin: buf.Len(), marks: getAttribute(tok, markAttr)})
 			}
+			// A link is remembered by where it opens, and an image is a gap
+			// at once: neither may put a word between its neighbors.
+			switch {
+			case txt == "img":
+				walker.gaps = append(walker.gaps, buf.Len())
+			case txt == "a" && getAttribute(tok, "href") != "":
+				linkAt = append(linkAt, buf.Len())
+			case txt == "a":
+				linkAt = append(linkAt, -1)
+			}
 			walker.addTag(txt, class, getAttribute(tok, markAttr))
 			// A void element has no end tag, so it leaves the history at once.
 			// Left there, a hard line break, `<br>`, reads as an open inline
@@ -305,6 +317,13 @@ func (l *Linter) lintHTMLTokens(f *core.File, raw []byte, offset int) error { //
 				walker.popTag(txt)
 			}
 		} else if tokt == html.EndTagToken && isInline {
+			if n := len(linkAt); txt == "a" && n > 0 {
+				// A link that wrote nothing: `<<id>>`, whose text is made up.
+				if at := linkAt[n-1]; at >= 0 && at <= buf.Len() && strings.TrimSpace(buf.String()[at:]) == "" {
+					walker.gaps = append(walker.gaps, buf.Len())
+				}
+				linkAt = linkAt[:n-1]
+			}
 			walker.popTag(txt)
 			walker.activeTag = ""
 			closedInline = true

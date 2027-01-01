@@ -80,6 +80,9 @@ func pageLabels(ext, src string, defined, used []string, inCode func(int) bool) 
 				if ext == ".org" && form.kind == "footnote-reference" && (m[0] == 0 || src[m[0]-1] == '\n') {
 					continue // a definition
 				}
+				if ext == ".rst" && form.kind == "reference" && !rstOpens(src, m[2]) {
+					continue // the backtick closes what is before it
+				}
 				add(form.kind, src[m[2]:m[3]], m[2])
 			}
 		}
@@ -109,6 +112,18 @@ func pageLabels(ext, src string, defined, used []string, inCode func(int) bool) 
 	}
 	sort.SliceStable(labels, func(i, j int) bool { return labels[i].at < labels[j].at })
 	return labels
+}
+
+// rstOpens says whether a backtick before at opens text: it follows space
+// or an opening mark, and text follows it.
+func rstOpens(src string, at int) bool {
+	if at == 0 || src[at-1] != '`' {
+		return true
+	}
+	if src[at] == ' ' || src[at] == '\t' {
+		return false
+	}
+	return at == 1 || strings.IndexByte(" \t\n'\"([{<-/:", src[at-2]) >= 0
 }
 
 // mdLabels reads a Markdown page's footnotes, definitions and the labels

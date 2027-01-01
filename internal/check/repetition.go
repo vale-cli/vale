@@ -2,6 +2,7 @@ package check
 
 import (
 	"strings"
+	"unicode"
 
 	rx "github.com/vale-cli/vale/v3/internal/regex"
 
@@ -86,6 +87,18 @@ func (o Repetition) Run(blk nlp.Block, f *core.File, cfg *core.Config) ([]core.A
 		}
 
 		hit = hit && (!o.Alpha || core.IsLetter(curr))
+		if hit {
+			// `time.time` is one name, not a word written twice.
+			gap, gerr := re2Loc(blk, []int{ploc[1], loc[0]})
+			if gerr != nil {
+				return alerts, gerr
+			}
+			hit = gap == "" || strings.ContainsFunc(gap, unicode.IsSpace)
+			// Nor are two words with a link or an image between them.
+			if lo, hi, ok := blk.ByteSpan(ploc[1], loc[0]); hit && ok && blk.HasGap(lo, hi) {
+				hit = false
+			}
+		}
 		if hit {
 			count++
 		} else {

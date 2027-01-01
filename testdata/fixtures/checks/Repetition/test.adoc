@@ -1,0 +1,8 @@
+= Page
+
+[[install]]
+== Install
+
+Skip to <<install>> to find it, and <<install>> and xref:other.adoc[] and more.
+
+This is is repeated, as is the xref:other.adoc[the guide].

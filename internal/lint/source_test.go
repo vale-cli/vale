@@ -189,6 +189,8 @@ func TestInlineSpans(t *testing.T) {
 		"[https://a.b](c)":              "url 13-16, link.inline 0-16, url.bare 1-12",
 		"[b]: https://c.d \"t\"\nx":     "label 0-3, url 3-20, link.definition 0-20",
 		"[b]: https://c.d and more":     "link.shortcut 0-3, url.bare 5-16",
+		"[b]:\n  https://c.d\nx":        "label 0-3, url 4-18, link.definition 0-18",
+		"[b]:\n\nhttps://c.d":           "link.shortcut 0-3, url.bare 6-17",
 		"a \"http://b.c\" (http://d.e)": "url.bare 16-26",
 		"> [!NOTE]: \n> text":           "link.shortcut 2-9",
 		"[^n]: [a](b)":                  "url 9-12, link.inline 6-12",

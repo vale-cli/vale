@@ -69,3 +69,17 @@ func TestRSTTargets(t *testing.T) {
 		t.Error("a target with an address is not an anchor")
 	}
 }
+
+// A link with no target is placed by its text, however far past the last
+// link that was placed.
+func TestEmptyLinkIsPlacedByItsText(t *testing.T) {
+	src := "A [first](a.md) link,\none\ntwo\nthree\nfour\nand the [`code`\nlink](b.md#c) then\nan [empty one]() here.\n"
+	html := `<p>A <a href="a.md">first</a> link, one two three four and the <a href="b.md#c"><code>code</code> link</a> then an <a href="">empty one</a> here.</p>`
+	set := Collect([]byte(html), strings.SplitAfter(src, "\n"), ".md")
+	if len(set.Links) != 3 {
+		t.Fatalf("got %d links, want 3", len(set.Links))
+	}
+	if got := set.Links[2]; got.Line != 8 {
+		t.Errorf("the empty link is on line %d, want 8", got.Line)
+	}
+}

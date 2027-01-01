@@ -17,6 +17,7 @@ func TestPageLabels(t *testing.T) {
 		{".adoc", "A{nbsp}b {url}[c] and footnote:x[].\n", "reference:url, footnote-reference:x"},
 		{".adoc", ":url: https://a.b\n\nfootnote:x[Text.]\n", "definition:url, footnote:x, footnote-reference:x"},
 		{".rst", "See `a b`_ and cc_ and [1]_.\n\n.. _a b: https://x.y\n.. [1] Note.\n", "reference:a b, reference:cc, footnote-reference:1, definition:a b, footnote:1"},
+		{".rst", "Called as `with_(x)` it has no `_sub` set, and ```Title`_`` is code. See (`a`_) `b`_.\n", "reference:a, reference:b"},
 		{".tex", "\\footnote[2]{a} \\footnotemark[3] \\footnotetext[3]{b}\n", "footnote:2, footnote-reference:2, footnote-reference:3, footnote:3"},
 		{".typ", "#footnote[a] <n> and #footnote(<n>)\n", "footnote:n, footnote-reference:n, footnote-reference:n"},
 	} {

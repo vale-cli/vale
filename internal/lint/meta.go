@@ -170,6 +170,9 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 			default:
 				continue
 			}
+			if link.Target == "" && attrTarget(f, link) {
+				continue
+			}
 			at := targetOffset(p, link, after[link.Line])
 			if at >= 0 {
 				after[link.Line] = at + len(link.Target) + 1
@@ -195,6 +198,18 @@ func (l *Linter) lintMeta(f *core.File, m *metaDoc) error {
 		}
 	}
 	return nil
+}
+
+// reAttrTarget is an AsciiDoc link whose target opens with an attribute.
+var reAttrTarget = regexp.MustCompile(`(?:link:|xref:|mailto:|^|[\s(])\{[\w-]+\}[^\s\[\]]*\[`)
+
+// attrTarget says whether a link with no target was written with one the
+// page doesn't define: `link:{guide}[text]`, with `guide` set elsewhere.
+func attrTarget(f *core.File, link core.Link) bool {
+	if f.NormedExt != ".adoc" || link.Line < 1 || link.Line > len(f.Lines) {
+		return false
+	}
+	return reAttrTarget.MatchString(f.Lines[link.Line-1])
 }
 
 // noAlt says whether an image has no alt text. The formats whose converter

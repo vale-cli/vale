@@ -100,6 +100,8 @@ cases:
     args: .
     exit: 1
     want: |
+      test.adoc:8:6:Vale.Repetition:'is' is repeated!
+      test.adoc:8:28:Vale.Repetition:'the' is repeated!
       test.md:5:170:Vale.Repetition:'plan' is repeated!
       test.md:21:27:Vale.Repetition:'a' is repeated!
       test.md:23:56:Vale.Repetition:'completes' is repeated!

@@ -592,6 +592,20 @@ func (l *locator) link(kind, target, text string, alts ...sourceForm) core.Link 
 		if at, n := l.findWithin(forms(text), l.cursor, limit); at >= 0 && l.lineOf(at)-l.lineOf(l.cursor) <= 3 {
 			from = at
 			l.cursor = at + n
+		} else if target == "" {
+			// Only its text says where a link with no target is: in its
+			// brackets first, after the last link placed or, when the
+			// cursor has run ahead, above it.
+			held := []string{"[" + text + "]"}
+			if at, n = l.find(held, l.cursor); at >= 0 {
+				from = at + 1
+				l.cursor = at + n
+			} else if at, _ = l.find(held, 0); at >= 0 {
+				from = at + 1
+			} else if at, n = l.find(forms(text), l.cursor); at >= 0 {
+				from = at
+				l.cursor = at + n
+			}
 		}
 	}
 

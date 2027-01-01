@@ -1906,6 +1906,91 @@ cases:
       test.md:12:1:L.Lang:Say what language the code is in.
       test.md:20:3:L.Lang:Say what language the code is in.
 
+
+  - name: meta-empty-link-is-placed
+    about: "a link with no target is reported where it is written, however
+      far past the last link placed. An AsciiDoc link whose target is an
+      attribute the page doesn't set has one, and is passed over."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.{md,adoc}]
+        BasedOnStyles = L
+      styles/L/Empty.yml: |
+        extends: occurrence
+        message: "A link needs somewhere to go."
+        level: error
+        scope: meta.class.url
+        token: '[^#]'
+        min: 1
+      test.md: |
+        # Page
+
+        A [first](a.md) link,
+        one
+        two
+        three
+        four
+        and the [`code`
+        link](b.md#c) then
+        an [empty one]() here.
+      test.adoc: |
+        = Page
+
+        See link:{guide}[the guide], set elsewhere, and link:#[nowhere].
+    args: --output=line --no-exit .
+    exit: 0
+    want: |
+      test.adoc:3:54:L.Empty:A link needs somewhere to go.
+      test.md:10:16:L.Empty:A link needs somewhere to go.
+
+  - name: raw-comment-over-paragraphs
+    about: "a comment written over several paragraphs is a comment in each
+      of them: what it holds is left out of `~comment`, and is no link."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = R
+      styles/R/Shown.yml: |
+        extends: existence
+        message: "'%s' is shown."
+        level: warning
+        scope: 'raw & ~comment'
+        tokens:
+          - hidden
+      styles/R/Undefined.yml: |
+        extends: existence
+        message: "No definition has this label."
+        level: warning
+        nonword: true
+        scope: 'raw & link.full.undefined'
+        tokens:
+          - '[\s\S]+'
+      test.md: |
+        # Page
+
+        Not hidden here, with [a link][gone].
+
+        <!--
+        A hidden note
+
+        and a hidden paragraph,
+        with [a hidden][link].
+
+        - a hidden item
+        -->
+
+        Text.
+    args: --output=line --no-exit .
+    exit: 0
+    want: |
+      test.md:3:5:R.Shown:'hidden' is shown.
+      test.md:3:23:R.Undefined:No definition has this label.
   - name: meta-counterpart
     about: "`conditional` with `in` asks whether a value has its counterpart
       in another scope, and a document's `meta` scopes are ones it can name:

@@ -63,6 +63,9 @@ type Block struct {
 	// Inline is where the inline elements Text holds begin and end, by the
 	// scope each carries, such as `link`, so a rule can leave one out.
 	Inline []Inline
+	// Gaps are the places in Text where a link or an image stood that put
+	// no words there: the words on either side are not neighbors.
+	Gaps []int
 	// Blocks is the page's blocks as written, on the block that is the
 	// whole page, when a rule asks for them.
 	Blocks []Placed
@@ -151,6 +154,27 @@ func (b Block) withInline(parent []Inline, start int) Block {
 		}
 	}
 	return b
+}
+
+// withGaps carries over the parent's gaps that fall inside the piece of
+// its text starting at start.
+func (b Block) withGaps(parent []int, start int) Block {
+	for _, at := range parent {
+		if at >= start && at <= start+len(b.Text) {
+			b.Gaps = append(b.Gaps, at-start)
+		}
+	}
+	return b
+}
+
+// HasGap reports whether a gap lies in the bytes [from, to] of Text.
+func (b Block) HasGap(from, to int) bool {
+	for _, at := range b.Gaps {
+		if at >= from && at <= to {
+			return true
+		}
+	}
+	return false
 }
 
 // Without returns the block with the text of the inline elements carrying
@@ -439,7 +463,7 @@ func (n *Info) doNLP(blk *Block, seg segmenter, split bool) ([]Block, error) {
 		for _, p := range strings.SplitAfter(blk.Text, "\n\n") {
 			b := NewLinedBlock(ctx, p, "paragraph."+blk.Scope, idx)
 			start, off := offsetOf(blk, base, p, &cursor)
-			blks = append(blks, b.at(off).withRuns(blk.Runs, start).withInline(blk.Inline, start))
+			blks = append(blks, b.at(off).withRuns(blk.Runs, start).withInline(blk.Inline, start).withGaps(blk.Gaps, start))
 		}
 	}
 
@@ -452,14 +476,14 @@ func (n *Info) doNLP(blk *Block, seg segmenter, split bool) ([]Block, error) {
 			}
 			b := NewLinedBlock(ctx, s, "sentence."+blk.Scope, idx)
 			start, off := offsetOf(blk, base, s, &cursor)
-			blks = append(blks, b.at(off).withRuns(blk.Runs, start).withInline(blk.Inline, start))
+			blks = append(blks, b.at(off).withRuns(blk.Runs, start).withInline(blk.Inline, start).withGaps(blk.Gaps, start))
 		}
 	}
 
 	// The block itself, which is what most rules run against. It needs the
 	// offset as much as its children do.
 	blks = append(
-		blks, NewLinedBlock(ctx, blk.Text, blk.Scope, idx).at(base).withRuns(blk.Runs, 0).withInline(blk.Inline, 0))
+		blks, NewLinedBlock(ctx, blk.Text, blk.Scope, idx).at(base).withRuns(blk.Runs, 0).withInline(blk.Inline, 0).withGaps(blk.Gaps, 0))
 
 	return blks, nil
 }

@@ -63,7 +63,10 @@ type placed struct {
 	code        []codeSpan
 	// marked is each emphasis the reader placed, by where it is in src.
 	marked []nlp.Inline
-	owned  []*owner
+	// commented is the lines, from 1, that hold nothing but a comment or
+	// part of one.
+	commented []bool
+	owned     []*owner
 	// firstAt is the `::first-line` selections that open on each line.
 	firstAt map[int]string
 	// itemAt is, for a line an ordered list's item opens on, which item of
@@ -187,6 +190,7 @@ func placeBlocks(f *core.File, tree *html.Node) *placed {
 	for _, n := range commentLines(f.NormedExt, p.src, starts) {
 		commented[n] = true
 	}
+	p.commented = commented
 	// between is a line that separates two blocks: an empty one, a
 	// blockquote's `>` on its own, or a comment on its own. A reader sees
 	// nothing there.
@@ -1203,6 +1207,22 @@ func (p *placed) frontMatterRange() *[2]int {
 	return &[2]int{p.frontMatter.offset, p.frontMatter.offset + len(p.frontMatter.text)}
 }
 
+// allCommented says whether every line of b is a comment's.
+func (p *placed) allCommented(b markupBlock) bool {
+	if len(p.commented) == 0 || b.text == "" {
+		return false
+	}
+	line := func(at int) int {
+		return sort.Search(len(p.starts), func(k int) bool { return p.starts[k] > at })
+	}
+	for n := line(b.offset); n <= line(b.offset+len(b.text)-1); n++ {
+		if n >= len(p.commented) || !p.commented[n] {
+			return false
+		}
+	}
+	return true
+}
+
 // lintMarkup lints each block as written.
 func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 	if p == nil {
@@ -1225,6 +1245,10 @@ func (l *Linter) lintMarkup(f *core.File, p *placed) error {
 		case !markdownExts[f.NormedExt]:
 			// Each format writes these its own way.
 			inline[i] = formatSpans(f.NormedExt, b.text)
+		case p.allCommented(b):
+			// A paragraph of a comment written over several: what it
+			// holds is no link and no emphasis.
+			inline[i] = []nlp.Inline{{Scope: "comment", Begin: 0, End: len(b.text)}}
 		default:
 			inline[i] = inlineSpans(b.text, b.table)
 			marked := p.marked
@@ -1631,14 +1655,23 @@ func inlineSpans(text string, table bool) []nlp.Inline {
 				// A definition, to the end of its line: unless what
 				// follows its address is no title.
 				line := text[end+1:]
+				skip := 0
 				if eol := strings.IndexByte(line, '\n'); eol >= 0 {
-					line = line[:eol]
+					if strings.TrimSpace(line[:eol]) == "" {
+						// The address may be on the next line.
+						skip = eol + 1
+						line = line[skip:]
+						eol = strings.IndexByte(line, '\n')
+					}
+					if eol >= 0 {
+						line = line[:eol]
+					}
 				}
 				// With nowhere to go it defines nothing: `[!NOTE]:`.
 				if strings.TrimSpace(line) != "" && linkTo(line) == len(line) {
 					add("label", i, shut+1)
-					add("url", end, end+1+len(line))
-					end += 1 + len(line)
+					add("url", end+skip, end+skip+1+len(line))
+					end += skip + 1 + len(line)
 					kind = "link.definition"
 				}
 			}

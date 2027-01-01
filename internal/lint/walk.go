@@ -131,6 +131,9 @@ type walker struct {
 	// link text, bold, and so on -- to be linted once the block itself is,
 	// since their position is derived from its own. Reset with the block.
 	inline []inlineCapture
+	// gaps are where, in the block's buffer, a link or an image stood that
+	// wrote no text.
+	gaps []int
 
 	// pending holds the attribute values of the element just opened, waiting
 	// to be masked out of the context. They can't be masked on the start tag
@@ -374,6 +377,7 @@ func (w *walker) reset() {
 	w.clsHistory = []string{}
 	w.idsHistory = nil
 	w.inline = nil
+	w.gaps = nil
 	w.spans = nil
 }
 
@@ -643,6 +647,11 @@ func (w *walker) block(text, scope string, shift int) nlp.Block {
 	}
 
 	b := nlp.NewLinedBlock(w.getCtx(), text, scope, line)
+	for _, at := range w.gaps {
+		if at >= shift && at <= shift+len(text) {
+			b.Gaps = append(b.Gaps, at-shift)
+		}
+	}
 	cursor := w.cursor
 	b.Offset = w.locate(text)
 

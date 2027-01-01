@@ -35,3 +35,6 @@ I almost forgot about that. That is important.
 What if we use _use_ inline markup?
 
 What if we use `use` inline markup?
+
+Call `time.time` as time.time, and clone git.git or vmware.vmware at 4.x.x.
+Go to ![](shot.png) to see it, and skip to [](setup.md) to find it.
