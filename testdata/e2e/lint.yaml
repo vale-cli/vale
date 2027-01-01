@@ -2084,6 +2084,30 @@ cases:
     absent:
       - T.W
 
+  - name: control-characters-are-written-out
+    about: "A control character in text from a document is printed written
+      out, as `\\x1b` is for an escape, so that a terminal shows it and does
+      not act on it. JSON output has the text as it is."
+    files:
+      .vale.ini: |
+        StylesPath = styles
+        MinAlertLevel = suggestion
+
+        [*.md]
+        BasedOnStyles = T
+      styles/T/W.yml: |
+        extends: existence
+        message: "found '%s'"
+        level: error
+        nonword: true
+        tokens:
+          - 'red\S*'
+      doc.md: "A red\e[2J\e[31mline\e[0m here.\n"
+    args: --output=line doc.md
+    exit: 1
+    want: |
+      doc.md:1:3:T.W:found 'red\x1b[2J\x1b[31mline\x1b[0m'
+
   - name: xml-doctype-is-its-own
     about: "An XML document is read with the declarations written in it. The
       files its `<!DOCTYPE>` names are not read: an entity from one is its

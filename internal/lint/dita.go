@@ -11,11 +11,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/vale-cli/vale/v3/internal/core"
 	"github.com/vale-cli/vale/v3/internal/system"
 )
+
+// ditaColor is the coloring the toolkit gives its messages.
+var ditaColor = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func (l *Linter) lintDITA(file *core.File) error {
 	var out bytes.Buffer
@@ -80,7 +84,7 @@ func (l *Linter) lintDITA(file *core.File) error {
 		}
 		// dita's own diagnostics are far more useful than the exit status,
 		// but it doesn't always write any
-		if msg := strings.TrimSpace(out.String()); msg != "" {
+		if msg := strings.TrimSpace(ditaColor.ReplaceAllString(out.String(), "")); msg != "" {
 			return core.NewDocumentError(file.Path, errors.New(msg))
 		}
 		return core.NewDocumentError(file.Path, err)

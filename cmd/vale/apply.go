@@ -216,7 +216,7 @@ func applyFixes(paths []string, flags *core.CLIFlags) error {
 	}
 
 	for _, r := range reports {
-		fmt.Printf("%s: applied %d, skipped %d\n", r.Path, r.Applied, len(r.Skipped))
+		fmt.Printf("%s: applied %d, skipped %d\n", core.Printable(r.Path), r.Applied, len(r.Skipped))
 		for _, s := range r.Skipped {
 			fmt.Printf("  %d:%d\t%s\t%s\n", s.Line, s.Span[0], s.Check, s.Reason)
 		}
@@ -268,7 +268,7 @@ func previewFixes(linted []*core.File, cfg *core.Config) error {
 		return printJSON(previews)
 	}
 	for _, p := range previews {
-		fmt.Println(p.Path)
+		fmt.Println(core.Printable(p.Path))
 		for _, x := range p.Fixes {
 			kind := "ask "
 			if x.Safe {

@@ -91,7 +91,7 @@ func printVerboseAlert(out io.Writer, f *core.File, wrap bool) (int, int, int) {
 		return 0, 0, 0
 	}
 
-	fmt.Fprintf(out, "\n %s", pterm.Underscore.Sprint(f.Path))
+	fmt.Fprintf(out, "\n %s", pterm.Underscore.Sprint(core.Printable(f.Path)))
 	rows := make([][4]string, 0, len(alerts))
 	for _, a := range alerts {
 		switch a.Severity {
@@ -106,7 +106,7 @@ func printVerboseAlert(out io.Writer, f *core.File, wrap bool) (int, int, int) {
 			errors++
 		}
 		loc = strconv.Itoa(a.Line) + ":" + strconv.Itoa(a.Span[0])
-		rows = append(rows, [4]string{loc, level, a.Message, a.Check})
+		rows = append(rows, [4]string{loc, level, core.Printable(a.Message), a.Check})
 	}
 	fmt.Fprintln(out)
 	drawRows(out, rows, wrap)

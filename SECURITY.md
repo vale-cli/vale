@@ -30,18 +30,42 @@ and you are free to disclose it publicly at that point.
 
 ## What is in scope
 
-Vale reads configuration, styles, and documents that a project supplies, and
-`vale sync` downloads packages that configuration names. Anything letting those
-inputs escape their intended effect is in scope, including:
+Vale treats a project's documents as data and its configuration as code.
 
-- reading or writing files outside the directories Vale was given, whether
-  through a path in a package, a configuration value, or a document
-- executing code from any of them
-- a crash or unbounded allocation reachable from an ordinary document,
-  dictionary, or style
+**Documents.** Linting a document only reports on it. A report is in scope
+when a document's own content makes Vale:
+
+- read, write, or fetch anything else, or show another file's content in its
+  output
+- run a program other than the converter for the document's format
+- crash, or allocate without bound
+
+**Configuration.** A `.vale.ini` and the styles, scripts, stylesheets, and
+packages it names decide what Vale reads and reports, as a build file does for
+a build. Vale keeps these limits on them, and a way past one is in scope:
+
+- `vale sync` writes only into the `StylesPath`, and runs nothing from a
+  package.
+- A script, an action, or a grammar has no access to files, the network, or
+  other programs.
+- A `Transform` stylesheet can't use the network or write files.
+- A configuration can't choose a program for Vale to run.
+- `vale mcp` reads only the project and its `StylesPath`, and writes only
+  through its `sync` tool.
+
+[Security and privacy](https://docs.vale.sh/topics/security) describes each limit.
 
 ## What is not
 
+- Configuration choosing what Vale reads. A `StylesPath`, a dictionary, a
+  vocabulary, or a stylesheet can be anywhere on the machine, and a stylesheet
+  can read other XML files. Running Vale with a configuration is running that
+  configuration: review a change to one as you would a change to a build
+  script.
+- Symbolic links. Vale follows them, as most tools do. A link in a project is
+  linted as the file it leads to, and `vale fix --apply` writes to that file.
+  To lint a checkout you don't trust, clone it with
+  `git clone -c core.symlinks=false`, which checks links out as plain files.
 - A rule reporting the wrong thing, or missing something, is a bug rather than
   a vulnerability. Open an issue.
 - Packages are code you choose to install. `vale sync` fetches what your

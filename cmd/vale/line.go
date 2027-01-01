@@ -39,7 +39,7 @@ func PrintLineAlerts(linted []*core.File, relative bool) (bool, error) {
 				alertCount++
 			}
 			fmt.Fprintf(out, "%s:%d:%d:%s:%s\n",
-				base, a.Line, a.Span[0], a.Check, a.Message)
+				core.Printable(base), a.Line, a.Span[0], a.Check, core.Printable(a.Message))
 		}
 	}
 	return alertCount != 0, outError(0, out.Flush())

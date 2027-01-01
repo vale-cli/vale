@@ -51,12 +51,14 @@ type ExcerptLine struct {
 //
 //	Execution stopped with code 2.
 func (e *Error) Error() string {
-	title := fmt.Sprintf("[%s] %s", e.Context, titles[e.Code])
+	title := fmt.Sprintf("[%s] %s", Printable(e.Context), titles[e.Code])
 	if e.Code == codeValue {
-		title = fmt.Sprintf("Invalid value [%s:%d:%d]:", DisplayPath(e.Path), e.Line, e.Span)
+		title = fmt.Sprintf("Invalid value [%s:%d:%d]:", Printable(DisplayPath(e.Path)), e.Line, e.Span)
 	}
 
-	body := e.Msg
+	// The message and the excerpt may quote a file.
+	msg := Printable(e.Msg)
+	body := msg
 	if len(e.Excerpt) > 0 {
 		var sb strings.Builder
 		for _, l := range e.Excerpt {
@@ -64,9 +66,9 @@ func (e *Error) Error() string {
 			if l.Marked {
 				mark = "*"
 			}
-			fmt.Fprintf(&sb, "%s%s %s\n", styleGutter(l.Number), mark, l.Text)
+			fmt.Fprintf(&sb, "%s%s %s\n", styleGutter(l.Number), mark, Printable(l.Text))
 		}
-		body = sb.String() + "\n" + e.Msg
+		body = sb.String() + "\n" + msg
 	}
 
 	return fmt.Sprintf("%s %s\n\n%s\n\n%s",
